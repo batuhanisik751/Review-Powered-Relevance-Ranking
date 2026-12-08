@@ -21,6 +21,7 @@ class City:
     center: tuple[float, float]  # lat, lon
     aliases: list[str]
     osm_extract: str | None = None  # Geofabrik extract that covers the bbox
+    wikivoyage_page: str | None = None  # article whose '<page>/' subpages hold listings
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,7 @@ def load_city(slug: str) -> City:
                 center=(entry["center"]["lat"], entry["center"]["lon"]),
                 aliases=list(entry.get("aliases", [])),
                 osm_extract=entry.get("osm_extract"),
+                wikivoyage_page=entry.get("wikivoyage_page"),
             )
     raise ConfigError(f"unknown city {slug!r}; supported cities are listed in config/cities.json")
 

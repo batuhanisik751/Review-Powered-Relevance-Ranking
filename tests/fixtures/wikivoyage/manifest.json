@@ -1,0 +1,7 @@
+{
+  "source": "wikivoyage",
+  "city": "boston",
+  "api": "https://en.wikivoyage.org/w/api.php",
+  "pages": 3,
+  "fetched_at": "2026-12-08T23:20:00+00:00"
+}
