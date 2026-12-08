@@ -59,4 +59,6 @@ def test_osm_export_only_osm_members(osm_snapshot, tmp_path):
 
 def test_osm_export_refuses_unknown_object(osm_snapshot, tmp_path):
     with pytest.raises(ValueError, match="node/1 is in the index but not in snapshot"):
-        write_osm_export([("osm:node/1", "node/1")], osm_snapshot, tmp_path)
+        write_osm_export([("osm:node/1", "node/1")], osm_snapshot, tmp_path / "out")
+    # No file that looks finished, and no leftover partial one.
+    assert list((tmp_path / "out").iterdir()) == []

@@ -35,7 +35,7 @@ Other targets: `make setup` (install everything), `make lint`, `make secrets` (g
 ### The data pipeline
 
 1. `engine fetch --city boston` saves a dated raw snapshot of each source under `data/raw/<source>/boston/`.
-2. `engine index build --city boston` merges the same place across sources (within 50 m, with matching names), writes a short profile per place, splits longer text to fit the model, embeds it and loads a new index version. The new version replaces the live one in a single transaction, and only once it is complete and the database stays under 700 MB. A failed build leaves the live version as it was.
+2. `engine index build --city boston` merges the same place across sources (within 50 m, with matching names), writes a short profile per place, splits longer text to fit the model, embeds it and loads a new index version. The new version replaces the live one in a single transaction, and only once it is complete and the database stays under 700 MB. A failed build leaves the live version as it was. A build is also refused if a source has no places or the place count drops by more than 20% (`--force` overrides, after you check the snapshots).
 3. `engine export osm-attributes` writes the OpenStreetMap records behind the live index to `data/exports/` as a CSV under the ODbL, as OpenStreetMap's license asks of derived databases.
 
 If the repo sits in an iCloud-synced folder (`~/Desktop` or `~/Documents`), `scripts/local_storage.sh` keeps `.venv`, `data/` and the Next.js build folder out of iCloud. The Makefile runs it for you.

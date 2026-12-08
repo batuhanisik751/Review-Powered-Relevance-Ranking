@@ -23,9 +23,16 @@ SIZE_BUDGET_BYTES = 700 * 1024**2  # decision 0.1: the free database tier
 EMBED_BATCH = 256
 BUILD_LOCK = 7_264_001  # advisory lock key: one build at a time
 TABLES = ("source", "index_version", "place", "place_source", "chunk")
+# A new version with fewer than this share of the live version's places is refused
+# unless forced: an empty or broken source shouldn't quietly replace good data.
+MIN_KEEP = 0.8
 
 
-class BudgetExceeded(RuntimeError):
+class BuildRefused(RuntimeError):
+    """The new version was not switched live; the live version is unchanged."""
+
+
+class BudgetExceeded(BuildRefused):
     """The new version would push the database over the size budget."""
 
 
@@ -81,18 +88,45 @@ def _first(place: MergedPlace, field: str):
     return value or next((getattr(m, field) for m in place.members if getattr(m, field)), None)
 
 
-def _upsert_sources(conn: Connection, fetched_at: dict[str, str]) -> None:
+def _upsert_sources(conn: Connection) -> None:
     for s in load_json_config("sources")["sources"]:
         conn.execute(
             """
-            insert into source (id, name, license, attribution, url, fetched_at)
-            values (%s, %s, %s, %s, %s, %s)
+            insert into source (id, name, license, attribution, url) values (%s, %s, %s, %s, %s)
             on conflict (id) do update set name = excluded.name, license = excluded.license,
-                attribution = excluded.attribution, url = excluded.url,
-                fetched_at = coalesce(excluded.fetched_at, source.fetched_at)
+                attribution = excluded.attribution, url = excluded.url
             """,
-            (s["id"], s["name"], s["license"], s["attribution"], s["url"], fetched_at.get(s["id"])),
+            (s["id"], s["name"], s["license"], s["attribution"], s["url"]),
         )
+
+
+def _check_size(
+    conn: Connection, places: list[MergedPlace], expect_sources: tuple[str, ...], force: bool
+) -> None:
+    if force:
+        return
+    present = {m.source_id for p in places for m in p.members}
+    missing = [s for s in expect_sources if s not in present]
+    if missing:
+        raise BuildRefused(
+            f"no places from {', '.join(missing)}; the live version is unchanged. "
+            "Check that source's snapshot, or pass --force to build without it."
+        )
+    live = conn.execute(
+        "select count(*) from place p join index_version v on v.id = p.index_version "
+        "where v.status = 'live'"
+    ).fetchone()[0]
+    if live and len(places) < MIN_KEEP * live:
+        raise BuildRefused(
+            f"the new version has {len(places)} places, the live one {live} (more than "
+            f"{1 - MIN_KEEP:.0%} fewer); the live version is unchanged. "
+            "Check the snapshots, or pass --force if the drop is expected."
+        )
+
+
+def _vacuum(conn: Connection) -> None:
+    """Make the space of deleted versions reusable, so the budget check doesn't count it."""
+    conn.execute("vacuum (analyze) place, place_source, chunk")
 
 
 def _load(conn: Connection, version: int, places: list[MergedPlace], embedder, batch: int) -> int:
@@ -175,20 +209,27 @@ def build_index(
     batch_size: int = EMBED_BATCH,
     fetched_at: dict[str, str] | None = None,
     snapshots: dict[str, str] | None = None,
+    expect_sources: tuple[str, ...] = (),
+    force: bool = False,
 ) -> BuildReport:
     """Build a new index version from merged places and make it the live one.
 
     conn must be in autocommit mode: each step commits on its own, so a crash
-    leaves a 'building' version that the next build deletes. snapshots names the
-    raw snapshot used per source; the export and the spot check read the same ones.
+    leaves a 'building' version that the next build deletes. It must also be a
+    direct session, not a transaction-mode pooler: the build lock is per session.
+    snapshots names the raw snapshot used per source; the export and the spot check
+    read the same ones. Refuses (BuildRefused) a version missing one of
+    expect_sources or much smaller than the live one, unless force is set.
     """
     if not conn.autocommit:
         raise ValueError("build_index needs a connection with autocommit=True")
     register_vector(conn)
     conn.execute("select pg_advisory_lock(%s)", (BUILD_LOCK,))
     try:
-        conn.execute("delete from index_version where status = 'building'")
-        _upsert_sources(conn, fetched_at or {})
+        if conn.execute("delete from index_version where status = 'building'").rowcount:
+            _vacuum(conn)
+        _check_size(conn, places, expect_sources, force)
+        _upsert_sources(conn)
         data_as_of = {}
         for place in places:
             for m in place.members:
@@ -218,14 +259,17 @@ def build_index(
                 conn.execute("update index_version set status = 'retired' where status = 'live'")
                 conn.execute("update index_version set status = 'live' where id = %s", (version,))
                 conn.execute("delete from index_version where status = 'retired'")
+                for source, when in (fetched_at or {}).items():
+                    conn.execute("update source set fetched_at = %s where id = %s", (when, source))
         except BaseException:
             # If even this fails (say the connection died), the next build deletes it.
             with contextlib.suppress(Exception):
                 conn.execute(
                     "delete from index_version where id = %s and status = 'building'", (version,)
                 )
+                _vacuum(conn)
             raise
-        conn.execute("vacuum (analyze) place, place_source, chunk")
+        _vacuum(conn)
     finally:
         with contextlib.suppress(Exception):
             conn.execute("select pg_advisory_unlock(%s)", (BUILD_LOCK,))

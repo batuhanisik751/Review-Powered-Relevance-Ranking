@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from engine.db import connect, migrate
-from engine.index.build import BudgetExceeded, build_index, format_report
+from engine.index.build import BudgetExceeded, BuildRefused, build_index, format_report
 from engine.ingest.merge import merge
 from engine.sources.base import RawPlace, RawText, load_city
 
@@ -197,3 +197,42 @@ def test_rebuild_replaces_live_version(conn):
 def test_build_needs_autocommit(fresh_db_url):
     with connect(fresh_db_url) as conn, pytest.raises(ValueError, match="autocommit"):
         build_index(conn, BOSTON, [], FakeEmbedder())
+
+
+def test_shrunken_build_is_refused(conn):
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    smaller = [p for p in sample_places("b") if p.key != "osm:node/2b"]
+    with pytest.raises(BuildRefused, match="1 places, the live one 2"):
+        build_index(conn, BOSTON, smaller, FakeEmbedder())
+    assert live_version(conn) == first.version_id
+    assert conn.execute("select count(*) from index_version").fetchone()[0] == 1
+    forced = build_index(conn, BOSTON, smaller, FakeEmbedder(), force=True)
+    assert live_version(conn) == forced.version_id
+
+
+def test_missing_source_is_refused(conn):
+    with pytest.raises(BuildRefused, match="no places from wikivoyage"):
+        build_index(
+            conn,
+            BOSTON,
+            [p for p in sample_places() if p.key == "osm:node/2"],
+            FakeEmbedder(),
+            expect_sources=("osm", "wikivoyage"),
+        )
+    assert live_version(conn) is None
+    assert conn.execute("select count(*) from index_version").fetchone()[0] == 0
+
+
+def test_fetch_times_only_change_on_success(conn):
+    build_index(conn, BOSTON, sample_places(), FakeEmbedder(), fetched_at={"osm": "2026-12-01"})
+    with pytest.raises(BudgetExceeded):
+        build_index(
+            conn,
+            BOSTON,
+            sample_places("b"),
+            FakeEmbedder(),
+            budget_bytes=1,
+            fetched_at={"osm": "2026-12-08"},
+        )
+    (when,) = conn.execute("select fetched_at::date::text from source where id = 'osm'").fetchone()
+    assert when == "2026-12-01"

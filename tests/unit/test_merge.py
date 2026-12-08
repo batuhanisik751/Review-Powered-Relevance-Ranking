@@ -33,6 +33,7 @@ def test_normalize_name():
     assert normalize_name("J.P. Licks") == "j p lick"
     assert normalize_name("Otto's Pizza") == normalize_name("Ottos Pizza") == "otto pizza"
     assert normalize_name("The") == "the"
+    assert normalize_name("Monica\u2018s") == normalize_name("Monica's") == "monica"
     assert normalize_name("Theater Cafe") == "theater cafe"
 
 
@@ -85,6 +86,41 @@ def test_different_names_close_together_stay_separate():
         [],
     )
     assert len(merged) == 2
+
+
+def test_shared_generic_words_dont_merge():
+    # Real pair from the 2026-12-08 snapshots: 85.7 on the whole names.
+    pairs = [
+        ("Emmi Bakery and Cafe", "Sorelle Bakery and Café"),
+        ("Za Restaurant", "Commonwealth Restaurant And Market"),
+        ("Montecristo Mexican Grill", "Montenegro Mexican Grill"),
+        ("Simpli Bar & Bites", "Oda Bar and Bites"),
+        ("Nero Cafe", "Nero Pizza Bar"),
+    ]
+    for a, b in pairs:
+        merged = merge([place("overture", "o1", a), place("wikivoyage", "W#b", b, north_m=10)], [])
+        assert len(merged) == 2, (a, b)
+
+
+def test_name_variants_still_merge():
+    pairs = [
+        ("Chipotle Mexican Grill", "Chipotle"),
+        ("Grassroots Cafe", "Grass Roots Cafe"),
+        ("Dunkin Donuts", "Dunkin'"),
+        ("Harp and Bard", "Harp + Bard Restaurant & Bar"),
+        ("Pollos A La Brasa Beto's", "Beto's Pollos a la Brasa"),
+        ("Pizza Restaurant", "The Pizza Restaurant"),
+        # Real pairs from the 2026-12-08 snapshots:
+        ("Sidney's Grille", "Sydney's Grille"),
+        ("Mu Lan Taiwanese Restaurant", "Mulan Taiwanese Restaurant"),
+        ("Boston Burger Company", "Boston Burger Co"),
+        ("Cafe Sushi", "Cafe Sushi Shoten"),
+        ("Bar 'Cino", "Bar'Cino"),
+        ("Romanzza Pizzeria", "Romanza Pizzaria"),
+    ]
+    for a, b in pairs:
+        merged = merge([place("overture", "o1", a), place("osm", "node/1", b, north_m=10)], [])
+        assert len(merged) == 1, (a, b)
 
 
 def test_each_place_joins_its_closest_match():

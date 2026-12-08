@@ -16,8 +16,21 @@ from engine.sources.base import RawPlace, RawText
 SOURCE_PRIORITY = ("overture", "osm", "wikivoyage")
 MATCH_RADIUS_M = 50
 NAME_MATCH = 85
+OWN_WORDS_MATCH = 80  # decision 2.15
 EARTH_RADIUS_M = 6_371_008.8  # mean Earth radius (IUGG)
 CELL_DEG = 0.001  # grid cell; at least 82 m wide at Boston's latitude, more than the radius
+# Words that say what kind of place it is, not which one: the most frequent words in
+# Boston's place names on 2026-12-08 that name a kind of place, a food, a legal form,
+# a location or a connector (decision 2.15). In normalized form ("expres", "donut").
+GENERIC_WORDS = frozenset(
+    """
+    a and at of on the la el new inc llc co company boston city street square garden
+    cafe caffe restaurant pizza pizzeria bar coffee kitchen house bakery grill grille
+    food sushi tavern taqueria pub donut thai shop burger mexican italian cuisine lounge
+    tea chicken seafood market bistro ice cream expres sub bagel taco club ramen bread
+    diner brewing deli
+    """.split()
+)
 
 
 @dataclass
@@ -39,7 +52,7 @@ def normalize_name(name: str) -> str:
     text = unicodedata.normalize("NFKD", name)
     text = "".join(c for c in text if not unicodedata.combining(c)).lower()
     text = text.replace("&", " and ")
-    text = re.sub(r"['\u2019`]", "", text)  # Peet's -> peets, not peet s
+    text = re.sub("['`\u2018\u2019\u02bc]", "", text)  # apostrophes: Peet's -> peets
     text = re.sub(r"[^\w\s]|_", " ", text)
     words = [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in text.split()]
     if len(words) > 1 and words[0] == "the":
@@ -57,8 +70,28 @@ def distance_m(a: RawPlace, b: RawPlace) -> float:
     return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
 
 
+def distinctive(name: str) -> list[str]:
+    return [w for w in name.split() if w not in GENERIC_WORDS]
+
+
 def names_match(a: str, b: str) -> bool:
-    return bool(a and b) and fuzz.token_set_ratio(a, b) >= NAME_MATCH
+    """Normalized names a and b name the same place.
+
+    Beyond the fuzzy match, if each name has distinctive words the other lacks, those
+    words must be spellings of each other: "Sidney's Grille" matches "Sydney's
+    Grille", but "Emmi Bakery and Cafe" doesn't match "Sorelle Bakery and Cafe".
+    One name inside the other ("Cafe Sushi", "Cafe Sushi Shoten") still matches.
+    """
+    if not (a and b):
+        return False
+    if a == b:
+        return True
+    if fuzz.token_set_ratio(a, b) < NAME_MATCH:
+        return False
+    own_a, own_b = distinctive(a), distinctive(b)
+    rest_a = "".join(w for w in own_a if w not in own_b)
+    rest_b = "".join(w for w in own_b if w not in own_a)
+    return not (rest_a and rest_b) or fuzz.partial_ratio(rest_a, rest_b) >= OWN_WORDS_MATCH
 
 
 def _cell(place: RawPlace) -> tuple[int, int]:

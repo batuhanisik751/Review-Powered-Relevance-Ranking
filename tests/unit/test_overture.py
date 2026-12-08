@@ -45,3 +45,24 @@ def test_release_date():
 
 def test_overture_has_no_free_text():
     assert list(OvertureAdapter().texts(FIXTURE)) == []
+
+
+def test_overture_skips_rows_without_coordinates(tmp_path):
+    import shutil
+
+    import duckdb
+
+    shutil.copy(FIXTURE / "manifest.json", tmp_path / "manifest.json")
+    duckdb.execute(
+        "COPY (SELECT * REPLACE (CASE WHEN id = ? THEN NULL ELSE lat END AS lat) "
+        "FROM read_parquet(?)) TO ? (FORMAT parquet)",
+        [
+            "01f599d2-8bfb-4162-8e53-1b6e103c8e99",
+            str(FIXTURE / "places.parquet"),
+            str(tmp_path / "places.parquet"),
+        ],
+    )
+    adapter = OvertureAdapter()
+    places = list(adapter.places(tmp_path))
+    assert len(places) == 41
+    assert adapter.skipped["no_location"] == 1

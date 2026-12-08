@@ -54,30 +54,38 @@ def write_osm_export(members: Iterable[tuple[str, str]], snapshot: Path, out_dir
             records[f"{record['type']}/{record['id']}"] = record
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"osm-attributes-{data_as_of}.csv"
+    partial = path.with_name(path.name + ".part")  # renamed when complete
     exported = datetime.now(UTC).date().isoformat()
-    with path.open("w", newline="", encoding="utf-8") as out:
-        for line in NOTICE:
-            out.write(f"# {line}\n")
-        out.write(
-            f"# OSM data as of {data_as_of} (Geofabrik extract); exported {exported}. One row "
-            "per OSM object merged into a place.\n"
-        )
-        writer = csv.writer(out)
-        writer.writerow(COLUMNS)
-        for place_key, osm_ref in members:
-            record = records.get(osm_ref)
-            if record is None:
-                raise ValueError(f"{osm_ref} is in the index but not in snapshot {snapshot.name}")
-            tags = record["tags"]
-            writer.writerow(
-                (
-                    place_key,
-                    record["type"],
-                    record["id"],
-                    tags.get("name", ""),
-                    record["lat"],
-                    record["lon"],
-                    json.dumps(tags, ensure_ascii=False, sort_keys=True),
-                )
+    try:
+        with partial.open("w", newline="", encoding="utf-8") as out:
+            for line in NOTICE:
+                out.write(f"# {line}\n")
+            out.write(
+                f"# OSM data as of {data_as_of} (Geofabrik extract); exported {exported}. "
+                "One row per OSM object merged into a place.\n"
             )
+            writer = csv.writer(out)
+            writer.writerow(COLUMNS)
+            for place_key, osm_ref in members:
+                record = records.get(osm_ref)
+                if record is None:
+                    raise ValueError(
+                        f"{osm_ref} is in the index but not in snapshot {snapshot.name}"
+                    )
+                tags = record["tags"]
+                writer.writerow(
+                    (
+                        place_key,
+                        record["type"],
+                        record["id"],
+                        tags.get("name", ""),
+                        record["lat"],
+                        record["lon"],
+                        json.dumps(tags, ensure_ascii=False, sort_keys=True),
+                    )
+                )
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
+    partial.replace(path)
     return path

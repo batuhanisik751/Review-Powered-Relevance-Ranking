@@ -97,6 +97,9 @@ class OvertureAdapter:
             if not name:
                 self.skipped["no_name"] += 1
                 continue
+            if row["lat"] is None or row["lon"] is None:
+                self.skipped["no_location"] += 1
+                continue
             taxonomy = row["taxonomy"] or {}
             categories = [taxonomy.get("primary"), *(taxonomy.get("alternates") or [])]
             categories.append(row["basic_category"])

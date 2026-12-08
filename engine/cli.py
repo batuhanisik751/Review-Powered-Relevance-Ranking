@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 
 from engine.config import ConfigError, load_data_dir, load_json_config, load_settings
 from engine.db import DatabaseUnavailable, MigrationError, connect, migrate
-from engine.index.build import BudgetExceeded
+from engine.index.build import BuildRefused
 from engine.ingest.snapshots import SOURCES
 
 
@@ -38,6 +38,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     build.add_argument("--city", required=True, help="city slug from config/cities.json")
     build.add_argument("--model", help="model key from config/models.json (default: the default)")
+    build.add_argument(
+        "--force",
+        action="store_true",
+        help="switch live even if a source is missing or the place count dropped a lot",
+    )
     export = commands.add_parser("export", help="data files to publish")
     export_commands = export.add_subparsers(
         dest="export_command", metavar="<export command>", required=True
@@ -89,7 +94,7 @@ def _fetch(city_slug: str, sources: list[str]) -> int:
     return 0
 
 
-def _index_build(city_slug: str, model: str | None) -> int:
+def _index_build(city_slug: str, model: str | None, force: bool) -> int:
     from collections import Counter
 
     from engine.index.build import build_index, format_report
@@ -114,6 +119,8 @@ def _index_build(city_slug: str, model: str | None) -> int:
             embedder,
             fetched_at=notes["fetched_at"],
             snapshots=notes["snapshots"],
+            expect_sources=SOURCES,
+            force=force,
         )
     print(format_report(report))
     return 0
@@ -173,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "fetch":
             return _fetch(args.city, args.source)
         if args.command == "index" and args.index_command == "build":
-            return _index_build(args.city, args.model)
+            return _index_build(args.city, args.model, args.force)
         if args.command == "export" and args.export_command == "osm-attributes":
             return _export_osm()
         if args.command == "inspect" and args.inspect_command == "sample":
@@ -181,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "models" and args.models_command == "fetch":
             return _models_fetch(args.key, args.all)
         parser.error(f"unknown command {args.command}")
-    except (ConfigError, DatabaseUnavailable, MigrationError, BudgetExceeded) as exc:
+    except (ConfigError, DatabaseUnavailable, MigrationError, BuildRefused) as exc:
         print(f"engine: {exc}", file=sys.stderr)
         return 1
     return 0
