@@ -30,3 +30,15 @@ One row per decision, newest at the bottom of each phase. "Default" marks a choi
 | 1.4 | Local Postgres storage | **Named Docker volume**, image `pgvector/pgvector:0.8.7-pg16` on `127.0.0.1:5436` | Technical default. Docker keeps named volumes inside its VM disk, outside iCloud, so this replaces "volume under ~/.local/share". pgvector 1.0.0 images appeared on 2026-12-08 (Docker Hub); 0.8.7 (2026-11-12) is pinned for now, and Phase 8 matches whatever Neon runs. |
 | 1.5 | Tool versions | create-next-app 16.5.1; gitleaks v8.30.1; `actions/checkout@v7`, `astral-sh/setup-uv@v10.4.2`, `actions/setup-node@v7` | Read 2026-12-08 from `create-next-app --version`, the GitHub releases API and each action's tags. setup-uv publishes no floating `v10` tag, so it is pinned to the full version. |
 | 1.6 | Embedding column size | `vector(384)` | all-MiniLM-L6-v2 `config.json` `hidden_size` = 384, read 2026-12-08. Phase 2 changes it with a new migration if the model changes. |
+
+## Phase 2 (2026-12-08)
+
+| # | Question | Answer | Notes |
+|---|---|---|---|
+| 2.1 | Place categories at launch | **Food and drink** (restaurants, cafes, bars, bakeries and similar) (default) | Keeps the database small and the eval set labelable. |
+| 2.2 | Wikivoyage text | **Yes, with credit** (default) | Shown excerpts stay CC BY-SA 4.0, are labeled as such and link to the article. |
+| 2.3 | Embedding models | **all-MiniLM-L6-v2 plus one or two stronger small models** (default) | Each must have a transformers.js-compatible ONNX build. Phase 5 picks one using the eval. |
+| 2.4 | Area | **The Boston bounding box** in `config/cities.json` (default) | Includes nearby parts of Cambridge, Somerville and Brookline. |
+| 2.5 | Downloads | **Approved:** the Geofabrik Massachusetts extract (298 MB), Boston's rows of Overture Places 2026-11-18.0, the three embedding models (91 + 134 + 197 MB), the Boston pages from the Wikivoyage API, and the Python packages | Stored under `~/.local/share/review-powered-relevance-ranking/`, outside iCloud. |
+| 2.6 | Contact in the Wikimedia User-Agent | **The project's GitHub URL** | Read from `WIKIMEDIA_CONTACT` in `.env`; no email is sent. |
+| 2.7 | Embedding models | `minilm` (Xenova/all-MiniLM-L6-v2), `arctic-s` (Snowflake/snowflake-arctic-embed-s), `granite-small` (onnx-community/granite-embedding-small-english-r2-ONNX) | All Apache-2.0, 384 dimensions, with pinned revisions. Details are in `DATA_SOURCES.md` §7. |

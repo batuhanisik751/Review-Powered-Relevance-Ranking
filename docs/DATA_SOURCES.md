@@ -2,7 +2,7 @@
 
 Each source's license, the attribution the site must show, what may be displayed, and how often it updates.
 
-These pages were read on 2026-12-08. Items marked **verify** were not confirmed from the source page; Phase 2.1 checks them before any adapter is written. This is a reading of public license pages, not legal advice.
+These pages were read on 2026-12-08, and the open **verify** items were checked the same day (Phase 2.1). Items still marked **verify** are not needed before launch. This is a reading of public license pages, not legal advice.
 
 ## 1. Overture Maps Places (business listings)
 
@@ -14,17 +14,20 @@ These pages were read on 2026-12-08. Items marked **verify** were not confirmed 
 - **OSM content:** the Places theme contains no OpenStreetMap data, so on its own it carries no ODbL obligations. Joining it to OSM data may create an ODbL derivative database (see decision 0.8).
 - **Attribution:**
   - cite "Overture Maps Foundation, overturemaps.org" with the access date
-  - add per-source credits; Foursquare-sourced records need Foursquare's copyright notice and its NOTICE.txt (**verify** the exact text on the attribution page)
+  - add per-source credits: the attribution page lists each Places source as "Data from <Source>" with its license (CDLA Permissive 2.0 for Meta, Microsoft and most others; CC0 1.0 for AllThePlaces; Apache 2.0 for Foursquare)
+  - Foursquare: its [NOTICE](https://opensource.foursquare.com/places-notice-txt/) asks re-users to provide the Apache 2.0 license, mark changes, and preserve the full NOTICE text. For data served through an API, it recommends putting the NOTICE text in the API's developer documentation (so `docs/API.md` carries it in Phase 6, and the About page links it)
   - when shown together with OSM data: "© OpenStreetMap contributors, Overture Maps Foundation"
 - **Display:** allowed (permissive licenses). Keep the license texts reachable from the About page.
 - **Access:**
   - public buckets, monthly dated releases: `s3://overturemaps-us-west-2/release/<release>/theme=places/type=place/*` or `https://overturemapswestus2.blob.core.windows.net/release/<release>/theme=places/type=place/*`
-  - the newest release seen was `2026-11-18.0`; find the current one from the [STAC catalog](https://stac.overturemaps.org/) and don't hard-code it
-  - read the files with DuckDB or the `overturemaps` Python CLI
-  - anonymous access is implied ("freely available") but not stated outright (**verify** with a test read)
+  - the current release is the `latest` field of [catalog.json](https://stac.overturemaps.org/catalog.json) (`2026-11-18.0` on 2026-12-08); read it at fetch time and record it, don't hard-code it
+  - read the files with DuckDB, filtering on the `bbox` column so only the matching row groups are fetched
+  - anonymous access: the docs' own example uses `aws s3 cp --no-sign-request`, and an unsigned listing of the 2026-11-18.0 places prefix worked on 2026-12-08 (16 files, 12.05 GB in total)
 - **Fields we need** (exact names from the schema): `id`, `geometry` (Point), `names` (`primary`, `common`), `basic_category`, `taxonomy` (`primary`, `hierarchy`, `alternates`), `confidence` (0–1, existence), `operating_status`, `addresses[]` (`freeform`, `locality`, `postcode`, `region`, `country`), `websites`, `phones`, `brand`, `sources`.
   - The old `categories` field was **removed as of the September 2026 release**. Use `basic_category` / `taxonomy`.
-  - Drop records whose `operating_status` is `permanently_closed`.
+  - **Food and drink:** keep places whose `taxonomy.hierarchy` starts with `food_and_drink` (the guide's example hierarchy: `[food_and_drink, restaurant, casual_eatery, …]`).
+  - `operating_status` is one of `open`, `temporarily_closed`, `permanently_closed`. Drop `permanently_closed`.
+  - `confidence` (0–1) says how sure Overture is that the place exists. The guide says it "is not calibrated to be strictly comparable across providers" and gives no recommended cut-off, so the threshold is chosen from the Boston data in Phase 2 and recorded in `DECISIONS.md`.
 - **Cadence:** monthly.
 
 ## 2. OpenStreetMap (attribute tags: vegan, wifi, outdoor seating, cuisine)
@@ -34,13 +37,15 @@ These pages were read on 2026-12-08. Items marked **verify** were not confirmed 
 - **Attribution:**
   - show "© OpenStreetMap contributors" and make clear the data is available under the ODbL
   - linking to https://www.openstreetmap.org/copyright is accepted
-- **Share-alike (decision 0.8):** each refresh publishes the OSM-derived attribute table under the ODbL as a GitHub Release asset, and the About page links to it. The produced-works rules in the ODbL legal text and the OSMF attribution guidelines weren't read (**verify** in Phase 2.1).
+- **Attribution on the site** ([OSMF Attribution Guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines)): credit "OpenStreetMap" and make clear the data is under the ODbL, for example by linking the word "OpenStreetMap" to https://www.openstreetmap.org/copyright. Put it near the results or where users expect credits.
+- **Share-alike (decision 0.8):** each refresh publishes the OSM-derived attribute table under the ODbL as a GitHub Release asset, and the About page links to it. The guidelines say a derivative database must carry the OSM attribution and the ODbL text or a link to it, in the data or a readme. So the CSV starts with that notice.
+- **Produced Work vs database** ([OSMF guideline](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline)): a result "intended for the extraction of the original data" is a database; otherwise it is a Produced Work. Search result pages read as a Produced Work; the attribute CSV is a database. The guideline also says the database behind a published Produced Work must be offered under ODbL section 4.6, which the Release asset does.
 - **Access (decision 0.9):**
   - download a Geofabrik Massachusetts extract and filter it locally to the Boston bbox
   - don't call the public Overpass API from the site or the refresh job; its wiki says use "in websites and apps … is strongly discouraged"
-  - the Geofabrik download page and its update frequency still need checking (**verify**)
+  - file: [`massachusetts-latest.osm.pbf`](https://download.geofabrik.de/north-america/us/massachusetts.html), 312,563,745 bytes (298 MB) on 2026-12-08, "License: ODbL 1.0". Public extracts don't include user names, user IDs or changeset IDs.
 - **Tiles:** OSM's own tile servers are not for third-party apps ("we cannot provide a free-of-charge map API or map tiles for third-parties"). The site uses OpenFreeMap (section 4).
-- **Cadence:** extracts are refreshed by Geofabrik (**verify** how often); we pull monthly with Overture.
+- **Cadence:** Geofabrik rebuilds its extracts daily ([technical notes](https://download.geofabrik.de/technical.html)); we pull monthly with Overture.
 
 ## 3. Wikivoyage (descriptive text for notable places)
 
@@ -52,7 +57,9 @@ These pages were read on 2026-12-08. Items marked **verify** were not confirmed 
 - **Format:** listing templates of type `see`, `do`, `buy`, `eat`, `drink`, `sleep`, `go` and generic `listing`. We use **`eat` and `drink`**.
   - Parameters: `name`, `alt`, `url`, `address`, `directions`, `lat`, `long`, `phone`, `tollfree`, `email`, `fax`, `hours`, `checkin`, `checkout`, `image`, `price`, `wikidata`, `wikipedia`, `lastedit`, `content`.
   - `lat` and `long` must be given together.
-- **Access:** the Boston article(s) and district pages through the MediaWiki API or the dumps (**verify** the API etiquette and User-Agent rules).
+- **Pages:** [Boston](https://en.wikivoyage.org/wiki/Boston) keeps its individual listings in 13 district articles: Downtown, North End, Back Bay-Beacon Hill, Fenway-Kenmore, South End, South Boston, Charlestown, East Boston, Allston-Brighton, Jamaica Plain-Mission Hill, Dorchester, Roxbury and Outer Neighborhoods (titles `Boston/<District>`). The fetcher lists the `Boston/` subpages through the API instead of hard-coding them.
+- **Access:** the MediaWiki API, following [API:Etiquette](https://www.mediawiki.org/wiki/API:Etiquette) (one request at a time, `maxlag`, gzip, several titles per request) and the [User-Agent policy](https://foundation.wikimedia.org/wiki/Policy:User-Agent_policy): `<client>/<version> (<contact>)`, where the contact is a website or email. Generic agents may get HTTP 403.
+- **Attribution:** [Wikivoyage:Copyleft](https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft) says online re-users usually link back to the article, and derivative text stays CC BY-SA 4.0 with that licensing disclosed.
 
 ## 4. OpenFreeMap (map tiles)
 
@@ -76,3 +83,15 @@ These pages were read on 2026-12-08. Items marked **verify** were not confirmed 
 - **Boston:** center and bounding box from Nominatim's search for "Boston, Massachusetts, United States", which returned OpenStreetMap relation 2315704 (`addresstype` city). Read 2026-12-08.
 - **License:** © OpenStreetMap contributors, ODbL (the same credit as section 2).
 - **How we use Nominatim:** one manual lookup per city, sent with an identifying User-Agent. Nothing automated.
+
+## 7. Embedding models
+
+All are 384-dimensional (so `vector(384)` fits each) and have ONNX builds that both Python (onnxruntime) and the site (transformers.js) load from the same Hugging Face repo at a pinned revision. Read 2026-12-08 from each repo's API entry and config files.
+
+| Key | ONNX repo (revision) | License | Pooling | Query prefix | Max tokens | fp32 files |
+|---|---|---|---|---|---|---|
+| `minilm` | [Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) (`751bff3`) | Apache-2.0 | mean, normalized | none | 256 (`sentence_bert_config.json` of sentence-transformers/all-MiniLM-L6-v2) | 91 MB |
+| `arctic-s` | [Snowflake/snowflake-arctic-embed-s](https://huggingface.co/Snowflake/snowflake-arctic-embed-s) (`e596f50`) | Apache-2.0 | CLS, normalized | `Represent this sentence for searching relevant passages: ` | 512 | 134 MB |
+| `granite-small` | [onnx-community/granite-embedding-small-english-r2-ONNX](https://huggingface.co/onnx-community/granite-embedding-small-english-r2-ONNX) (`1dc7835`), from ibm-granite/granite-embedding-small-english-r2 | Apache-2.0 | CLS (we normalize) | none | 8192 | 197 MB |
+
+`minilm` is the 2025 model, kept so the baseline comparison is fair. Pooling, prefixes and max lengths come from each original repo's `1_Pooling/config.json`, `config_sentence_transformers.json` and `sentence_bert_config.json`. Quality is not assumed: Phase 5 compares them on the eval set.

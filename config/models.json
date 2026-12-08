@@ -1,0 +1,42 @@
+{
+  "default": "minilm",
+  "source": "Hugging Face repo API and config files, read 2026-12-08 (docs/DATA_SOURCES.md section 7)",
+  "models": [
+    {
+      "key": "minilm",
+      "repo": "Xenova/all-MiniLM-L6-v2",
+      "revision": "751bff37182d3f1213fa05d7196b954e230abad9",
+      "files": ["onnx/model.onnx", "tokenizer.json", "tokenizer_config.json", "config.json"],
+      "pooling": "mean",
+      "normalize": true,
+      "query_prefix": "",
+      "max_tokens": 256,
+      "dim": 384,
+      "license": "Apache-2.0"
+    },
+    {
+      "key": "arctic-s",
+      "repo": "Snowflake/snowflake-arctic-embed-s",
+      "revision": "e596f507467533e48a2e17c007f0e1dacc837b33",
+      "files": ["onnx/model.onnx", "tokenizer.json", "tokenizer_config.json", "config.json"],
+      "pooling": "cls",
+      "normalize": true,
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "max_tokens": 512,
+      "dim": 384,
+      "license": "Apache-2.0"
+    },
+    {
+      "key": "granite-small",
+      "repo": "onnx-community/granite-embedding-small-english-r2-ONNX",
+      "revision": "1dc7835ba0cb9c76a3618d0bf0c427c97671b3c8",
+      "files": ["onnx/model.onnx", "onnx/model.onnx_data", "tokenizer.json", "tokenizer_config.json", "config.json"],
+      "pooling": "cls",
+      "normalize": true,
+      "query_prefix": "",
+      "max_tokens": 8192,
+      "dim": 384,
+      "license": "Apache-2.0"
+    }
+  ]
+}

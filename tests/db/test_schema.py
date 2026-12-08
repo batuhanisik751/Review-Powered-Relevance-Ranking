@@ -18,8 +18,8 @@ def test_chunk_version_must_match_its_place(fresh_db_url):
             for _ in range(2)
         )
         place_id = conn.execute(
-            "insert into place (index_version, source_id, source_place_id, name, lat, lon, "
-            "data_as_of) values (%s, 't', 'p1', 'Cafe', 42.36, -71.06, current_date) "
+            "insert into place (index_version, key, source_id, source_place_id, name, lat, lon, "
+            "data_as_of) values (%s, 't:p1', 't', 'p1', 'Cafe', 42.36, -71.06, current_date) "
             "returning id",
             (v1,),
         ).fetchone()[0]
