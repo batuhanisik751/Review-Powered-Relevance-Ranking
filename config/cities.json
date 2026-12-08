@@ -1,0 +1,19 @@
+{
+  "cities": [
+    {
+      "slug": "boston",
+      "name": "Boston",
+      "region": "Massachusetts",
+      "country": "US",
+      "bbox": {
+        "min_lon": -71.1912442,
+        "min_lat": 42.2279149,
+        "max_lon": -70.8044881,
+        "max_lat": 42.3969775
+      },
+      "center": { "lat": 42.3588336, "lon": -71.0578303 },
+      "aliases": ["boston"],
+      "source": "Nominatim, OpenStreetMap relation 2315704, read 2026-12-08 (see docs/DATA_SOURCES.md)"
+    }
+  ]
+}

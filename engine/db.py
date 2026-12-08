@@ -1,0 +1,159 @@
+"""Postgres connection and the migration runner."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from pathlib import Path
+
+import psycopg
+from psycopg.conninfo import conninfo_to_dict
+
+from engine.config import REPO_ROOT
+
+MIGRATIONS_DIR = REPO_ROOT / "db" / "migrations"
+MIGRATION_NAME = re.compile(r"^\d{4}_[a-z0-9_]+\.sql$")
+_MIGRATION_LOCK = 4_200_2025  # arbitrary advisory-lock key, so two migrate runs can't interleave
+_URL_SCHEMES = ("postgresql://", "postgres://")
+_MALFORMED = (
+    "could not connect: DATABASE_URL looks malformed. "
+    "Percent-encode special characters such as / @ ? # in the password."
+)
+
+
+class DatabaseUnavailable(RuntimeError):
+    """Postgres can't be reached. The message never contains the password."""
+
+
+class MigrationError(RuntimeError):
+    """A migration file is misnamed, missing, was edited after it ran, or failed."""
+
+
+def _raw_password(database_url: str) -> str | None:
+    """The password exactly as written in a URL-style DATABASE_URL.
+
+    Raises DatabaseUnavailable, before any connection attempt, when an unencoded
+    / @ ? or # in the password would make libpq read part of it as the host.
+    """
+    scheme = next((s for s in _URL_SCHEMES if database_url.startswith(s)), None)
+    if scheme is None:
+        return None  # key=value form: libpq parses the password field itself
+    rest = database_url[len(scheme) :]
+    authority = re.split(r"[/?#]", rest, maxsplit=1)[0]
+    if authority.count("@") > 1 or ("@" in rest and "@" not in authority):
+        raise DatabaseUnavailable(_MALFORMED)
+    userinfo = authority.rpartition("@")[0]
+    return userinfo.partition(":")[2] or None
+
+
+def connect(database_url: str, *, autocommit: bool = False) -> psycopg.Connection:
+    """Open a connection, turning failures into a short, password-free message."""
+    raw_password = _raw_password(database_url)
+    try:
+        info = conninfo_to_dict(database_url)
+    except psycopg.ProgrammingError:
+        raise DatabaseUnavailable(_MALFORMED) from None
+    secrets = [s for s in (raw_password, info.get("password")) if s]
+
+    def scrub(text: str) -> str:
+        for secret in secrets:
+            text = text.replace(secret, "***")
+        return text
+
+    try:
+        return psycopg.connect(database_url, autocommit=autocommit, connect_timeout=5)
+    except psycopg.ProgrammingError:
+        raise DatabaseUnavailable(_MALFORMED) from None
+    except psycopg.OperationalError as exc:
+        where = scrub(f"{info.get('host') or 'localhost'}:{info.get('port') or '5432'}")
+        reason = scrub(str(exc).strip().splitlines()[0])
+        raise DatabaseUnavailable(
+            f"could not connect to Postgres at {where} ({reason}). "
+            "Check that it is running (`make up`) and that DATABASE_URL in .env is right."
+        ) from None
+
+
+def _migration_files(migrations_dir: Path) -> list[Path]:
+    if not migrations_dir.is_dir():
+        raise MigrationError(f"migrations folder {migrations_dir} not found")
+    files = sorted(migrations_dir.glob("*.sql"))
+    numbers: dict[str, str] = {}
+    for path in files:
+        if not MIGRATION_NAME.match(path.name):
+            raise MigrationError(
+                f"{path.name} doesn't match NNNN_name.sql (lowercase), so it can't be ordered"
+            )
+        number = path.name[:4]
+        if number in numbers:
+            raise MigrationError(f"{numbers[number]} and {path.name} share the number {number}")
+        numbers[number] = path.name
+    return files
+
+
+def _apply(conn: psycopg.Connection, files: list[Path]) -> list[str]:
+    conn.execute(
+        """
+        create table if not exists schema_migrations (
+            filename text primary key,
+            sha256 text not null,
+            applied_at timestamptz not null default now()
+        )
+        """
+    )
+    done = dict(conn.execute("select filename, sha256 from schema_migrations").fetchall())
+    gone = sorted(set(done) - {path.name for path in files})
+    if gone:
+        raise MigrationError(
+            f"{', '.join(gone)} already ran on this database but the file is gone. "
+            "Restore it; applied migrations must stay in db/migrations."
+        )
+    applied: list[str] = []
+    for path in files:
+        body = path.read_bytes()
+        digest = hashlib.sha256(body).hexdigest()
+        if path.name in done:
+            if done[path.name] != digest:
+                raise MigrationError(
+                    f"{path.name} changed after it was applied. "
+                    "Add a new migration instead of editing an old one."
+                )
+            continue
+        try:
+            sql_text = body.decode("utf-8")
+        except UnicodeDecodeError:
+            raise MigrationError(f"{path.name} is not UTF-8 text") from None
+        try:
+            with conn.transaction():
+                conn.execute(sql_text)
+                conn.execute(
+                    "insert into schema_migrations (filename, sha256) values (%s, %s)",
+                    (path.name, digest),
+                )
+        except psycopg.Error as exc:
+            raise MigrationError(f"{path.name} failed: {exc}") from exc
+        applied.append(path.name)
+    return applied
+
+
+def migrate(conn: psycopg.Connection, migrations_dir: Path = MIGRATIONS_DIR) -> list[str]:
+    """Apply new migrations in filename order. Returns the filenames applied.
+
+    Each file runs in its own transaction together with its schema_migrations row,
+    so a failed file leaves no trace. A file edited after it was applied is refused.
+    """
+    files = _migration_files(migrations_dir)
+    try:
+        conn.autocommit = True
+        conn.execute("select pg_advisory_lock(%s)", (_MIGRATION_LOCK,))
+    except psycopg.Error as exc:
+        raise MigrationError(f"could not start migrating: {exc}") from exc
+    try:
+        return _apply(conn, files)
+    except psycopg.Error as exc:
+        raise MigrationError(f"migration failed: {exc}") from exc
+    finally:
+        if not conn.closed:
+            try:
+                conn.execute("select pg_advisory_unlock(%s)", (_MIGRATION_LOCK,))
+            except psycopg.Error:
+                pass  # the lock ends with the session anyway; keep the original error

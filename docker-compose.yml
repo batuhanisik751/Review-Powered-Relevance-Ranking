@@ -1,0 +1,22 @@
+# Local Postgres 16 + pgvector for development. Reachable only from this Mac.
+name: rprr
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg16
+    environment:
+      POSTGRES_USER: rprr
+      POSTGRES_PASSWORD: rprr_local_only
+      POSTGRES_DB: rprr
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      # A named volume lives in Docker's own disk image, outside iCloud.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rprr -d rprr"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:
