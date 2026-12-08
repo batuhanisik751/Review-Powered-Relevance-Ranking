@@ -42,6 +42,15 @@ jobs:
           uv run ruff format --check .
       - name: Migrate
         run: uv run engine db migrate
+      # The default embedding model (91 MB), downloaded once per pinned revision.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: data/models
+          key: models-minilm-${{ hashFiles('config/models.json') }}
+      - name: Fetch the default embedding model
+        run: uv run engine models fetch minilm
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
       - name: Test
         run: uv run pytest
 

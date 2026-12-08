@@ -33,6 +33,9 @@ module-root = ""
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = [
+    "model: needs a downloaded embedding model (engine models fetch); skipped otherwise",
+]
 
 [tool.ruff]
 line-length = 100

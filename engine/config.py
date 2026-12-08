@@ -35,8 +35,13 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             "DATABASE_URL is not set. Copy .env.example to .env (make up does this) "
             "or set it in the environment."
         )
-    data_dir = Path(env.get("DATA_DIR") or REPO_ROOT / "data")
-    return Settings(database_url=database_url, data_dir=data_dir)
+    return Settings(database_url=database_url, data_dir=load_data_dir(env))
+
+
+def load_data_dir(env: Mapping[str, str] | None = None) -> Path:
+    """Where raw snapshots, caches and models live (DATA_DIR, default ./data)."""
+    env = os.environ if env is None else env
+    return Path(env.get("DATA_DIR") or REPO_ROOT / "data")
 
 
 def load_json_config(name: str) -> dict:
