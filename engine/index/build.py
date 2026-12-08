@@ -1,0 +1,263 @@
+"""Load merged places into a new index version, then switch it live in one step.
+
+The live version stays live until the new one is complete and under the size
+budget; a failed build deletes its half-built version (docs/plans/phase-2.md 2.7).
+"""
+
+from __future__ import annotations
+
+import contextlib
+from collections import Counter
+from dataclasses import dataclass
+
+from pgvector.psycopg import register_vector
+from psycopg import Connection
+from psycopg.types.json import Jsonb
+
+from engine.config import load_json_config
+from engine.index.text import chunk_text, profile_text
+from engine.ingest.merge import MergedPlace
+from engine.sources.base import City
+
+SIZE_BUDGET_BYTES = 700 * 1024**2  # decision 0.1: the free database tier
+EMBED_BATCH = 256
+BUILD_LOCK = 7_264_001  # advisory lock key: one build at a time
+TABLES = ("source", "index_version", "place", "place_source", "chunk")
+
+
+class BudgetExceeded(RuntimeError):
+    """The new version would push the database over the size budget."""
+
+
+@dataclass
+class BuildReport:
+    version_id: int
+    model: str
+    places: int
+    counts_by_source: dict[str, int]  # places with a record from each source
+    counts_by_category: dict[str, int]
+    chunks: int
+    db_bytes: int  # while both versions existed: what the budget is checked against
+    table_bytes: dict[str, int]
+    data_as_of: dict[str, str]  # newest record date per source
+
+
+@dataclass
+class Chunk:
+    place_key: str
+    kind: str
+    text: str
+    position: int
+    source_id: str | None
+    source_ref: str | None
+
+
+def plan_chunks(places: list[MergedPlace], embedder) -> list[Chunk]:
+    """A profile per place plus every text, each split to fit the model."""
+    attributes_config = load_json_config("attributes")
+    chunks: list[Chunk] = []
+    for place in places:
+        profile = profile_text(place, attributes_config)
+        for i, piece in enumerate(chunk_text(profile, embedder.count_tokens, embedder.max_tokens)):
+            chunks.append(Chunk(place.key, "profile", piece, i, None, None))
+        for text in place.texts:
+            pieces = chunk_text(text.text, embedder.count_tokens, embedder.max_tokens)
+            for i, piece in enumerate(pieces):
+                chunks.append(
+                    Chunk(place.key, text.kind, piece, i, text.source_id, text.source_place_id)
+                )
+    return chunks
+
+
+def table_sizes(conn: Connection) -> dict[str, int]:
+    return {
+        table: conn.execute("select pg_total_relation_size(%s::regclass)", (table,)).fetchone()[0]
+        for table in TABLES
+    }
+
+
+def _first(place: MergedPlace, field: str):
+    value = getattr(place.primary, field)
+    return value or next((getattr(m, field) for m in place.members if getattr(m, field)), None)
+
+
+def _upsert_sources(conn: Connection, fetched_at: dict[str, str]) -> None:
+    for s in load_json_config("sources")["sources"]:
+        conn.execute(
+            """
+            insert into source (id, name, license, attribution, url, fetched_at)
+            values (%s, %s, %s, %s, %s, %s)
+            on conflict (id) do update set name = excluded.name, license = excluded.license,
+                attribution = excluded.attribution, url = excluded.url,
+                fetched_at = coalesce(excluded.fetched_at, source.fetched_at)
+            """,
+            (s["id"], s["name"], s["license"], s["attribution"], s["url"], fetched_at.get(s["id"])),
+        )
+
+
+def _load(conn: Connection, version: int, places: list[MergedPlace], embedder, batch: int) -> int:
+    with conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            """
+            insert into place (index_version, key, source_id, source_place_id, name, categories,
+                address, city, lat, lon, attributes, website, phone, data_as_of)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    version,
+                    p.key,
+                    p.primary.source_id,
+                    p.primary.source_place_id,
+                    p.primary.name,
+                    p.categories,
+                    _first(p, "address"),
+                    _first(p, "city"),
+                    p.primary.lat,
+                    p.primary.lon,
+                    Jsonb(p.attributes),
+                    _first(p, "website"),
+                    _first(p, "phone"),
+                    p.primary.data_as_of,
+                )
+                for p in places
+            ],
+        )
+    ids = dict(conn.execute("select key, id from place where index_version = %s", (version,)))
+    with conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            "insert into place_source (place_id, index_version, source_id, source_place_id) "
+            "values (%s, %s, %s, %s)",
+            [
+                (ids[p.key], version, m.source_id, m.source_place_id)
+                for p in places
+                for m in p.members
+            ],
+        )
+    chunks = plan_chunks(places, embedder)
+    for start in range(0, len(chunks), batch):
+        part = chunks[start : start + batch]
+        vectors = embedder.embed_documents([c.text for c in part])
+        if vectors.shape != (len(part), embedder.dim):
+            raise ValueError(f"embedder returned shape {vectors.shape} for {len(part)} texts")
+        with conn.transaction(), conn.cursor() as cur:
+            cur.executemany(
+                "insert into chunk (place_id, index_version, kind, text, embedding, source_id, "
+                "source_ref, position) values (%s, %s, %s, %s, %s, %s, %s, %s)",
+                [
+                    (
+                        ids[c.place_key],
+                        version,
+                        c.kind,
+                        c.text,
+                        v,
+                        c.source_id,
+                        c.source_ref,
+                        c.position,
+                    )
+                    for c, v in zip(part, vectors, strict=True)
+                ],
+            )
+    return len(chunks)
+
+
+def _megabytes(n: int) -> str:
+    return f"{n / 1024**2:.1f} MB"
+
+
+def build_index(
+    conn: Connection,
+    city: City,
+    places: list[MergedPlace],
+    embedder,
+    *,
+    budget_bytes: int = SIZE_BUDGET_BYTES,
+    batch_size: int = EMBED_BATCH,
+    fetched_at: dict[str, str] | None = None,
+    snapshots: dict[str, str] | None = None,
+) -> BuildReport:
+    """Build a new index version from merged places and make it the live one.
+
+    conn must be in autocommit mode: each step commits on its own, so a crash
+    leaves a 'building' version that the next build deletes. snapshots names the
+    raw snapshot used per source; the export and the spot check read the same ones.
+    """
+    if not conn.autocommit:
+        raise ValueError("build_index needs a connection with autocommit=True")
+    register_vector(conn)
+    conn.execute("select pg_advisory_lock(%s)", (BUILD_LOCK,))
+    try:
+        conn.execute("delete from index_version where status = 'building'")
+        _upsert_sources(conn, fetched_at or {})
+        data_as_of = {}
+        for place in places:
+            for m in place.members:
+                day = m.data_as_of.isoformat()
+                data_as_of[m.source_id] = max(data_as_of.get(m.source_id, day), day)
+        version = conn.execute(
+            "insert into index_version (sources, embed_model, dim) values (%s, %s, %s) "
+            "returning id",
+            (
+                Jsonb({"city": city.slug, "data_as_of": data_as_of, "snapshots": snapshots or {}}),
+                embedder.key,
+                embedder.dim,
+            ),
+        ).fetchone()[0]
+        try:
+            chunks = _load(conn, version, places, embedder, batch_size)
+            db_bytes = conn.execute("select pg_database_size(current_database())").fetchone()[0]
+            tables = table_sizes(conn)
+            if db_bytes > budget_bytes:
+                detail = ", ".join(f"{t} {_megabytes(b)}" for t, b in tables.items())
+                raise BudgetExceeded(
+                    f"database would be {_megabytes(db_bytes)}, over the "
+                    f"{_megabytes(budget_bytes)} budget; the live version is unchanged. "
+                    f"Table sizes: {detail}"
+                )
+            with conn.transaction():
+                conn.execute("update index_version set status = 'retired' where status = 'live'")
+                conn.execute("update index_version set status = 'live' where id = %s", (version,))
+                conn.execute("delete from index_version where status = 'retired'")
+        except BaseException:
+            # If even this fails (say the connection died), the next build deletes it.
+            with contextlib.suppress(Exception):
+                conn.execute(
+                    "delete from index_version where id = %s and status = 'building'", (version,)
+                )
+            raise
+        conn.execute("vacuum (analyze) place, place_source, chunk")
+    finally:
+        with contextlib.suppress(Exception):
+            conn.execute("select pg_advisory_unlock(%s)", (BUILD_LOCK,))
+
+    sources = Counter(s for p in places for s in {m.source_id for m in p.members})
+    categories = Counter(c for p in places for c in p.categories)
+    return BuildReport(
+        version_id=version,
+        model=embedder.key,
+        places=len(places),
+        counts_by_source=dict(sources.most_common()),
+        counts_by_category=dict(categories.most_common()),
+        chunks=chunks,
+        db_bytes=db_bytes,
+        table_bytes=tables,
+        data_as_of=data_as_of,
+    )
+
+
+def format_report(report: BuildReport, top_categories: int = 15) -> str:
+    lines = [
+        f"index version {report.version_id} is live (model {report.model})",
+        f"places: {report.places}; chunks: {report.chunks}",
+        "places with a record from: "
+        + ", ".join(f"{s} {n}" for s, n in report.counts_by_source.items()),
+        "data as of: " + ", ".join(f"{s} {d}" for s, d in sorted(report.data_as_of.items())),
+        f"top {top_categories} categories: "
+        + ", ".join(
+            f"{c} {n}" for c, n in list(report.counts_by_category.items())[:top_categories]
+        ),
+        f"database size during the build: {_megabytes(report.db_bytes)} "
+        f"(budget {_megabytes(SIZE_BUDGET_BYTES)})",
+        "tables: " + ", ".join(f"{t} {_megabytes(b)}" for t, b in report.table_bytes.items()),
+    ]
+    return "\n".join(lines)

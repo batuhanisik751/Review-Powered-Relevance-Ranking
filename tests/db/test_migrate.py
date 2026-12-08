@@ -8,7 +8,11 @@ TABLES = {"source", "index_version", "place", "chunk", "place_source"}
 
 def test_migrate_is_idempotent(fresh_db_url):
     with connect(fresh_db_url, autocommit=True) as conn:
-        assert migrate(conn) == ["0001_init.sql", "0002_place_keys_and_sources.sql"]
+        assert migrate(conn) == [
+            "0001_init.sql",
+            "0002_place_keys_and_sources.sql",
+            "0003_chunk_sources.sql",
+        ]
         assert migrate(conn) == []
         tables = {
             row[0]

@@ -1,0 +1,199 @@
+import zlib
+from collections import Counter
+from datetime import date
+
+import numpy as np
+import pytest
+
+from engine.db import connect, migrate
+from engine.index.build import BudgetExceeded, build_index, format_report
+from engine.ingest.merge import merge
+from engine.sources.base import RawPlace, RawText, load_city
+
+BOSTON = load_city("boston")
+DIM = 384
+
+
+class FakeEmbedder:
+    """Deterministic one-hot vectors; can fail on a given call."""
+
+    key = "fake"
+    dim = DIM
+    max_tokens = 64
+
+    def __init__(self, fail_on_call: int | None = None):
+        self.fail_on_call = fail_on_call
+        self.calls = 0
+
+    def count_tokens(self, text):
+        return len(text.split()) + 2
+
+    def embed_documents(self, texts):
+        self.calls += 1
+        if self.calls == self.fail_on_call:
+            raise RuntimeError("embedder failed")
+        out = np.zeros((len(texts), DIM), dtype=np.float32)
+        for i, t in enumerate(texts):
+            out[i, zlib.crc32(t.encode()) % DIM] = 1.0
+        return out
+
+
+def raw(source, pid, name, lat, lon, **kw):
+    return RawPlace(source, pid, name, lat, lon, date(2026, 12, 8), **kw)
+
+
+def sample_places(tag=""):
+    places = [
+        raw("overture", f"o1{tag}", "Flour Bakery", 42.351271, -71.048783, categories=["bakery"]),
+        raw(
+            "osm",
+            f"node/1{tag}",
+            "Flour Bakery",
+            42.35128,
+            -71.04879,
+            categories=["bakery"],
+            attributes={"wifi": True},
+        ),
+        raw(
+            "wikivoyage",
+            f"Boston/South Boston#Flour Bakery{tag}",
+            "Flour Bakery",
+            42.35127,
+            -71.04878,
+            categories=["eat"],
+        ),
+        raw("osm", f"node/2{tag}", "Bakey", 42.3621356, -71.0845627, categories=["bakery"]),
+    ]
+    texts = [
+        RawText(
+            "wikivoyage",
+            f"Boston/South Boston#Flour Bakery{tag}",
+            "description",
+            "French pastries and sandwiches. " * 30,  # longer than the fake 64-token limit
+        ),
+        RawText(
+            "wikivoyage",
+            "Boston/Cambridge#Bakey",
+            "description",
+            "Babka bakery.",
+            name="Bakey",
+        ),
+    ]
+    return merge(places, texts)
+
+
+@pytest.fixture
+def conn(fresh_db_url):
+    with connect(fresh_db_url, autocommit=True) as conn:
+        migrate(conn)
+        yield conn
+
+
+def live_version(conn):
+    row = conn.execute("select id from index_version where status = 'live'").fetchone()
+    return row and row[0]
+
+
+def test_build_loads_places_and_chunks(conn):
+    report = build_index(conn, BOSTON, sample_places(), FakeEmbedder(), batch_size=4)
+
+    assert live_version(conn) == report.version_id
+    assert report.places == 2
+    assert report.counts_by_source == {"osm": 2, "overture": 1, "wikivoyage": 1}
+    assert report.data_as_of == {
+        "overture": "2026-12-08",
+        "osm": "2026-12-08",
+        "wikivoyage": "2026-12-08",
+    }
+    places = dict(conn.execute("select key, attributes from place").fetchall())
+    assert places == {"overture:o1": {"wifi": True}, "osm:node/2": {}}
+    assert conn.execute("select count(*) from place_source").fetchone()[0] == 4
+
+    kinds = Counter(k for (k,) in conn.execute("select kind from chunk"))
+    assert kinds["profile"] == 2
+    assert kinds["description"] > 2  # the long description was split, not cut
+    assert report.chunks == sum(kinds.values())
+    assert conn.execute("select count(*) from chunk where embedding is null").fetchone()[0] == 0
+
+    # Wikivoyage text keeps its source record for the CC BY-SA credit, even when it
+    # was matched to an OSM-only place by name.
+    refs = set(
+        conn.execute(
+            "select p.key, c.source_id, c.source_ref from chunk c "
+            "join place p on p.id = c.place_id where c.kind = 'description'"
+        ).fetchall()
+    )
+    assert refs == {
+        ("overture:o1", "wikivoyage", "Boston/South Boston#Flour Bakery"),
+        ("osm:node/2", "wikivoyage", "Boston/Cambridge#Bakey"),
+    }
+    full = " ".join(
+        t
+        for (t,) in conn.execute(
+            "select text from chunk where kind = 'description' and source_ref like '%%Flour%%' "
+            "order by position"
+        )
+    )
+    assert full.split() == ("French pastries and sandwiches. " * 30).split()
+    licenses = dict(conn.execute("select id, license from source"))
+    assert licenses["wikivoyage"] == "CC BY-SA 4.0"
+    assert "index version" in format_report(report)
+
+
+def test_failed_build_keeps_live_version(conn):
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    with pytest.raises(RuntimeError, match="embedder failed"):
+        build_index(conn, BOSTON, sample_places("b"), FakeEmbedder(fail_on_call=2), batch_size=2)
+
+    assert live_version(conn) == first.version_id
+    assert conn.execute("select count(*) from index_version").fetchone()[0] == 1
+    keys = {k for (k,) in conn.execute("select key from place")}
+    assert keys == {"overture:o1", "osm:node/2"}
+
+
+def test_stale_building_version_is_cleaned_up(conn):
+    stale = conn.execute(
+        "insert into index_version (embed_model, dim) values ('fake', 384) returning id"
+    ).fetchone()[0]
+    conn.execute(
+        "insert into source (id, name, license, attribution, url) "
+        "values ('osm', 'x', 'x', 'x', 'x')"
+    )
+    conn.execute(
+        "insert into place (index_version, key, source_id, source_place_id, name, lat, lon, "
+        "data_as_of) values (%s, 'osm:node/9', 'osm', 'node/9', 'Half built', 42.35, -71.06, "
+        "'2026-12-08')",
+        (stale,),
+    )
+    report = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    versions = conn.execute("select id, status from index_version").fetchall()
+    assert versions == [(report.version_id, "live")]
+    assert conn.execute("select count(*) from place where key = 'osm:node/9'").fetchone()[0] == 0
+
+
+def test_size_budget_guard(conn):
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    with pytest.raises(BudgetExceeded) as info:
+        build_index(conn, BOSTON, sample_places("b"), FakeEmbedder(), budget_bytes=1)
+    message = str(info.value)
+    assert "live version is unchanged" in message
+    for table in ("place", "place_source", "chunk"):
+        assert f"{table} " in message and " MB" in message
+    assert live_version(conn) == first.version_id
+    assert conn.execute("select count(*) from index_version").fetchone()[0] == 1
+
+
+def test_rebuild_replaces_live_version(conn):
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    second = build_index(conn, BOSTON, sample_places("b"), FakeEmbedder())
+    assert second.version_id != first.version_id
+    assert conn.execute("select id, status from index_version").fetchall() == [
+        (second.version_id, "live")
+    ]
+    keys = {k for (k,) in conn.execute("select key from place")}
+    assert keys == {"overture:o1b", "osm:node/2b"}
+
+
+def test_build_needs_autocommit(fresh_db_url):
+    with connect(fresh_db_url) as conn, pytest.raises(ValueError, match="autocommit"):
+        build_index(conn, BOSTON, [], FakeEmbedder())

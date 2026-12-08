@@ -10,6 +10,8 @@ from dotenv import load_dotenv
 
 from engine.config import ConfigError, load_data_dir, load_json_config, load_settings
 from engine.db import DatabaseUnavailable, MigrationError, connect, migrate
+from engine.index.build import BudgetExceeded
+from engine.ingest.snapshots import SOURCES
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -22,6 +24,36 @@ def _parser() -> argparse.ArgumentParser:
     db = commands.add_parser("db", help="database tasks")
     db_commands = db.add_subparsers(dest="db_command", metavar="<db command>", required=True)
     db_commands.add_parser("migrate", help="apply new files in db/migrations")
+    fetch_cmd = commands.add_parser("fetch", help="save a new raw snapshot of each source")
+    fetch_cmd.add_argument("--city", required=True, help="city slug from config/cities.json")
+    fetch_cmd.add_argument(
+        "--source", nargs="+", choices=SOURCES, default=list(SOURCES), help="default: all"
+    )
+    index = commands.add_parser("index", help="search index")
+    index_commands = index.add_subparsers(
+        dest="index_command", metavar="<index command>", required=True
+    )
+    build = index_commands.add_parser(
+        "build", help="build a new index version from the newest snapshots and switch it live"
+    )
+    build.add_argument("--city", required=True, help="city slug from config/cities.json")
+    build.add_argument("--model", help="model key from config/models.json (default: the default)")
+    export = commands.add_parser("export", help="data files to publish")
+    export_commands = export.add_subparsers(
+        dest="export_command", metavar="<export command>", required=True
+    )
+    export_commands.add_parser(
+        "osm-attributes", help="the live index's OSM records as an ODbL CSV in DATA_DIR/exports"
+    )
+    inspect_cmd = commands.add_parser("inspect", help="spot checks")
+    inspect_commands = inspect_cmd.add_subparsers(
+        dest="inspect_command", metavar="<inspect command>", required=True
+    )
+    sample_cmd = inspect_commands.add_parser(
+        "sample", help="random live places next to their raw source records"
+    )
+    sample_cmd.add_argument("--n", type=int, default=10, help="how many places (default 10)")
+    sample_cmd.add_argument("--seed", type=int, default=0, help="same seed, same places")
     models = commands.add_parser("models", help="embedding models")
     model_commands = models.add_subparsers(
         dest="models_command", metavar="<models command>", required=True
@@ -42,6 +74,76 @@ def _db_migrate() -> int:
         print(f"applied {name}")
     if not applied:
         print("database is up to date")
+    return 0
+
+
+def _fetch(city_slug: str, sources: list[str]) -> int:
+    from engine.ingest.snapshots import make_adapter, take_snapshot
+    from engine.sources.base import load_city
+
+    city = load_city(city_slug)
+    data_dir = load_data_dir()
+    for source in dict.fromkeys(sources):
+        out = take_snapshot(make_adapter(source, data_dir), city, data_dir)
+        print(f"{source}: {out}")
+    return 0
+
+
+def _index_build(city_slug: str, model: str | None) -> int:
+    from collections import Counter
+
+    from engine.index.build import build_index, format_report
+    from engine.index.embed import Embedder
+    from engine.ingest.snapshots import gather
+    from engine.sources.base import load_city
+
+    city = load_city(city_slug)
+    data_dir = load_data_dir()
+    database_url = load_settings().database_url  # fail on a missing URL before the slow part
+    places, notes = gather(city, data_dir)
+    for source, skipped in notes["skipped"].items():
+        print(f"{source} snapshot {notes['snapshots'][source]}; skipped {skipped or 'none'}")
+    merge_counts = Counter(notes["merge"])
+    print(f"merged into {merge_counts.pop('places')} places; {dict(merge_counts)}")
+    embedder = Embedder(model or load_json_config("models")["default"], data_dir / "models")
+    with connect(database_url, autocommit=True) as conn:
+        report = build_index(
+            conn,
+            city,
+            places,
+            embedder,
+            fetched_at=notes["fetched_at"],
+            snapshots=notes["snapshots"],
+        )
+    print(format_report(report))
+    return 0
+
+
+def _export_osm() -> int:
+    from engine.export import osm_members, write_osm_export
+    from engine.ingest.snapshots import live_snapshots
+
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        _, snapshots = live_snapshots(conn)
+        if "osm" not in snapshots:
+            raise ConfigError("the live index has no OSM snapshot recorded; rebuild it")
+        path = write_osm_export(osm_members(conn), snapshots["osm"], load_data_dir() / "exports")
+    print(f"wrote {path}")
+    return 0
+
+
+def _inspect_sample(n: int, seed: int) -> int:
+    from engine.ingest.snapshots import live_snapshots, make_adapter
+    from engine.inspect import format_sample, sample
+
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        _, snapshots = live_snapshots(conn)
+        places = sample(conn, n, seed)
+    records = {}
+    for source, folder in snapshots.items():
+        for raw in make_adapter(source, load_data_dir()).places(folder):
+            records[(source, raw.source_place_id)] = raw
+    print(format_sample(places, lambda source, ref: records.get((source, ref))))
     return 0
 
 
@@ -68,10 +170,18 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "db" and args.db_command == "migrate":
             return _db_migrate()
+        if args.command == "fetch":
+            return _fetch(args.city, args.source)
+        if args.command == "index" and args.index_command == "build":
+            return _index_build(args.city, args.model)
+        if args.command == "export" and args.export_command == "osm-attributes":
+            return _export_osm()
+        if args.command == "inspect" and args.inspect_command == "sample":
+            return _inspect_sample(args.n, args.seed)
         if args.command == "models" and args.models_command == "fetch":
             return _models_fetch(args.key, args.all)
         parser.error(f"unknown command {args.command}")
-    except (ConfigError, DatabaseUnavailable, MigrationError) as exc:
+    except (ConfigError, DatabaseUnavailable, MigrationError, BudgetExceeded) as exc:
         print(f"engine: {exc}", file=sys.stderr)
         return 1
     return 0
