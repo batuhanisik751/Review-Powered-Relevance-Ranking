@@ -20,6 +20,7 @@ class City:
     bbox: tuple[float, float, float, float]  # min_lon, min_lat, max_lon, max_lat
     center: tuple[float, float]  # lat, lon
     aliases: list[str]
+    osm_extract: str | None = None  # Geofabrik extract that covers the bbox
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,7 @@ def load_city(slug: str) -> City:
                 bbox=(box["min_lon"], box["min_lat"], box["max_lon"], box["max_lat"]),
                 center=(entry["center"]["lat"], entry["center"]["lon"]),
                 aliases=list(entry.get("aliases", [])),
+                osm_extract=entry.get("osm_extract"),
             )
     raise ConfigError(f"unknown city {slug!r}; supported cities are listed in config/cities.json")
 

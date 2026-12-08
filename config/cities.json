@@ -13,6 +13,7 @@
       },
       "center": { "lat": 42.3588336, "lon": -71.0578303 },
       "aliases": ["boston"],
+      "osm_extract": "https://download.geofabrik.de/north-america/us/massachusetts-latest.osm.pbf",
       "source": "Nominatim, OpenStreetMap relation 2315704, read 2026-12-08 (see docs/DATA_SOURCES.md)"
     }
   ]

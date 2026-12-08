@@ -1,0 +1,96 @@
+{
+  "read": "2026-12-08",
+  "osm_places": {
+    "amenity": {
+      "values": ["bar", "biergarten", "cafe", "fast_food", "food_court", "ice_cream", "pub", "restaurant"],
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:amenity#Sustenance",
+      "why": "Every value in the wiki's Sustenance section."
+    },
+    "shop": {
+      "values": ["bakery", "pastry", "deli", "confectionery", "chocolate"],
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:shop",
+      "why": "Food shops from the wiki's Food, beverages section that match Overture's bakery, dessert, deli and candy categories. shop=coffee and shop=tea sell beans and leaves, so they're left out."
+    }
+  },
+  "attributes": [
+    {
+      "key": "vegan",
+      "osm_tag": "diet:vegan",
+      "values": { "yes": true, "only": true, "no": false },
+      "words": { "true": "vegan options" },
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:diet:*",
+      "note": "yes = a proper vegan choice is always available; only = vegan only; no = none, or not reliably. 'limited' is listed as a tagging mistake and is ignored."
+    },
+    {
+      "key": "vegetarian",
+      "osm_tag": "diet:vegetarian",
+      "values": { "yes": true, "only": true, "no": false },
+      "words": { "true": "vegetarian options" },
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:diet:*",
+      "note": "Same values as diet:vegan."
+    },
+    {
+      "key": "gluten_free",
+      "osm_tag": "diet:gluten_free",
+      "values": { "yes": true, "only": true, "no": false },
+      "words": { "true": "gluten-free options" },
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:diet:*",
+      "note": "Same values as diet:vegan."
+    },
+    {
+      "key": "outdoor_seating",
+      "osm_tag": "outdoor_seating",
+      "values": {
+        "yes": true,
+        "no": false,
+        "parklet": true,
+        "pedestrian_zone": true,
+        "street": true,
+        "sidewalk": true,
+        "patio": true,
+        "terrace": true,
+        "balcony": true,
+        "veranda": true,
+        "roof": true,
+        "garden": true,
+        "beach": true,
+        "courtyard": true,
+        "separate": true
+      },
+      "words": { "true": "outdoor seating" },
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:outdoor_seating",
+      "note": "Mostly yes/no; the wiki also lists where the seating is (sidewalk, patio, ...), which still means yes."
+    },
+    {
+      "key": "wheelchair",
+      "osm_tag": "wheelchair",
+      "values": { "yes": "yes", "designated": "yes", "limited": "limited", "no": "no" },
+      "words": { "yes": "wheelchair accessible", "limited": "limited wheelchair access" },
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:wheelchair",
+      "note": "yes = stepless entry and main rooms; limited = entry step up to 7 cm, main rooms stepless; no = more than that."
+    },
+    {
+      "key": "takeout",
+      "osm_tag": "takeaway",
+      "values": { "yes": true, "only": true, "no": false },
+      "words": { "true": "takeout" },
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:takeaway"
+    },
+    {
+      "key": "delivery",
+      "osm_tag": "delivery",
+      "values": { "yes": true, "only": true, "no": false },
+      "words": { "true": "delivery" },
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:delivery",
+      "note": "Opening-hours style values are ignored."
+    },
+    {
+      "key": "wifi",
+      "osm_tag": "internet_access",
+      "values": { "wlan": true, "no": false },
+      "words": { "true": "wifi" },
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:internet_access",
+      "note": "wlan = a wifi hotspot. 'yes' means internet of an unknown kind, so it is ignored."
+    }
+  ]
+}

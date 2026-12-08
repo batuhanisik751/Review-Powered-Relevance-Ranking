@@ -1,0 +1,289 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="libosmium/2.23.1">
+  <node id="257537379" version="8" timestamp="2026-11-20T16:29:06Z" lat="42.3621356" lon="-71.0845627">
+    <tag k="addr:city" v="Cambridge"/>
+    <tag k="addr:housenumber" v="238"/>
+    <tag k="addr:postcode" v="02142"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Main Street"/>
+    <tag k="check_date" v="2026-11-20"/>
+    <tag k="name" v="Bakey"/>
+    <tag k="opening_hours" v="Mo-Su 06:30-21:00"/>
+    <tag k="phone" v="+1-617-670-0114"/>
+    <tag k="shop" v="bakery"/>
+    <tag k="website" v="https://bakeybabka.com/"/>
+  </node>
+  <node id="325357848" version="1" timestamp="2009-01-04T05:51:49Z" lat="42.3858386" lon="-71.1311409"/>
+  <node id="325357850" version="1" timestamp="2009-01-04T05:51:49Z" lat="42.3859714" lon="-71.1312277"/>
+  <node id="325357852" version="1" timestamp="2009-01-04T05:51:49Z" lat="42.3860121" lon="-71.1311142"/>
+  <node id="325357853" version="1" timestamp="2009-01-04T05:51:49Z" lat="42.3858792" lon="-71.1310275"/>
+  <node id="325400295" version="2" timestamp="2013-12-04T04:02:49Z" lat="42.3868245" lon="-71.0069439"/>
+  <node id="345423146" version="11" timestamp="2025-09-15T14:12:06Z" lat="42.3835142" lon="-71.1066039">
+    <tag k="addr:city" v="Somerville"/>
+    <tag k="addr:housenumber" v="519"/>
+    <tag k="addr:postcode" v="02143"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Somerville Avenue"/>
+    <tag k="alt_name" v="Dunkin&apos; Donuts"/>
+    <tag k="amenity" v="fast_food"/>
+    <tag k="brand" v="Dunkin&apos;"/>
+    <tag k="brand:wikidata" v="Q847743"/>
+    <tag k="check_date" v="2025-09-15"/>
+    <tag k="check_date:diet:vegetarian" v="2025-09-15"/>
+    <tag k="contact:website" v="https://locations.dunkindonuts.com/en/ma/somerville/519-somerville-ave/302673"/>
+    <tag k="cuisine" v="donut;coffee_shop"/>
+    <tag k="diet:vegetarian" v="yes"/>
+    <tag k="drive_through" v="no"/>
+    <tag k="name" v="Dunkin&apos;"/>
+    <tag k="opening_hours" v="Mo-Su 05:00-18:00"/>
+    <tag k="phone" v="+16176283355"/>
+    <tag k="ref" v="302673"/>
+    <tag k="takeaway" v="yes"/>
+    <tag k="website" v="https://locations.dunkindonuts.com/en/ma/somerville/519-somerville-ave/302673"/>
+  </node>
+  <node id="367777207" version="7" timestamp="2026-04-17T18:06:41Z" lat="42.3485735" lon="-71.0891003">
+    <tag k="access" v="private"/>
+    <tag k="addr:city" v="Boston"/>
+    <tag k="addr:housenumber" v="374"/>
+    <tag k="addr:postcode" v="02115"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Commonwealth Avenue"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="check_date" v="2026-04-17"/>
+    <tag k="club" v="alumni"/>
+    <tag k="email" v="contact@harvardclub.com"/>
+    <tag k="gnis:feature_id" v="1971323"/>
+    <tag k="name" v="Harvard Club of Boston"/>
+    <tag k="operator" v="Harvard Club of Boston"/>
+    <tag k="phone" v="+1-617-536-1260"/>
+    <tag k="source" v="USGS Geonames"/>
+    <tag k="start_date" v="1908-01-01"/>
+    <tag k="website" v="https://www.harvardclub.com/"/>
+    <tag k="wheelchair" v="limited"/>
+    <tag k="wikidata" v="Q5676312"/>
+    <tag k="wikipedia" v="en:Harvard Club of Boston"/>
+  </node>
+  <node id="500792310" version="11" timestamp="2025-12-17T20:11:12Z" lat="42.3737607" lon="-71.1001624">
+    <tag k="addr:housenumber" v="1357"/>
+    <tag k="addr:postcode" v="02139"/>
+    <tag k="addr:street" v="Cambridge Street"/>
+    <tag k="amenity" v="pub"/>
+    <tag k="name" v="The Druid"/>
+    <tag k="phone" v="+1 617 497 0965"/>
+    <tag k="website" v="https://www.druidpub.com/"/>
+    <tag k="wheelchair" v="no"/>
+    <tag k="wikidata" v="Q115174008"/>
+  </node>
+  <node id="764396209" version="3" timestamp="2023-07-25T14:05:35Z" lat="41.7582375" lon="-70.4954188">
+    <tag k="amenity" v="restaurant"/>
+    <tag k="name" v="Belfry Bistro"/>
+  </node>
+  <node id="847518258" version="6" timestamp="2025-02-02T20:13:23Z" lat="42.3822622" lon="-70.9935348">
+    <tag k="addr:city" v="Winthrop"/>
+    <tag k="addr:country" v="US"/>
+    <tag k="addr:housenumber" v="1"/>
+    <tag k="addr:postcode" v="02152"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Main Street"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="check_date" v="2025-02-02"/>
+    <tag k="contact:facebook" v="https://www.facebook.com/Belle-Isle-Seafood-405098856171151/"/>
+    <tag k="contact:phone" v="+1-617-567-1619"/>
+    <tag k="contact:website" v="https://www.belleisleseafood.net/"/>
+    <tag k="cuisine" v="seafood"/>
+    <tag k="diet:seafood" v="yes"/>
+    <tag k="name" v="Belle Isle Seafood"/>
+    <tag k="opening_hours" v="Mo-Sa 11:00-20:00; Su 11:00-19:00"/>
+    <tag k="opening_hours:url" v="https://www.belleisleseafood.net/location-hours/"/>
+    <tag k="outdoor_seating" v="yes"/>
+    <tag k="payment:cash" v="yes"/>
+    <tag k="payment:coins" v="yes"/>
+    <tag k="payment:credit_cards" v="no"/>
+    <tag k="payment:cryptocurrencies" v="no"/>
+    <tag k="payment:debit_cards" v="no"/>
+    <tag k="payment:electronic_purses" v="no"/>
+    <tag k="payment:notes" v="yes"/>
+    <tag k="website:menu" v="https://www.belleisleseafood.net/menu/#/main-menu"/>
+  </node>
+  <node id="984957223" version="11" timestamp="2026-07-11T19:53:40Z" lat="42.3665431" lon="-71.1053039">
+    <tag k="addr:city" v="Cambridge"/>
+    <tag k="addr:housenumber" v="757"/>
+    <tag k="addr:postcode" v="02139"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Massachusetts Avenue"/>
+    <tag k="amenity" v="cafe"/>
+    <tag k="check_date" v="2026-07-11"/>
+    <tag k="cost:coffee" v="$2.10"/>
+    <tag k="cuisine" v="coffee_shop"/>
+    <tag k="internet_access" v="yes"/>
+    <tag k="name" v="1369 Coffee House"/>
+    <tag k="opening_hours" v="Mo-Fr 07:00-15:00; Sa-Su 08:00-16:00; Nov Th[4] off; Dec 25 off"/>
+    <tag k="outdoor_seating" v="yes"/>
+    <tag k="payment:cash" v="yes"/>
+    <tag k="payment:credit_cards" v="yes"/>
+    <tag k="payment:debit_cards" v="yes"/>
+    <tag k="phone" v="+1 617 576 4600"/>
+    <tag k="toilets:wheelchair" v="yes"/>
+    <tag k="website" v="https://www.1369coffeehouse.com/"/>
+    <tag k="wheelchair" v="yes"/>
+  </node>
+  <node id="1186242597" version="6" timestamp="2025-06-05T23:36:58Z" lat="42.388984" lon="-71.1199464">
+    <tag k="addr:city" v="Cambridge"/>
+    <tag k="addr:housenumber" v="1912"/>
+    <tag k="addr:postcode" v="02140"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Massachusetts Avenue"/>
+    <tag k="amenity" v="bar"/>
+    <tag k="cuisine" v="pub"/>
+    <tag k="drink:beer" v="yes"/>
+    <tag k="email" v="info@mccarthystoad.com"/>
+    <tag k="instagram" v="mccarthystoad"/>
+    <tag k="live_music" v="yes"/>
+    <tag k="min_age" v="21"/>
+    <tag k="opening_hours" v="Mo-We 11:30-01:00; Th-Fr 11:30-02:00; Sa 10:30-02:00; Su 10:30-01:00"/>
+    <tag k="phone" v="+1-617-945-1887"/>
+    <tag k="website" v="https://www.mccarthystoad.com/"/>
+    <tag k="wikidata" v="Q115174010"/>
+  </node>
+  <node id="1469359647" version="6" timestamp="2025-06-26T22:07:14Z" lat="42.3731541" lon="-71.1003235">
+    <tag k="addr:housenumber" v="204"/>
+    <tag k="addr:street" v="Hampshire Street"/>
+    <tag k="addr:unit" v="A"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="cuisine" v="italian"/>
+    <tag k="diet:vegan" v="no"/>
+    <tag k="diet:vegetarian" v="yes"/>
+    <tag k="name" v="City Girl Cafe"/>
+  </node>
+  <node id="1532195809" version="10" timestamp="2026-10-24T03:04:59Z" lat="42.3614571" lon="-71.0570406">
+    <tag k="addr:city" v="Boston"/>
+    <tag k="addr:housenumber" v="45-55"/>
+    <tag k="addr:postcode" v="02108"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Union Street"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="check_date" v="2026-10-23"/>
+    <tag k="cuisine" v="burger"/>
+    <tag k="diet:vegetarian" v="limited"/>
+    <tag k="email" v="info@bellinhand.com"/>
+    <tag k="name" v="The Bell in Hand"/>
+    <tag k="opening_hours" v="00:00-02:00, 11:00-00:00"/>
+    <tag k="phone" v="+1-617-227-2098"/>
+    <tag k="website" v="https://thebellinhand.com/"/>
+  </node>
+  <node id="1889226939" version="1" timestamp="2012-08-30T00:37:53Z" lat="42.2549703" lon="-70.9952888">
+    <tag k="shop" v="bakery"/>
+  </node>
+  <node id="3692244629" version="3" timestamp="2026-08-31T22:43:30Z" lat="42.3818372" lon="-71.1060709">
+    <tag k="addr:housenumber" v="14"/>
+    <tag k="addr:street" v="Tyler Street"/>
+    <tag k="addr:unit" v="102"/>
+    <tag k="check_date" v="2026-08-31"/>
+    <tag k="name" v="Somerville Chocolate"/>
+    <tag k="shop" v="chocolate"/>
+    <tag k="website" v="https://www.somervillechocolate.com/buy-chocolate/"/>
+    <tag k="wheelchair" v="yes"/>
+  </node>
+  <node id="4454893297" version="4" timestamp="2024-01-16T03:17:38Z" lat="42.3631494" lon="-71.0563272">
+    <tag k="amenity" v="cafe"/>
+    <tag k="brand" v="Peet&apos;s Coffee"/>
+    <tag k="brand:wikidata" v="Q1094101"/>
+    <tag k="changing_table" v="yes"/>
+    <tag k="cuisine" v="coffee_shop"/>
+    <tag k="internet_access" v="wlan"/>
+    <tag k="internet_access:fee" v="no"/>
+    <tag k="name" v="Peet&apos;s Coffee"/>
+    <tag k="outdoor_seating" v="sidewalk"/>
+    <tag k="takeaway" v="yes"/>
+  </node>
+  <node id="4738685923" version="7" timestamp="2024-01-16T03:17:38Z" lat="42.3495709" lon="-71.1053904">
+    <tag k="addr:city" v="Boston"/>
+    <tag k="addr:housenumber" v="708"/>
+    <tag k="addr:postcode" v="02215"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Commonwealth Avenue"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="brand" v="Insomnia Cookies"/>
+    <tag k="brand:wikidata" v="Q16997024"/>
+    <tag k="cuisine" v="snack"/>
+    <tag k="delivery" v="yes"/>
+    <tag k="name" v="Insomnia Cookies"/>
+    <tag k="opening_hours" v="Mo-We 11:00-03:00; Sa 12:00-03:00; Su 12:00-01:00"/>
+    <tag k="phone" v="+1 877 632 6654"/>
+    <tag k="shop" v="pastry"/>
+    <tag k="smoking" v="no"/>
+    <tag k="takeaway" v="only"/>
+    <tag k="website" v="https://insomniacookies.com/goto/store/1072"/>
+  </node>
+  <node id="5546122390" version="1" timestamp="2018-04-11T18:55:11Z" lat="42.386902" lon="-71.0068811"/>
+  <node id="5546122391" version="1" timestamp="2018-04-11T18:55:11Z" lat="42.3868278" lon="-71.0068168"/>
+  <node id="5695456136" version="10" timestamp="2026-10-27T02:53:43Z" lat="42.396944" lon="-71.1224698">
+    <tag k="addr:city" v="Somerville"/>
+    <tag k="addr:housenumber" v="36"/>
+    <tag k="addr:postcode" v="02144"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Davis Square"/>
+    <tag k="air_conditioning" v="yes"/>
+    <tag k="amenity" v="ice_cream"/>
+    <tag k="check_date" v="2026-10-26"/>
+    <tag k="check_date:opening_hours" v="2026-10-26"/>
+    <tag k="delivery" v="no"/>
+    <tag k="description" v="A Boston ice cream chain, offering cones, sundaes, pints, and coffee."/>
+    <tag k="diet:dairy_free" v="yes"/>
+    <tag k="diet:gluten_free" v="yes"/>
+    <tag k="diet:vegan" v="yes"/>
+    <tag k="internet_access" v="wlan"/>
+    <tag k="level" v="0"/>
+    <tag k="name" v="J.P. Licks"/>
+    <tag k="opening_hours" v="Mo-Su 11:00-23:00"/>
+    <tag k="outdoor_seating" v="yes"/>
+    <tag k="payment:cash" v="yes"/>
+    <tag k="payment:credit_cards" v="yes"/>
+    <tag k="phone" v="+1 617-666-5079"/>
+    <tag k="takeaway" v="yes"/>
+    <tag k="website" v="https://jplicks.com/"/>
+    <tag k="wheelchair" v="yes"/>
+  </node>
+  <node id="7503880217" version="1" timestamp="2020-05-10T16:47:55Z" lat="42.3515211" lon="-71.0761866">
+    <tag k="addr:city" v="Boston"/>
+    <tag k="addr:housenumber" v="115"/>
+    <tag k="addr:postcode" v="02116"/>
+    <tag k="addr:state" v="MA"/>
+    <tag k="addr:street" v="Newbury Street"/>
+    <tag k="addr:unit" v="201"/>
+    <tag k="name" v="Marc Harris"/>
+    <tag k="phone" v="+1-617-262-2222"/>
+    <tag k="shop" v="hairdresser"/>
+    <tag k="website" v="http://salonmarcharris.com/boston-newbury-st"/>
+  </node>
+  <way id="29514816" version="5" timestamp="2024-11-17T23:03:31Z">
+    <nd ref="325357848"/>
+    <nd ref="325357850"/>
+    <nd ref="325357852"/>
+    <nd ref="325357853"/>
+    <nd ref="325357848"/>
+    <tag k="addr:housenumber" v="258;260"/>
+    <tag k="addr:street" v="Walden Street"/>
+    <tag k="amenity" v="bar"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Paddy&apos;s Lunch"/>
+    <tag k="opening_hours:covid19" v="closed"/>
+    <tag k="payment:cash" v="yes"/>
+    <tag k="sport" v="billiards"/>
+    <tag k="website" v="https://paddys34.com"/>
+  </way>
+  <way id="579008236" version="3" timestamp="2023-04-13T15:47:54Z">
+    <nd ref="5546122390"/>
+    <nd ref="325400295"/>
+    <nd ref="5546122391"/>
+    <nd ref="5546122390"/>
+    <tag k="addr:housenumber" v="1000"/>
+    <tag k="addr:street" v="Bennington Street"/>
+    <tag k="amenity" v="fast_food"/>
+    <tag k="building" v="yes"/>
+    <tag k="cuisine" v="sushi"/>
+    <tag k="name" v="Sunny Cafe"/>
+    <tag k="opening_hours" v="Tu-Su 10:00-21:00"/>
+    <tag k="website" v="https://www.sunnycafeboston.com/"/>
+  </way>
+</osm>
