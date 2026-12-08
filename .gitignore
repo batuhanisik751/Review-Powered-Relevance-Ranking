@@ -1,1 +1,22 @@
-*.json
+# Python
+.venv
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Next.js
+node_modules
+.next
+.next.nosync/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local data and secrets
+/data
+.env
+.env.*
+!.env.example
+docs/private/
+
+# macOS
+.DS_Store
