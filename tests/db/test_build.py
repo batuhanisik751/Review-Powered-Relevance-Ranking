@@ -236,3 +236,51 @@ def test_fetch_times_only_change_on_success(conn):
         )
     (when,) = conn.execute("select fetched_at::date::text from source where id = 'osm'").fetchone()
     assert when == "2026-12-01"
+
+
+def test_build_without_switch_leaves_building(conn):
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    second = build_index(
+        conn,
+        BOSTON,
+        sample_places("b"),
+        FakeEmbedder(),
+        switch=False,
+        fetched_at={"osm": "2026-12-05T00:00:00+00:00"},
+    )
+    assert live_version(conn) == first.version_id
+    status = conn.execute(
+        "select status from index_version where id = %s", (second.version_id,)
+    ).fetchone()[0]
+    assert status == "building"
+    assert not second.live
+    osm = conn.execute("select fetched_at from source where id = 'osm'").fetchone()[0]
+    assert osm is None
+
+
+def test_promote_switches_and_applies_fetched_at(conn):
+    from engine.index.build import promote
+
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    second = build_index(
+        conn,
+        BOSTON,
+        sample_places("b"),
+        FakeEmbedder(),
+        switch=False,
+        fetched_at={"osm": "2026-12-05T00:00:00+00:00"},
+    )
+    assert promote(conn) == second.version_id
+    assert live_version(conn) == second.version_id
+    versions = [v for (v,) in conn.execute("select id from index_version")]
+    assert versions == [second.version_id] and first.version_id not in versions
+    osm = conn.execute("select fetched_at from source where id = 'osm'").fetchone()[0]
+    assert osm.isoformat().startswith("2026-12-05")
+
+
+def test_promote_without_building_is_refused(conn):
+    from engine.index.build import promote
+
+    build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    with pytest.raises(BuildRefused, match="no building version"):
+        promote(conn)

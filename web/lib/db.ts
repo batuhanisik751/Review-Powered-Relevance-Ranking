@@ -33,6 +33,18 @@ export type LiveVersion = {
   embedModel: string;
 };
 
+/** A live or building version by id (eval mode: the refresh gate compares them). */
+export async function versionInfo(db: Pool, id: number): Promise<LiveVersion | null> {
+  const { rows } = await db.query(
+    "select id, sources -> 'data_as_of' as data_as_of, embed_model " +
+      "from index_version where id = $1 and status in ('live', 'building')",
+    [id],
+  );
+  if (rows.length === 0) return null;
+  const row = rows[0];
+  return { id: Number(row.id), dataAsOf: row.data_as_of ?? {}, embedModel: row.embed_model };
+}
+
 export async function liveVersion(db: Pool): Promise<LiveVersion | null> {
   const { rows } = await db.query(
     "select id, sources -> 'data_as_of' as data_as_of, embed_model " +

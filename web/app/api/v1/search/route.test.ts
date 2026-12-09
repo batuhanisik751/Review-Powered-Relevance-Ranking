@@ -45,12 +45,13 @@ const weights = encodeURIComponent(JSON.stringify({ dist: 0, rel: 2 }));
 describe("GET /api/v1/search", () => {
   it("production ignores eval params", async () => {
     vi.stubEnv("EVAL_MODE", "");
-    const { status, body } = await get(`q=pizza&mode=dense&weights=${weights}`);
+    const { status, body } = await get(`q=pizza&mode=dense&weights=${weights}&indexVersion=999999`);
     expect(status).toBe(200);
     expect(body.results[0].name).toBe("Slice Theory Pizza");
     const req = vi.mocked(search).mock.calls[0][0];
     expect(req.mode).toBeUndefined();
     expect(req.weights).toBeUndefined();
+    expect(req.indexVersion).toBeUndefined();
     // Malformed eval params are ignored too, not errors.
     expect((await get("q=pizza&mode=fast&weights=nope")).status).toBe(200);
   }, 30_000);
@@ -64,6 +65,39 @@ describe("GET /api/v1/search", () => {
     expect(req.mode).toBe("lexical");
     expect(req.weights).toEqual({ dist: 0, rel: 2 });
     for (const bad of ["mode=fast", "weights=nope", "weights=[1]", "weights=null", 'weights={"x":1}', 'weights={"rel":-1}', 'weights={"rel":"1"}']) {
+      const res = await get(`q=pizza&${bad}`);
+      expect(res.status, bad).toBe(400);
+      expect(res.body.error).toBe("bad_request");
+    }
+  }, 30_000);
+
+  it("eval mode reads indexVersion", async () => {
+    vi.stubEnv("EVAL_MODE", "1");
+    const live = (
+      await seeded.query("select id, embed_model from index_version where status = 'live'")
+    ).rows[0];
+    const { status, body } = await get(`q=pizza&indexVersion=${live.id}`);
+    expect(status).toBe(200);
+    expect(body.indexVersion).toBe(Number(live.id));
+    expect(body.results[0].name).toBe("Slice Theory Pizza");
+    expect(vi.mocked(search).mock.calls[0][0].indexVersion).toBe(Number(live.id));
+
+    // A version that is built but not live yet (the refresh gate compares it first).
+    const building = (
+      await seeded.query(
+        "insert into index_version (embed_model, dim) values ($1, 384) returning id",
+        [live.embed_model],
+      )
+    ).rows[0].id;
+    try {
+      const res = await get(`q=pizza&indexVersion=${building}`);
+      expect(res.status).toBe(200);
+      expect(res.body.indexVersion).toBe(Number(building));
+      expect(res.body.results).toEqual([]);
+    } finally {
+      await seeded.query("delete from index_version where id = $1", [building]);
+    }
+    for (const bad of ["indexVersion=999999", "indexVersion=abc", "indexVersion=0", "indexVersion=1.5"]) {
       const res = await get(`q=pizza&${bad}`);
       expect(res.status, bad).toBe(400);
       expect(res.body.error).toBe("bad_request");

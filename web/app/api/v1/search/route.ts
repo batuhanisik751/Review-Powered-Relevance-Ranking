@@ -4,7 +4,8 @@ import { IndexNotReady, search, SearchInputError } from "@/lib/search/search";
 import type { SearchMode, SearchRequest, Weights } from "@/lib/search/types";
 
 // GET /api/v1/search?q=&city=&lat=&lon=&limit=
-// With EVAL_MODE=1 (the eval harness only) it also takes mode= and weights= (JSON).
+// With EVAL_MODE=1 (the eval harness only) it also takes mode=, weights= (JSON) and
+// indexVersion= (a live or building version id, for the refresh gate).
 // Reading the request makes this run on every request; caching is Phase 6.
 
 export const MAX_Q_CHARS = 1000;
@@ -25,8 +26,10 @@ function decimal(params: URLSearchParams, name: string, pattern = DECIMAL): numb
   return Number(raw);
 }
 
-function evalParams(params: URLSearchParams): Pick<SearchRequest, "mode" | "weights"> {
-  const out: Pick<SearchRequest, "mode" | "weights"> = {};
+type EvalParams = Pick<SearchRequest, "mode" | "weights" | "indexVersion">;
+
+function evalParams(params: URLSearchParams): EvalParams {
+  const out: EvalParams = {};
   const mode = params.get("mode");
   if (mode) out.mode = mode as SearchMode; // search() checks the value
   const weights = params.get("weights");
@@ -42,6 +45,8 @@ function evalParams(params: URLSearchParams): Pick<SearchRequest, "mode" | "weig
     }
     out.weights = parsed as Partial<Weights>; // search() checks keys and values
   }
+  const indexVersion = decimal(params, "indexVersion", /^\d+$/);
+  if (indexVersion !== undefined) out.indexVersion = indexVersion; // search() checks it
   return out;
 }
 

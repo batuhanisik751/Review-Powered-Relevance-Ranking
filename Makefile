@@ -32,10 +32,12 @@ down: ## Stop Postgres (its data stays in the Docker volume)
 CITY ?= boston
 SEED ?= 0
 
-refresh: up ## Fetch fresh data, rebuild the live index and write the OSM export
+refresh: up ## Fetch fresh data, build a new index, gate it on the eval, switch it live, export OSM data
 	uv run engine models fetch
 	uv run engine fetch --city $(CITY)
-	uv run engine index build --city $(CITY)
+	uv run engine index build --city $(CITY) --no-switch
+	uv run engine eval gate
+	uv run engine index promote
 	uv run engine export osm-attributes
 
 label: up ## Grade pooled places for the eval (resumable)

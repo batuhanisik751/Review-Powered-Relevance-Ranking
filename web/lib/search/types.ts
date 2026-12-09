@@ -102,6 +102,7 @@ export type SearchRequest = {
   limit?: number;
   mode?: SearchMode; // eval mode only
   weights?: Partial<Weights>; // eval mode only
+  indexVersion?: number; // eval mode only: a live or building version (the refresh gate)
 };
 
 export type Reason = "empty_query" | "unsupported_place" | "no_matches";

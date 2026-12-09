@@ -48,6 +48,15 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="switch live even if a source is missing or the place count dropped a lot",
     )
+    build.add_argument(
+        "--no-switch",
+        action="store_true",
+        help="leave the new version waiting; `engine index promote` switches it live",
+    )
+    promote_cmd = index_commands.add_parser(
+        "promote", help="switch the version built with --no-switch live"
+    )
+    promote_cmd.add_argument("--version", type=int, dest="version_id", help="a version id")
     export = commands.add_parser("export", help="data files to publish")
     export_commands = export.add_subparsers(
         dest="export_command", metavar="<export command>", required=True
@@ -126,7 +135,7 @@ def _fetch(city_slug: str, sources: list[str]) -> int:
     return 0
 
 
-def _index_build(city_slug: str, model: str | None, force: bool) -> int:
+def _index_build(city_slug: str, model: str | None, force: bool, switch: bool = True) -> int:
     from collections import Counter
 
     from engine.index.build import build_index, format_report
@@ -153,8 +162,18 @@ def _index_build(city_slug: str, model: str | None, force: bool) -> int:
             snapshots=notes["snapshots"],
             expect_sources=SOURCES,
             force=force,
+            switch=switch,
         )
     print(format_report(report))
+    return 0
+
+
+def _index_promote(version_id: int | None) -> int:
+    from engine.index.build import promote
+
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        live = promote(conn, version_id)
+    print(f"index version {live} is live")
     return 0
 
 
@@ -304,7 +323,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "fetch":
             return _fetch(args.city, args.source)
         if args.command == "index" and args.index_command == "build":
-            return _index_build(args.city, args.model, args.force)
+            return _index_build(args.city, args.model, args.force, not args.no_switch)
+        if args.command == "index" and args.index_command == "promote":
+            return _index_promote(args.version_id)
         if args.command == "export" and args.export_command == "osm-attributes":
             return _export_osm()
         if args.command == "inspect" and args.inspect_command == "sample":

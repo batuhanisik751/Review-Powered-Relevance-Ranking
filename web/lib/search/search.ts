@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 
 import sourcesJson from "../../../config/sources.json";
-import { getPool, liveVersion } from "../db";
+import { getPool, liveVersion, versionInfo } from "../db";
 import { defaultModel, embedQuery } from "../embed";
 import { DEFAULT_K, denseCandidates, lexicalCandidates } from "./candidates";
 import { CITIES, DEFAULT_CITY, WEIGHTS } from "./config";
@@ -177,8 +177,17 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   const { user, limit, citySlug } = checkRequest(req);
   const db = deps.db ?? getPool();
   const embed = deps.embed ?? embedQuery;
-  const live = await liveVersion(db);
-  if (!live) throw new IndexNotReady("no live index version yet");
+  const { indexVersion } = req;
+  if (indexVersion !== undefined && !(Number.isSafeInteger(indexVersion) && indexVersion > 0)) {
+    throw new SearchInputError("indexVersion must be a positive whole number");
+  }
+  const live = indexVersion === undefined ? await liveVersion(db) : await versionInfo(db, indexVersion);
+  if (!live) {
+    if (indexVersion !== undefined) {
+      throw new SearchInputError(`no live or building index version ${indexVersion}`);
+    }
+    throw new IndexNotReady("no live index version yet");
+  }
 
   const parsed = parseQuery(req.q, CITIES);
   const w: Weights = { ...WEIGHTS, ...req.weights };

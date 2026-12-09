@@ -47,6 +47,7 @@ class BuildReport:
     db_bytes: int  # while both versions existed: what the budget is checked against
     table_bytes: dict[str, int]
     data_as_of: dict[str, str]  # newest record date per source
+    live: bool = True  # False: built with switch=False, waiting for promote()
 
 
 @dataclass
@@ -211,6 +212,7 @@ def build_index(
     snapshots: dict[str, str] | None = None,
     expect_sources: tuple[str, ...] = (),
     force: bool = False,
+    switch: bool = True,
 ) -> BuildReport:
     """Build a new index version from merged places and make it the live one.
 
@@ -220,6 +222,9 @@ def build_index(
     snapshots names the raw snapshot used per source; the export and the spot check
     read the same ones. Refuses (BuildRefused) a version missing one of
     expect_sources or much smaller than the live one, unless force is set.
+    With switch=False the finished version stays 'building' (with its fetched_at
+    kept in index_version.sources) until promote() switches it live, so the eval
+    gate can compare it with the live one first.
     """
     if not conn.autocommit:
         raise ValueError("build_index needs a connection with autocommit=True")
@@ -239,7 +244,14 @@ def build_index(
             "insert into index_version (sources, embed_model, dim) values (%s, %s, %s) "
             "returning id",
             (
-                Jsonb({"city": city.slug, "data_as_of": data_as_of, "snapshots": snapshots or {}}),
+                Jsonb(
+                    {
+                        "city": city.slug,
+                        "data_as_of": data_as_of,
+                        "snapshots": snapshots or {},
+                        "fetched_at": fetched_at or {},
+                    }
+                ),
                 embedder.key,
                 embedder.dim,
             ),
@@ -255,12 +267,8 @@ def build_index(
                     f"{_megabytes(budget_bytes)} budget; the live version is unchanged. "
                     f"Table sizes: {detail}"
                 )
-            with conn.transaction():
-                conn.execute("update index_version set status = 'retired' where status = 'live'")
-                conn.execute("update index_version set status = 'live' where id = %s", (version,))
-                conn.execute("delete from index_version where status = 'retired'")
-                for source, when in (fetched_at or {}).items():
-                    conn.execute("update source set fetched_at = %s where id = %s", (when, source))
+            if switch:
+                _switch(conn, version, fetched_at or {})
         except BaseException:
             # If even this fails (say the connection died), the next build deletes it.
             with contextlib.suppress(Exception):
@@ -269,7 +277,8 @@ def build_index(
                 )
                 _vacuum(conn)
             raise
-        _vacuum(conn)
+        if switch:
+            _vacuum(conn)
     finally:
         with contextlib.suppress(Exception):
             conn.execute("select pg_advisory_unlock(%s)", (BUILD_LOCK,))
@@ -286,12 +295,52 @@ def build_index(
         db_bytes=db_bytes,
         table_bytes=tables,
         data_as_of=data_as_of,
+        live=switch,
     )
+
+
+def _switch(conn: Connection, version: int, fetched_at: dict[str, str]) -> None:
+    """Make version live in one transaction, drop the old one, record fetch times."""
+    with conn.transaction():
+        conn.execute("update index_version set status = 'retired' where status = 'live'")
+        conn.execute("update index_version set status = 'live' where id = %s", (version,))
+        conn.execute("delete from index_version where status = 'retired'")
+        for source, when in fetched_at.items():
+            conn.execute("update source set fetched_at = %s where id = %s", (when, source))
+
+
+def promote(conn: Connection, version: int | None = None) -> int:
+    """Switch the building version (or the one given) live; returns its id.
+
+    conn must be in autocommit mode, like build_index. Holds the build lock, so a
+    promote can't run during a build.
+    """
+    if not conn.autocommit:
+        raise ValueError("promote needs a connection with autocommit=True")
+    conn.execute("select pg_advisory_lock(%s)", (BUILD_LOCK,))
+    try:
+        rows = conn.execute(
+            "select id, sources -> 'fetched_at' from index_version where status = 'building' "
+            "and (%s::bigint is null or id = %s) order by id desc",
+            (version, version),
+        ).fetchall()
+        if not rows:
+            which = f"version {version} is not" if version is not None else "no building version"
+            raise BuildRefused(f"{which} waiting to go live; run engine index build first")
+        version_id, fetched_at = rows[0]
+        _switch(conn, version_id, fetched_at or {})
+        _vacuum(conn)
+    finally:
+        with contextlib.suppress(Exception):
+            conn.execute("select pg_advisory_unlock(%s)", (BUILD_LOCK,))
+    return int(version_id)
 
 
 def format_report(report: BuildReport, top_categories: int = 15) -> str:
     lines = [
-        f"index version {report.version_id} is live (model {report.model})",
+        f"index version {report.version_id} is "
+        + ("live" if report.live else "built, not live yet (engine index promote)")
+        + f" (model {report.model})",
         f"places: {report.places}; chunks: {report.chunks}",
         "places with a record from: "
         + ", ".join(f"{s} {n}" for s, n in report.counts_by_source.items()),

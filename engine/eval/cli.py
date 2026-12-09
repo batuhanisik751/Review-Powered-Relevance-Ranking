@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from engine.eval.gate import MAX_DROP, index_versions, run_gate
 from engine.eval.label import order_items, run_session, terminal_key_reader, terminal_show
 from engine.eval.places import PlaceCard, alias_map, place_cards, place_names
 from engine.eval.pool import (
@@ -96,6 +97,13 @@ def add_parser(commands) -> None:
     pool.add_argument("--skip-build", action="store_true", help="reuse the last npm run build")
     ev_commands.add_parser("label", help="grade pooled places in the terminal (resumable)")
     ev_commands.add_parser("check", help="pool size, labeled, pending and orphan labels")
+    gate = ev_commands.add_parser(
+        "gate", help="compare the building index version with the live one on dev nDCG@10"
+    )
+    gate.add_argument("--max-drop", type=float, default=MAX_DROP, help="default 0.02")
+    gate.add_argument("--base-url", help="use a running server started with EVAL_MODE=1")
+    gate.add_argument("--skip-build", action="store_true", help="reuse the last npm run build")
+    gate.add_argument("--lock", type=Path, default=LOCK_PATH, help=argparse.SUPPRESS)
 
 
 def _print_counts(queries) -> None:
@@ -265,8 +273,39 @@ def _eval_check() -> int:
     return 0
 
 
+def _eval_gate(args) -> int:
+    if not args.lock.exists():
+        print("gate skipped: the eval queries aren't frozen yet (engine eval queries freeze)")
+        return 0
+    queries = eval_queries(QUERIES_PATH, "dev")
+    labels = load_qrels()
+    if not any(labels.get(q.id) for q in queries):
+        print("gate skipped: no labels for the dev queries yet")
+        return 0
+    with _connect() as conn:
+        live, building = index_versions(conn)
+        if building is None or live is None:
+            result = run_gate(conn, "", queries, labels, args.max_drop)  # refuses or passes
+        else:
+            with server_for(args.base_url, args.skip_build) as url:
+                check_eval_mode(url)
+                result = run_gate(conn, url, queries, labels, args.max_drop)
+    print(
+        f"dev nDCG@10 (hybrid): live version {live} {_fmt(result.live)}, "
+        f"new version {building} {_fmt(result.new)}"
+    )
+    print(f"gate {result.reason}")
+    return 0 if result.passed else 1
+
+
+def _fmt(value: float | None) -> str:
+    return "—" if value is None else f"{value:.3f}"
+
+
 def run(args) -> int:
     try:
+        if args.eval_command == "gate":
+            return _eval_gate(args)
         if args.eval_command == "run":
             return _eval_run(args)
         if args.eval_command == "pool":
