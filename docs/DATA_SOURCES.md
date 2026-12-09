@@ -90,6 +90,7 @@ These pages were read on 2026-12-08, and the open **verify** items were checked 
 ## 6. City bounds (config/cities.json)
 
 - **Boston:** center and bounding box from Nominatim's search for "Boston, Massachusetts, United States", which returned OpenStreetMap relation 2315704 (`addresstype` city). Read 2026-12-08.
+- **State short forms** (`region_short`, "MA" and "Mass."): the `ref` and `short_name` tags of the Massachusetts boundary relation (`boundary=administrative`, `admin_level=4`) in the Geofabrik extract of the OpenStreetMap data (section 2), read 2026-12-09. Data © OpenStreetMap contributors, ODbL 1.0.
 - **License:** © OpenStreetMap contributors, ODbL (the same credit as section 2).
 - **How we use Nominatim:** one manual lookup per city, sent with an identifying User-Agent. Nothing automated.
 
@@ -120,7 +121,7 @@ Read 2026-12-08.
 - **What:** 1:10m populated places, "simple" variant, version 5.1.2: 7,342 places with name, ASCII name, admin-1 (state) and country names. Only the attribute table (`.dbf`, 11 MB, UTF-8 per its `.cpg`) is used; no map shapes.
 - **License:** public domain. The terms say "No permission is needed to use Natural Earth. Crediting the authors is unnecessary." (https://www.naturalearthdata.com/about/terms-of-use/)
 - **Where from:** the Natural Earth vector repository, https://github.com/nvkelso/natural-earth-vector (`10m_cultural/ne_10m_populated_places_simple.*`, branch `master`). The files read 2026-12-08 are pinned by sha256 in `engine/gazetteer.py` (`.dbf` db147a14…27654, `.cpg` 3ad3031f…9824), so the build stops if the repository's copy changes. The download page (https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/) links a zip, but its link answered HTTP 500 to scripted requests, and the plain path 404.
-- **Use:** `engine gazetteer build` turns it into the `outside` list of `config/gazetteer.json`, so the parser can answer "pizza in san francisco" with "we cover Boston". Names inside a supported city's widened box (with their state and country), the city's address towns, and words used in 2 or more local place names are left out. See decision 3.5.
+- **Use:** `engine gazetteer build` turns it into the `outside` list of `config/gazetteer.json`, so the parser can answer "pizza in san francisco" with "we cover Boston". Names inside a supported city's widened box (with their state and country), the city's address towns, and words used in 2 or more local place names are left out. See decision 3.5. A name used locally that names a city with a `pop_max` of 1,000,000 or more goes in `outside_after_in` instead: it counts as outside only after "in" ("pizza in new york"), see decision C.1. A cached `.dbf` that matches its pin is reused without a request.
 
 ## 9. OpenStreetMap neighborhoods (query parser only)
 

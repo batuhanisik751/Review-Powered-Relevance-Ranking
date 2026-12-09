@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import sys
 from importlib.metadata import version
 
@@ -275,6 +274,7 @@ def _gazetteer_build() -> int:
         NE_SHA256,
         area_features,
         build_gazetteer,
+        fetch_pinned,
         read_dbf,
         widened_bbox,
         write_gazetteer,
@@ -286,13 +286,7 @@ def _gazetteer_build() -> int:
     cache = load_data_dir() / "cache" / "naturalearth"
     cache.mkdir(parents=True, exist_ok=True)
     for name in NE_FILES:
-        download(NE_BASE + name, cache / name)
-        got = hashlib.sha256((cache / name).read_bytes()).hexdigest()
-        if got != NE_SHA256[name]:
-            raise ConfigError(
-                f"{name} changed upstream (sha256 {got}); check it, then update "
-                "NE_SHA256 in engine/gazetteer.py and docs/DATA_SOURCES.md section 8"
-            )
+        fetch_pinned(NE_BASE + name, cache / name, NE_SHA256[name], download)
     cities = [load_city(c["slug"]) for c in load_json_config("cities")["cities"]]
     pages, local = [], {}
     for city in cities:

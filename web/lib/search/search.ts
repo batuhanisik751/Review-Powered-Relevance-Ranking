@@ -287,14 +287,18 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       }
     }
   }
-  let lists = (await Promise.all([lexical, dense])).filter((l): l is Candidate[] => l !== null);
+  let [lexicalList, denseList] = await Promise.all([lexical, dense]);
   if (radiusKm !== undefined) {
     // The candidate box is a square around the radius: drop its corners.
     const within = (c: Candidate) => haversineKm(user!, c.place) <= radiusKm;
-    lists = lists.map((list) => list.filter(within));
+    lexicalList = lexicalList?.filter(within) ?? null;
+    denseList = denseList?.filter(within) ?? null;
   }
+  const lists = [lexicalList, denseList].filter((l): l is Candidate[] => l !== null);
   const ranked = rerank(lists, pq, user, w);
   const total = Math.min(ranked.length, MAX_WINDOW);
+  // Full-text found nothing: every result came from meaning alone ("xylophone zzz").
+  if (lexicalList?.length === 0 && total > 0) hints.push("loose_matches");
   const results = await views(db, ranked.slice(offset, offset + limit), pq.matchText);
   if (total === 0) {
     const where = radiusKm === undefined ? "" : ` within ${radiusKm} km`;

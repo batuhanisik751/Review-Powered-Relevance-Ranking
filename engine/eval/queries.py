@@ -15,6 +15,7 @@ from pathlib import Path
 import yaml
 
 from engine.config import REPO_ROOT, load_json_config
+from engine.gazetteer import normalize
 
 EVAL_DIR = REPO_ROOT / "eval"
 QUERIES_PATH = EVAL_DIR / "queries.yaml"
@@ -26,7 +27,6 @@ SPLIT_SIZES = {"dev": 40, "test": 20}  # decision 4.2
 MAX_TEXT = 200  # the API's query limit (MAX_Q_CHARS in web/lib/api/schemas.ts)
 FIELDS = {"id", "text", "city", "intents", "split", "user_location"}
 ID_PATTERN = re.compile(r"^[a-z0-9_-]{1,32}$")
-NEEDS_LOCATION = re.compile(r"\b(near me|nearby)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -73,6 +73,7 @@ def _parse(raw, problems: list[str]) -> list[Query]:
         problems.append("the file must be a list of queries")
         return []
     cities = _city_slugs()
+    near_me = [normalize(p) for p in load_json_config("query_words")["near_me"]]
     queries: list[Query] = []
     ids: set[str] = set()
     texts: dict[str, str] = {}
@@ -119,8 +120,9 @@ def _parse(raw, problems: list[str]) -> list[Query]:
         if not isinstance(split, str) or split not in SPLITS:
             problems.append(f"{where}: split must be dev or test, not {split!r}")
         location = _location(row.get("user_location"), problems, where)
-        if row.get("user_location") is None and NEEDS_LOCATION.search(text):
-            problems.append(f"{where}: says 'near me' or 'nearby', so it needs a user_location")
+        near = next((p for p in near_me if f" {p} " in f" {normalize(text)} "), None)
+        if row.get("user_location") is None and near:
+            problems.append(f"{where}: says {near!r}, so it needs a user_location")
         queries.append(
             Query(
                 id=str(qid),

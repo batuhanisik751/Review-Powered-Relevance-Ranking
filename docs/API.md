@@ -18,7 +18,7 @@ The site's JSON API, under `/api/v1`. Locally, `make web` serves it at `http://l
 
 | Field | |
 |---|---|
-| `q` | Required. 1 to 200 characters after trimming; control characters count as spaces. A trailing "in/near/around/at &lt;place&gt;" picks the city, or searches around a neighborhood or square ("pizza in the north end"); "near me" asks for a location; words like vegan, wifi or patio count as wanted attributes. Full-text matching uses the first 16 distinct words that aren't stopwords. |
+| `q` | Required. 1 to 200 characters after trimming; control characters count as spaces. A trailing "in/near/around/at &lt;place&gt;", optionally followed by the state ("pizza in boston, ma"), picks the city, or searches around a neighborhood or square ("pizza in the north end"); "near me" and the other phrases in `config/query_words.json` ask for a location; words like vegan, wifi or patio count as wanted attributes. Full-text matching uses the first 16 distinct words that aren't stopwords. |
 | `city` | Optional. A city slug from `GET /cities` (now only `boston`), in any case. |
 | `lat`, `lon` | POST only, optional, together. Decimal degrees, -90 to 90 and -180 to 180. Places past 5 km rank lower. A neighborhood named in `q` takes the location's place for ranking. |
 | `radius_km` | POST only, optional, needs `lat` and `lon`. 0.5 to 50: only places within this distance of the location are searched, measured from the location even when `q` names an area. |
@@ -75,7 +75,7 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
 - `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version.
 - `total`: how many places were ranked, at most 100; page through them with `offset`.
 - `notice`, only when there are no results: `{code, message}` with code `city_not_covered` (the query names a place outside the covered cities), `empty_query` (nothing to search for) or `no_matches`. The message can be shown as it is.
-- `hints`: `lexical_only` (keyword matching only: embedding the query or the vector search failed), `location_needed` ("near me" with no location) or `location_outside_city` (the location is outside every covered city, so the default city was searched).
+- `hints`: `lexical_only` (keyword matching only: embedding the query or the vector search failed), `location_needed` ("near me" with no location), `location_outside_city` (the location is outside every covered city, so the default city was searched) or `loose_matches` (no word of the query matched any place, so every result came from meaning alone and may be only loosely related).
 - `indexVersion`, `embedModel`, `dataAsOf` (the newest record date per source) and `supportedCities`.
 
 For "tacos in san francisco" the answer has no results and `"notice": {"code": "city_not_covered", "message": "\"san francisco\" isn't covered yet. Search covers Boston."}`, with status 200.

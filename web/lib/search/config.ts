@@ -1,6 +1,7 @@
 import attributesJson from "../../../config/attributes.json";
 import citiesJson from "../../../config/cities.json";
 import gazetteerJson from "../../../config/gazetteer.json";
+import queryWordsJson from "../../../config/query_words.json";
 import weightsJson from "../../../config/weights.json";
 
 import { normalize } from "./normalize";
@@ -15,9 +16,13 @@ export const CITIES: City[] = citiesJson.cities.map((c) => ({
   bbox: [c.bbox.min_lon, c.bbox.min_lat, c.bbox.max_lon, c.bbox.max_lat],
   center: [c.center.lat, c.center.lon],
   aliases: c.aliases,
+  regionWords: [c.region, ...c.region_short].map(normalize),
 }));
 
 export const DEFAULT_CITY: City = CITIES[0];
+
+/** Phrases that ask for results near the user (config/query_words.json, shared with the eval). */
+export const NEAR_ME: string[] = queryWordsJson.near_me.map(normalize);
 
 export type PlaceNames = {
   aliases: string[];
@@ -29,6 +34,7 @@ export type PlaceNames = {
 export type Vocabulary = {
   places: Record<string, PlaceNames>; // by city slug
   outside: Set<string>;
+  outsideAfterIn: Set<string>; // big cities local places are named after: outside only after "in"
   attributes: { key: string; phrases: string[] }[];
 };
 
@@ -50,6 +56,7 @@ export const VOCABULARY: Vocabulary = {
     ]),
   ),
   outside: new Set(gazetteerJson.outside),
+  outsideAfterIn: new Set(gazetteerJson.outside_after_in),
   attributes: attributesJson.attributes.map((a) => ({
     key: a.key,
     phrases: a.query_words.map(normalize),

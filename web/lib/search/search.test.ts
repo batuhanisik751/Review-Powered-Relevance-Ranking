@@ -282,6 +282,14 @@ describe("search", () => {
     }
   });
 
+  it("results that share no word with the query are flagged as loose matches", async () => {
+    const loose = await search({ q: "xylophone zzz" }, { db });
+    expect(loose.total).toBeGreaterThan(0);
+    expect(loose.hints).toContain("loose_matches");
+    const close = await search({ q: "slice pizza" }, { db });
+    expect(close.hints).not.toContain("loose_matches");
+  });
+
   it("embedding failure falls back to lexical", async () => {
     const embed = () => Promise.reject(new Error("model files missing"));
     const res = await search({ q: "slice pizza" }, { db, embed });

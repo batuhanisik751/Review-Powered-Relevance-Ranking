@@ -4,6 +4,7 @@ import pytest
 import yaml
 
 from engine.cli import main
+from engine.config import load_json_config
 from engine.eval.queries import (
     INTENTS,
     MAX_TEXT,
@@ -65,6 +66,22 @@ def test_every_problem_is_reported(tmp_path):
     assert "unknown intent 'cusine'" in message
     assert "split must be dev or test" in message
     assert "user_location" in message
+
+
+def test_every_near_me_phrase_needs_a_location(tmp_path):
+    # The same phrases the API reads as "near me" (config/query_words.json), however written.
+    phrases = load_json_config("query_words")["near_me"]
+    expected = {"near me", "nearby", "around me", "close to me", "close by", "near here"}
+    assert expected <= set(phrases)
+    for phrase in [*phrases, "near-me", "Near  ME", "near\tme"]:
+        rows = full_set(8, 4)
+        rows[0]["text"] = f"pizza {phrase}"
+        with pytest.raises(QuerySetError, match="needs a user_location"):
+            load_queries(write(tmp_path, rows), SIZES)
+    rows = full_set(8, 4)
+    rows[0]["text"] = "pizza nearby"
+    rows[0]["user_location"] = {"lat": 42.35, "lon": -71.07}
+    assert load_queries(write(tmp_path, rows), SIZES)[0].user_location == (42.35, -71.07)
 
 
 def test_field_checks(tmp_path):

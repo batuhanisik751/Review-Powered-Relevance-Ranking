@@ -4,6 +4,8 @@
       "slug": "boston",
       "name": "Boston",
       "region": "Massachusetts",
+      "region_short": ["MA", "Mass."],
+      "region_short_source": "OpenStreetMap: the ref and short_name tags of the Massachusetts boundary relation, read from the Geofabrik extract 2026-12-09",
       "country": "US",
       "bbox": {
         "min_lon": -71.1912442,
