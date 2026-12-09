@@ -210,7 +210,15 @@ def _gazetteer_build() -> int:
     import json
 
     from engine.config import CONFIG_DIR
-    from engine.gazetteer import NE_BASE, NE_FILES, build_gazetteer, read_dbf, write_gazetteer
+    from engine.gazetteer import (
+        NE_BASE,
+        NE_FILES,
+        area_features,
+        build_gazetteer,
+        read_dbf,
+        widened_bbox,
+        write_gazetteer,
+    )
     from engine.ingest.snapshots import latest_snapshot, make_adapter
     from engine.sources.base import load_city
     from engine.sources.http import download
@@ -232,14 +240,21 @@ def _gazetteer_build() -> int:
             adapter = make_adapter(source, load_data_dir())
             local[city.slug] += [(p.name, p.city) for p in adapter.places(snapshot)]
     radius = load_json_config("weights")["freeRadiusKm"]
+    features = {}
+    for city in cities:
+        extract = load_data_dir() / "cache" / "osm" / (city.osm_extract or "").rsplit("/", 1)[-1]
+        if not city.osm_extract or not extract.exists():
+            raise ConfigError(f"no OpenStreetMap extract for {city.slug}; run engine fetch first")
+        features[city.slug] = area_features(extract, widened_bbox(city, radius))
     rows = list(read_dbf(cache / NE_FILES[0]))
-    data = build_gazetteer(rows, pages, local, cities, radius)
+    data = build_gazetteer(rows, pages, local, cities, radius, features)
     out = CONFIG_DIR / "gazetteer.json"
     write_gazetteer(data, out)
     for slug, names in data["cities"].items():
         print(
-            f"{slug}: {len(names['aliases'])} aliases, {len(names['neighborhoods'])} "
-            f"neighborhoods, {len(names['localities'])} localities"
+            f"{slug}: {len(names['aliases'])} aliases, {len(names['areas'])} areas, "
+            f"{len(names['neighborhoods'])} other neighborhoods, "
+            f"{len(names['localities'])} localities"
         )
     print(f"outside: {len(data['outside'])} names; wrote {out}")
     return 0

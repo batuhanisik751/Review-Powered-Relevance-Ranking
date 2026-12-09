@@ -1,14 +1,38 @@
 import json
+import math
 import struct
 from pathlib import Path
 
-from engine.gazetteer import build_gazetteer, localities, neighborhoods, normalize, read_dbf
+import pytest
+
+from engine.gazetteer import (
+    area_features,
+    build_gazetteer,
+    km_between,
+    localities,
+    merge_areas,
+    neighborhoods,
+    normalize,
+    read_dbf,
+    widened_bbox,
+)
 from engine.sources.base import load_city
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 SAMPLE = FIXTURES / "naturalearth" / "sample.dbf"
 PAGES = json.loads((FIXTURES / "wikivoyage" / "pages.json").read_text())
 BOSTON = load_city("boston")
+AREAS = FIXTURES / "osm" / "boston_areas.osm"  # made up: see tests/fixtures/README.md
+BOX = widened_bbox(BOSTON, 5)
+
+
+def offset(north_km, east_km):
+    """A point this far from Boston's center, as the fixture was written."""
+    lat0, lon0 = BOSTON.center
+    return (
+        lat0 + north_km / 111.32,
+        lon0 + east_km / (111.32 * math.cos(math.radians(lat0))),
+    )
 
 
 def build(local=None):
@@ -60,3 +84,71 @@ def test_names_are_normalized():
     assert normalize("Café & Bar's, São Paulo") == "cafe and bars sao paulo"
     assert normalize("  Back Bay/Beacon Hill ") == "back bay beacon hill"
     assert normalize("L’Ariana") == "lariana"
+
+
+def test_area_features_from_osm():
+    found: dict[str, list[dict]] = {}
+    for f in area_features(AREAS, BOX):
+        found.setdefault(f["name"], []).append(f)
+    # Not: a place=city node, a point outside the box, a neighbourhood with no name.
+    assert set(found) == {
+        "Test Hood Point",
+        "Fixture Square",
+        "Twin Corner",
+        "Fixture Bay",
+        "Fixture-Kenmore",
+    }
+    assert found["Test Hood Point"][0]["radius_km"] is None
+    assert len(found["Fixture Bay"]) == 2  # a point and a closed way
+    way = next(f for f in found["Fixture Bay"] if f["radius_km"] is not None)
+    assert km_between(way["lat"], way["lon"], *offset(0, -3)) < 0.05  # a 2 km square
+    assert way["radius_km"] == pytest.approx(math.sqrt(2), abs=0.02)
+    (relation,) = found["Fixture-Kenmore"]  # a multipolygon: a 1 km square
+    assert km_between(relation["lat"], relation["lon"], *offset(-3, 0)) < 0.05
+    assert relation["radius_km"] == pytest.approx(math.sqrt(0.5), abs=0.02)
+
+
+def test_merge_areas_prefers_outlines_and_drops_ambiguous_names():
+    areas, ambiguous = merge_areas(area_features(AREAS, BOX))
+    assert ambiguous == ["twin corner"]  # two points 6+ km apart
+    assert areas["fixture bay"]["radius_km"] == pytest.approx(math.sqrt(2), abs=0.02)
+    assert areas["fixture square"]["radius_km"] is None
+
+
+def test_gazetteer_areas_and_district_parts():
+    pages = [*PAGES, {"title": "Boston/Fixture-Kenmore"}]
+    rows = list(read_dbf(SAMPLE))
+    data = build_gazetteer(
+        rows, pages, {"boston": []}, [BOSTON], 5, {"boston": area_features(AREAS, BOX)}
+    )
+    city = data["cities"]["boston"]
+    areas = {a["name"]: a for a in city["areas"]}
+    assert list(areas) == sorted(areas)
+    # The district's whole name is an area, so its parts point at it too.
+    assert {k: v for k, v in areas["kenmore"].items() if k != "name"} == {
+        k: v for k, v in areas["fixture kenmore"].items() if k != "name"
+    }
+    assert "fixture" in areas
+    assert not {"kenmore", "fixture kenmore"} & set(city["neighborhoods"])
+    assert "twin corner" not in areas and "twin corner" not in data["outside"]
+    assert any("OpenStreetMap" in note for note in data["sources"])
+
+
+def test_point_inside_an_outline_is_the_same_place():
+    outline = {"name": "Big Hood", "lat": 42.30, "lon": -71.05, "radius_km": 3.0}
+    point = {"name": "Big Hood", "lat": 42.32, "lon": -71.05, "radius_km": None}  # 2.2 km
+    areas, ambiguous = merge_areas([point, outline])
+    assert ambiguous == []
+    assert areas["big hood"]["radius_km"] == 3.0
+
+
+def test_gazetteer_file_has_one_line_per_area(tmp_path):
+    from engine.gazetteer import write_gazetteer
+
+    data = {
+        "cities": {"x": {"areas": [{"name": "a b", "lat": 1.5, "lon": 2.5, "radius_km": None}]}}
+    }
+    out = tmp_path / "g.json"
+    write_gazetteer(data, out)
+    assert '{"name": "a b", "lat": 1.5, "lon": 2.5, "radius_km": null}' in out.read_text()
+    assert json.loads(out.read_text()) == data

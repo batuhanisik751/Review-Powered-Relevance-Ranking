@@ -1,0 +1,64 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="hand-made test fixture">
+  <node id="1" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3678167" lon="-71.0456735">
+    <tag k="place" v="neighbourhood"/>
+    <tag k="name" v="Test Hood Point"/>
+  </node>
+  <node id="2" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3498505" lon="-71.0456735">
+    <tag k="place" v="square"/>
+    <tag k="name" v="Fixture Square"/>
+  </node>
+  <node id="3" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3767998" lon="-71.0821438">
+    <tag k="place" v="neighbourhood"/>
+    <tag k="name" v="Twin Corner"/>
+  </node>
+  <node id="4" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3229012" lon="-71.0335168">
+    <tag k="place" v="neighbourhood"/>
+    <tag k="name" v="Twin Corner"/>
+  </node>
+  <node id="5" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3606302" lon="-71.0943006">
+    <tag k="place" v="suburb"/>
+    <tag k="name" v="Fixture Bay"/>
+  </node>
+  <node id="6" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3588336" lon="-71.0578303">
+    <tag k="place" v="city"/>
+    <tag k="name" v="Fixture City"/>
+  </node>
+  <node id="7" version="1" timestamp="2026-12-08T00:00:00Z" lat="41.2808602" lon="-71.0578303">
+    <tag k="place" v="neighbourhood"/>
+    <tag k="name" v="Far Hood"/>
+  </node>
+  <node id="8" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3633252" lon="-71.0517519">
+    <tag k="place" v="neighbourhood"/>
+  </node>
+  <node id="10" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3498505" lon="-71.1064573"/>
+  <node id="11" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3498505" lon="-71.0821438"/>
+  <node id="12" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3678167" lon="-71.0821438"/>
+  <node id="13" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3678167" lon="-71.1064573"/>
+  <node id="20" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3273927" lon="-71.0639087"/>
+  <node id="21" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3273927" lon="-71.0517519"/>
+  <node id="22" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3363758" lon="-71.0517519"/>
+  <node id="23" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3363758" lon="-71.0639087"/>
+  <way id="100" version="1" timestamp="2026-12-08T00:00:00Z">
+    <nd ref="10"/>
+    <nd ref="11"/>
+    <nd ref="12"/>
+    <nd ref="13"/>
+    <nd ref="10"/>
+    <tag k="place" v="suburb"/>
+    <tag k="name" v="Fixture Bay"/>
+  </way>
+  <way id="101" version="1" timestamp="2026-12-08T00:00:00Z">
+    <nd ref="20"/>
+    <nd ref="21"/>
+    <nd ref="22"/>
+    <nd ref="23"/>
+    <nd ref="20"/>
+  </way>
+  <relation id="200" version="1" timestamp="2026-12-08T00:00:00Z">
+    <member type="way" ref="101" role="outer"/>
+    <tag k="type" v="multipolygon"/>
+    <tag k="place" v="suburb"/>
+    <tag k="name" v="Fixture-Kenmore"/>
+  </relation>
+</osm>

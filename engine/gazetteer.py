@@ -2,6 +2,10 @@
 
 - Supported places: each city's aliases (config/cities.json) and its neighborhoods, taken
   from the Wikivoyage district article titles in the live snapshot ("Boston/Charlestown").
+- Areas: named OpenStreetMap neighborhoods and squares (place=neighbourhood, suburb,
+  quarter, square) in the widened city box, with a center and, for outlines, a radius.
+  A query naming one searches around it (decision 3.10). A Wikivoyage district whose
+  whole name is an area lends it to its parts ("Fenway-Kenmore" -> "fenway").
 - Localities: the town names in the places' own addresses (Cambridge, Somerville, ...),
   which the widened city box covers.
 - Outside places: Natural Earth's populated places (public domain), with their admin-1
@@ -15,6 +19,7 @@ import math
 import re
 import struct
 import unicodedata
+from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -32,6 +37,14 @@ MIN_NAME_CHARS = 3
 MIN_LOCALITY_PLACES = 3  # a town name counts once this many places give it as their city
 MIN_LOCAL_NAME_USES = 2  # an outside name in this many local place names is dropped
 KM_PER_DEG_LAT = 111.32
+EARTH_RADIUS_KM = 6371.0088  # mean Earth radius (IUGG), as engine/ingest/merge.py
+AREA_PLACES = frozenset({"neighbourhood", "suburb", "quarter", "square"})
+AREA_SAME_KM = 1.5  # one name's features this close are one area; farther, it's ambiguous
+AREA_MAX_RADIUS_KM = 4.0
+OSM_AREAS_NOTE = (
+    "Areas: OpenStreetMap place=neighbourhood/suburb/quarter/square points and outlines, "
+    "© OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+)
 
 
 def normalize(text: str) -> str:
@@ -88,17 +101,111 @@ def widened_bbox(city: City, km: float) -> tuple[float, float, float, float]:
     return (min_lon - dlon, min_lat - dlat, max_lon + dlon, max_lat + dlat)
 
 
-def neighborhoods(pages: list[dict], city: City) -> list[str]:
-    """District names from Wikivoyage titles "<Page>/<District>" for this city.
+def km_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (lat1, lon1, lat2, lon2))
+    h = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(min(1.0, h)))
 
-    A combined district ("Back Bay-Beacon Hill") adds each part too, since that is
-    what people type."""
+
+def outline_center(rings: list[list[tuple[float, float]]]) -> tuple[float, float, float]:
+    """(lat, lon, radius km) of outer rings of (lat, lon) points: the area-weighted centroid
+    on a local flat projection, and the distance to the farthest corner."""
+    lat0, lon0 = rings[0][0]
+    k = math.cos(math.radians(lat0))
+    total = cx = cy = 0.0
+    for ring in rings:
+        pts = [((lon - lon0) * k, lat - lat0) for lat, lon in ring]
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1], strict=True):
+            cross = x1 * y2 - x2 * y1
+            total += cross
+            cx += (x1 + x2) * cross
+            cy += (y1 + y2) * cross
+    if abs(total) < 1e-14:  # no area (a line or a point): the corners' mean
+        corners = [p for ring in rings for p in ring]
+        lat = sum(p[0] for p in corners) / len(corners)
+        lon = sum(p[1] for p in corners) / len(corners)
+    else:
+        lat = lat0 + cy / (3 * total)
+        lon = lon0 + cx / (3 * total) / k
+    radius = max(km_between(lat, lon, a, b) for ring in rings for a, b in ring)
+    return lat, lon, radius
+
+
+def area_features(source: Path, box: tuple[float, float, float, float]) -> list[dict]:
+    """Named neighborhoods and squares from an OSM file whose center is inside box:
+    {name, lat, lon, radius_km}, radius_km None for a point."""
+    import osmium
+
+    min_lon, min_lat, max_lon, max_lat = box
+    found = []
+    processor = osmium.FileProcessor(str(source)).with_areas()
+    for obj in processor.with_filter(osmium.filter.KeyFilter("place")):
+        name = (obj.tags.get("name") or "").strip()
+        if obj.tags.get("place") not in AREA_PLACES or not name:
+            continue
+        if obj.is_node():
+            lat, lon, radius = obj.location.lat, obj.location.lon, None
+        elif obj.is_area():
+            rings = [[(n.lat, n.lon) for n in ring] for ring in obj.outer_rings()]
+            if not rings or not rings[0]:
+                continue
+            lat, lon, radius = outline_center(rings)
+            radius = round(min(radius, AREA_MAX_RADIUS_KM), 2)
+        else:
+            continue  # a way or relation: with_areas also yields its outline as an area
+        if min_lon <= lon <= max_lon and min_lat <= lat <= max_lat:
+            found.append(
+                {"name": name, "lat": round(lat, 6), "lon": round(lon, 6), "radius_km": radius}
+            )
+    return found
+
+
+def merge_areas(features: list[dict]) -> tuple[dict[str, dict], list[str]]:
+    """One area per normalized name. Two features are the same place when within
+    AREA_SAME_KM or one lies inside the other's radius; a name used for different places
+    is ambiguous and left out. An outline beats a point (the largest outline wins)."""
+    groups: dict[str, list[dict]] = defaultdict(list)
+    for f in features:
+        name = normalize(f["name"])
+        if len(name) >= MIN_NAME_CHARS:
+            groups[name].append(f)
+    areas, ambiguous = {}, []
+    for name, group in sorted(groups.items()):
+        if any(
+            km_between(a["lat"], a["lon"], b["lat"], b["lon"])
+            > max(AREA_SAME_KM, a["radius_km"] or 0.0, b["radius_km"] or 0.0)
+            for a in group
+            for b in group
+        ):
+            ambiguous.append(name)
+            continue
+        best = max(group, key=lambda f: f["radius_km"] or 0.0)
+        areas[name] = {k: best[k] for k in ("lat", "lon", "radius_km")}
+    return areas, ambiguous
+
+
+def districts(pages: list[dict], city: City) -> dict[str, list[str]]:
+    """Wikivoyage districts "<Page>/<District>" for this city: the whole name, and its
+    parts when it combines several ("Back Bay-Beacon Hill")."""
     prefix = f"{city.wikivoyage_page}/"
-    names = set()
+    found = {}
     for page in pages:
         if page["title"].startswith(prefix):
             district = page["title"][len(prefix) :]
-            names |= {normalize(district)} | {normalize(x) for x in re.split("[-–]", district)}
+            parts = [normalize(x) for x in re.split("[-–]", district)]
+            found[normalize(district)] = [p for p in parts if p] if len(parts) > 1 else []
+    return found
+
+
+def neighborhoods(pages: list[dict], city: City) -> list[str]:
+    """District names from the Wikivoyage titles, with the parts of combined ones, since
+    that is what people type."""
+    names = set()
+    for whole, parts in districts(pages, city).items():
+        names |= {whole, *parts}
     return sorted(n for n in names if n)
 
 
@@ -124,18 +231,35 @@ def build_gazetteer(
     local_places: dict[str, list[tuple[str, str | None]]],
     cities: list[City],
     radius_km: float,
+    features: dict[str, list[dict]] | None = None,
 ) -> dict:
-    """local_places maps a city slug to (place name, address town) pairs from its data."""
+    """local_places maps a city slug to (place name, address town) pairs from its data;
+    features maps it to its area_features."""
     supported = {}
     taken: set[str] = set()
     for city in cities:
         aliases = sorted({normalize(a) for a in city.aliases} | {normalize(city.name)})
-        hoods = [n for n in neighborhoods(pages, city) if n not in aliases]
+        areas, ambiguous = merge_areas((features or {}).get(city.slug, []))
+        for alias in aliases:
+            areas.pop(alias, None)
+        for whole, parts in districts(pages, city).items():
+            if whole in areas:
+                for part in parts:
+                    if part not in aliases and part not in ambiguous:
+                        areas.setdefault(part, areas[whole])
+        hoods = [n for n in neighborhoods(pages, city) if n not in aliases and n not in areas]
         towns = [
-            t for t in localities(local_places.get(city.slug, []), set(aliases)) if t not in hoods
+            t
+            for t in localities(local_places.get(city.slug, []), set(aliases))
+            if t not in hoods and t not in areas
         ]
-        supported[city.slug] = {"aliases": aliases, "neighborhoods": hoods, "localities": towns}
-        taken |= set(aliases) | set(hoods) | set(towns)
+        supported[city.slug] = {
+            "aliases": aliases,
+            "areas": [{"name": n, **areas[n]} for n in sorted(areas)],
+            "neighborhoods": hoods,
+            "localities": towns,
+        }
+        taken |= set(aliases) | set(areas) | set(ambiguous) | set(hoods) | set(towns)
     boxes = [widened_bbox(c, radius_km) for c in cities]
     outside: set[str] = set()
     inside: set[str] = set()
@@ -152,6 +276,7 @@ def build_gazetteer(
     return {
         "sources": [
             NE_NOTE,
+            OSM_AREAS_NOTE,
             "Neighborhoods: Wikivoyage district article titles, CC BY-SA 4.0 "
             "(https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft)",
             "Localities: the address towns of the indexed places (Overture, OpenStreetMap)",
@@ -162,4 +287,11 @@ def build_gazetteer(
 
 
 def write_gazetteer(data: dict, path: Path) -> None:
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+    text = json.dumps(data, ensure_ascii=False, indent=1)
+    # One line per area ({"name": ..., "lat": ...}), so the file stays short.
+    text = re.sub(
+        r'\{\n\s+("name": [^{}]*?)\n\s+\}',
+        lambda m: "{" + re.sub(r",\n\s+", ", ", m.group(1)) + "}",
+        text,
+    )
+    path.write_text(text + "\n")
