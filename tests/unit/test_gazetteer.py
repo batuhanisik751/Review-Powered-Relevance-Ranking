@@ -80,6 +80,38 @@ def test_names_used_locally_are_dropped():
     assert "paris" in build(local[:1])["outside"]  # one use is not enough
 
 
+def test_names_used_in_local_addresses_are_dropped():
+    # Boston streets that are also places elsewhere: "cannoli at hanover" is a Boston search.
+    local = [
+        ("Bova's Bakery", "Boston", "134 Salem St"),
+        ("Mike's Pastry", "Boston", "300 Hanover St"),
+        ("Modern Pastry", "Boston", "257 Hanover St"),
+    ]
+    rows = [
+        {
+            "name": "Hanover",
+            "nameascii": "Hanover",
+            "adm1name": "Niedersachsen",
+            "adm0name": "Germany",
+            "latitude": "52.37",
+            "longitude": "9.73",
+        }
+    ]
+    outside = build_gazetteer(rows, PAGES, {"boston": local}, [BOSTON], 5)["outside"]
+    assert "hanover" not in outside
+    assert "niedersachsen" in outside
+    assert (
+        "hanover"
+        in build_gazetteer(  # one place is not enough
+            rows, PAGES, {"boston": local[1:2]}, [BOSTON], 5
+        )["outside"]
+    )
+    # The name and the address are kept apart: "Cafe York" at "1 New St" isn't "new york".
+    ny = [{**rows[0], "name": "New York", "nameascii": "New York"}]
+    apart = [("Cafe York", "Boston", "1 New St"), ("Deli York", "Boston", "2 New St")]
+    assert "new york" in build_gazetteer(ny, PAGES, {"boston": apart}, [BOSTON], 5)["outside"]
+
+
 def test_names_are_normalized():
     assert normalize("Café & Bar's, São Paulo") == "cafe and bars sao paulo"
     assert normalize("  Back Bay/Beacon Hill ") == "back bay beacon hill"

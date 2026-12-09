@@ -238,7 +238,7 @@ def _gazetteer_build() -> int:
             if source == "wikivoyage":
                 pages += json.loads((snapshot / "pages.json").read_text())
             adapter = make_adapter(source, load_data_dir())
-            local[city.slug] += [(p.name, p.city) for p in adapter.places(snapshot)]
+            local[city.slug] += [(p.name, p.city, p.address) for p in adapter.places(snapshot)]
     radius = load_json_config("weights")["freeRadiusKm"]
     features = {}
     for city in cities:

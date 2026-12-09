@@ -10,7 +10,8 @@
   which the widened city box covers.
 - Outside places: Natural Earth's populated places (public domain), with their admin-1
   and country names, minus anything inside a supported city, any locality, and any name
-  that is a word in local place names ("China", "Logan", "Paris" in restaurant names).
+  that is a word in local place names or addresses ("China", "Logan" in restaurant names;
+  "Hanover", "Arlington", "Tyler" as Boston streets).
   The parser uses them only to answer "pizza in san francisco" with "we cover Boston".
 """
 
@@ -35,7 +36,7 @@ NE_NOTE = (
 NE_NAME_FIELDS = ("name", "nameascii", "adm1name", "adm0name")
 MIN_NAME_CHARS = 3
 MIN_LOCALITY_PLACES = 3  # a town name counts once this many places give it as their city
-MIN_LOCAL_NAME_USES = 2  # an outside name in this many local place names is dropped
+MIN_LOCAL_NAME_USES = 2  # an outside name in this many local places' names or addresses is dropped
 KM_PER_DEG_LAT = 111.32
 EARTH_RADIUS_KM = 6371.0088  # mean Earth radius (IUGG), as engine/ingest/merge.py
 AREA_PLACES = frozenset({"neighbourhood", "suburb", "quarter", "square"})
@@ -211,31 +212,35 @@ def neighborhoods(pages: list[dict], city: City) -> list[str]:
     return sorted(n for n in names if n)
 
 
-def localities(local_places: list[tuple[str, str | None]], aliases: set[str]) -> list[str]:
+def localities(local_places: list[tuple], aliases: set[str]) -> list[str]:
     """Town names that at least MIN_LOCALITY_PLACES places give as their city."""
     counts: dict[str, int] = {}
-    for _, town in local_places:
+    for _, town, *_ in local_places:
         name = normalize(town or "")
         if name:
             counts[name] = counts.get(name, 0) + 1
     return sorted(n for n, c in counts.items() if c >= MIN_LOCALITY_PLACES and n not in aliases)
 
 
-def used_locally(names: set[str], local_places: list[tuple[str, str | None]]) -> set[str]:
-    """The names that occur as whole words in at least MIN_LOCAL_NAME_USES place names."""
-    texts = [f" {normalize(name)} " for name, _ in local_places]
+def used_locally(names: set[str], local_places: list[tuple]) -> set[str]:
+    """The names that occur as whole words in at least MIN_LOCAL_NAME_USES places' names or
+    addresses. local_places holds (name, town) or (name, town, address); "|" keeps a match
+    from running across the name and the address."""
+    texts = [
+        " " + " | ".join(normalize(x) for x in (p[0], *p[2:]) if x) + " " for p in local_places
+    ]
     return {n for n in names if sum(f" {n} " in t for t in texts) >= MIN_LOCAL_NAME_USES}
 
 
 def build_gazetteer(
     ne_rows: list[dict[str, str]],
     pages: list[dict],
-    local_places: dict[str, list[tuple[str, str | None]]],
+    local_places: dict[str, list[tuple]],
     cities: list[City],
     radius_km: float,
     features: dict[str, list[dict]] | None = None,
 ) -> dict:
-    """local_places maps a city slug to (place name, address town) pairs from its data;
+    """local_places maps a city slug to (place name, address town, address) from its data;
     features maps it to its area_features."""
     supported = {}
     taken: set[str] = set()

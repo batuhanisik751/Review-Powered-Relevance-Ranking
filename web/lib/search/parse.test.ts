@@ -38,6 +38,14 @@ describe("parseQuery", () => {
     expect(pq.matchText).toBe("pizza");
   });
 
+  it("Boston street names are not places outside Boston", () => {
+    for (const q of ["cannoli at hanover", "coffee near arlington", "dim sum near tyler"]) {
+      const pq = parseQuery(q, CITIES);
+      expect(pq.unsupportedPlace, q).toBeNull();
+      expect(pq.matchText, q).toBe(normalize(q)); // ordinary search words
+    }
+  });
+
   it("parseQuery detects attributes", () => {
     const pq = parseQuery("vegan cafe with wifi", CITIES);
     expect([...pq.attributes].sort()).toEqual(["vegan", "wifi"]);
