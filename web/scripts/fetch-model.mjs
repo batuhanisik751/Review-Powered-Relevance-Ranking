@@ -1,18 +1,28 @@
 #!/usr/bin/env node
 // Puts the default embedding model's files in web/models/<repo>/, checked against the
 // sha256 values in config/models.json. Copies them from the Python model cache
-// (data/models) when it has them, else downloads the pinned revision from Hugging Face.
+// (<DATA_DIR>/models, as engine/config.py: DATA_DIR from the environment or the repo's
+// .env, default <repo>/data) when it has them, else downloads the pinned revision from
+// Hugging Face.
 // Usage: node scripts/fetch-model.mjs [model-key]
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 const webDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repoRoot = path.dirname(webDir);
+
+function dataDir() {
+  let value = process.env.DATA_DIR;
+  const envFile = path.join(repoRoot, ".env");
+  if (!value && existsSync(envFile)) value = parseEnv(readFileSync(envFile, "utf8")).DATA_DIR;
+  return value ? path.resolve(repoRoot, value) : path.join(repoRoot, "data");
+}
 
 async function sha256(file) {
   const hash = createHash("sha256");
@@ -32,7 +42,7 @@ async function main() {
   const spec = config.models.find((m) => m.key === key);
   if (!spec) throw new Error(`unknown model ${key} (see config/models.json)`);
   const cache = path.join(
-    repoRoot, "data", "models", `models--${spec.repo.replaceAll("/", "--")}`, "snapshots", spec.revision,
+    dataDir(), "models", `models--${spec.repo.replaceAll("/", "--")}`, "snapshots", spec.revision,
   );
   for (const file of spec.files) {
     const want = spec.sha256?.[file];

@@ -3,7 +3,7 @@ import type { Pool } from "pg";
 import { AREA, DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
 import { boxAround, widenedBox, type Box } from "./geo";
 import { STOPWORDS } from "./stopwords";
-import type { Candidate, ParsedQuery } from "./types";
+import type { Candidate, ParsedQuery, Weights } from "./types";
 
 // First-stage retrieval: full-text and vector candidates, each with the place's best
 // chunk. Both take the index version from the caller (one liveVersion() per search), so
@@ -27,11 +27,11 @@ type Row = {
   rating: string | null; // numeric comes back as text
 };
 
-/** The named area's box (its radius plus a margin), else the widened box of the
- * query's city, or of the default city. */
-export function searchBox(pq: ParsedQuery): Box {
+/** The named area's box (its radius plus a margin), else the box of the query's city,
+ * or of the default city, widened by the free radius. */
+export function searchBox(pq: ParsedQuery, w: Pick<Weights, "freeRadiusKm"> = WEIGHTS): Box {
   if (pq.area) return boxAround(pq.area, areaRadiusKm(pq.area) + AREA.marginKm);
-  return widenedBox(pq.city ?? DEFAULT_CITY, WEIGHTS.freeRadiusKm);
+  return widenedBox(pq.city ?? DEFAULT_CITY, w.freeRadiusKm);
 }
 
 function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
@@ -67,10 +67,11 @@ export async function lexicalCandidates(
   pq: ParsedQuery,
   version: number,
   k = DEFAULT_K,
+  w: Pick<Weights, "freeRadiusKm"> = WEIGHTS,
 ): Promise<Candidate[]> {
   const keywords = keywordText(pq.matchText);
   if (!keywords) return [];
-  const [minLon, minLat, maxLon, maxLat] = searchBox(pq);
+  const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w);
   const { rows } = await db.query<Row>(
     `with q as (
        select replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery as query
@@ -100,8 +101,9 @@ export async function denseCandidates(
   pq: ParsedQuery,
   version: number,
   k = DEFAULT_K,
+  w: Pick<Weights, "freeRadiusKm"> = WEIGHTS,
 ): Promise<Candidate[]> {
-  const [minLon, minLat, maxLon, maxLat] = searchBox(pq);
+  const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w);
   const vector = `[${Array.from(vec).join(",")}]`;
   const client = await db.connect();
   try {

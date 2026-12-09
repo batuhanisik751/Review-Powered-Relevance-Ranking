@@ -48,7 +48,7 @@ The 2025 course project's two rankers run on the live index as baselines: `uv ru
 | Parameter | |
 |---|---|
 | `q` | Required. The search, in plain words; up to 1,000 characters, of which the first 300 are used. A trailing "in/near/around/at &lt;place&gt;" picks the city, or searches around a neighborhood or square ("pizza in the north end"); "near me" asks for the location, and words like vegan, wifi or patio count as wanted attributes. |
-| `city` | Optional. A city slug from `config/cities.json` (now only `boston`). |
+| `city` | Optional. A city slug from `config/cities.json` (now only `boston`), in any case. |
 | `lat`, `lon` | Optional, together. The user's location in decimal degrees: places past 5 km from it rank lower. A neighborhood named in `q` takes its place. |
 | `limit` | Optional. 1 to 50 results, default 10. |
 
@@ -61,12 +61,14 @@ A 200 response has:
 - `query`: the text that was matched, the city used, the neighborhood or square searched around (`area`, or null), the attributes asked for and whether "near me" was said
 - `results`: each place's `key`, `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), `distanceKm` (from the named area's center, else from the location; null with neither), and up to two `evidence` snippets with `highlights` (start and end offsets into the snippet's text)
 - `reason`, when there are no results: `empty_query`, `unsupported_place` (with `unsupportedPlace`) or `no_matches`
-- `notices`: `lexical_only` (keyword matching only, the embedding failed), `location_needed` ("near me" with no location) or `location_outside_city` (the location is outside every covered city, so the default city was searched)
-- `indexVersion`, `dataAsOf` (newest record date per source) and `supportedCities`
+- `notices`: `lexical_only` (keyword matching only: embedding the query or the vector search failed, or the index was built with another model), `location_needed` ("near me" with no location) or `location_outside_city` (the location is outside every covered city, so the default city was searched)
+- `indexVersion`, `dataAsOf` (newest record date per source) and `supportedCities` (each city's `slug` and `name`)
 
-Errors are JSON: 400 `{"error": "bad_request", "detail": ...}` for a missing or too-long `q`, half a location, a non-number, an unknown city or a limit outside 1..50; 503 `{"error": "index_not_ready"}` before the first index build; 500 `{"error": "internal"}`. Responses are not cached (`Cache-Control: no-store`).
+Errors are JSON: 400 `{"error": "bad_request", "detail": ...}` for a missing or too-long `q`, half a location, a non-number, a latitude outside -90..90 or longitude outside -180..180, an unknown city or a limit outside 1..50; 503 `{"error": "index_not_ready"}` before the first index build; 500 `{"error": "internal"}`. Responses are not cached (`Cache-Control: no-store`).
 
-**Attribution:** evidence text from Wikivoyage comes with `attribution` (the article URL and its license, CC BY-SA 4.0), which must be shown with the text. Place data is from Overture Maps and OpenStreetMap; see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
+The query is embedded on the server with the model files in `web/models`, which `npm run fetch-model` copies from `data/models` (or `DATA_DIR`) or downloads, checked against `config/models.json`; set `MODEL_DIR` to keep them elsewhere. Full-text matching uses the first 16 distinct words that aren't stopwords.
+
+**Attribution:** evidence text from Wikivoyage comes with `attribution` (the article URL, its license, CC BY-SA 4.0, and `licenseUrl`), which must be shown with the text. Place data is from Overture Maps and OpenStreetMap; see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 
 If the repo sits in an iCloud-synced folder (`~/Desktop` or `~/Documents`), `scripts/local_storage.sh` keeps `.venv`, `data/` and the Next.js build folder out of iCloud. The Makefile runs it for you.
 

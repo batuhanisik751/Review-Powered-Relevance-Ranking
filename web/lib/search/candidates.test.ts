@@ -10,8 +10,8 @@ import {
   lexicalCandidates,
   searchBox,
 } from "./candidates";
-import { AREA, CITIES, areaRadiusKm } from "./config";
-import { boxAround, haversineKm } from "./geo";
+import { AREA, CITIES, DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
+import { boxAround, haversineKm, widenedBox } from "./geo";
 import { parseQuery } from "./parse";
 
 // Runs against the seeded rprr_web_test database (tests/global-setup.ts).
@@ -95,5 +95,11 @@ describe("candidates", () => {
     const many = Array.from({ length: 40 }, (_, i) => `word${i}`);
     expect(keywordText(many.join(" ")).split(" ")).toEqual(many.slice(0, MAX_KEYWORDS));
     expect(keywordText("the of and")).toBe("");
+  });
+
+  it("searchBox widens the city by the request's free radius", () => {
+    const pq = parseQuery("pizza", CITIES);
+    expect(searchBox(pq)).toEqual(widenedBox(DEFAULT_CITY, WEIGHTS.freeRadiusKm));
+    expect(searchBox(pq, { freeRadiusKm: 1 })).toEqual(widenedBox(DEFAULT_CITY, 1));
   });
 });

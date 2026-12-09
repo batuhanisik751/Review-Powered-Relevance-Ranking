@@ -64,13 +64,19 @@ describe("search", () => {
     expect(names).toContain("Corner Byte Cafe"); // inside it, though not a burger place
   }, 30_000);
 
+  it("the city parameter ignores case", async () => {
+    const res = await search({ q: "pizza", city: "BOSTON" }, { db });
+    expect(res.query.city).toBe("boston");
+    expect(res.results[0].name).toBe("Slice Theory Pizza");
+  }, 30_000);
+
   it("search returns empty with reason", async () => {
     const res = await search({ q: "pizza in san francisco" }, { db });
     expect(res.reason).toBe("unsupported_place");
     expect(res.unsupportedPlace).toBe("san francisco");
     expect(res.results).toEqual([]);
     expect(res.query.city).toBeNull();
-    expect(res.supportedCities).toEqual(["Boston"]);
+    expect(res.supportedCities).toEqual([{ slug: "boston", name: "Boston" }]);
   });
 
   it("far location falls back to the default city", async () => {
@@ -105,6 +111,7 @@ describe("search", () => {
       sourceId: "wikivoyage",
       url: "https://en.wikivoyage.org/wiki/Test/Page",
       license: "CC BY-SA 4.0",
+      licenseUrl: "https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft",
     });
     expect(described!.highlights.length).toBeGreaterThan(0);
     // Profile chunks are our own text from the place's fields: no per-snippet credit.

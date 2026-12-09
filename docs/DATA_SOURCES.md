@@ -102,7 +102,7 @@ Read 2026-12-08.
 
 - **What:** 1:10m populated places, "simple" variant, version 5.1.2: 7,342 places with name, ASCII name, admin-1 (state) and country names. Only the attribute table (`.dbf`, 11 MB, UTF-8 per its `.cpg`) is used; no map shapes.
 - **License:** public domain. The terms say "No permission is needed to use Natural Earth. Crediting the authors is unnecessary." (https://www.naturalearthdata.com/about/terms-of-use/)
-- **Where from:** the Natural Earth vector repository, https://github.com/nvkelso/natural-earth-vector (`10m_cultural/ne_10m_populated_places_simple.*`, branch `master`). The download page (https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/) links a zip, but its link answered HTTP 500 to scripted requests, and the plain path 404.
+- **Where from:** the Natural Earth vector repository, https://github.com/nvkelso/natural-earth-vector (`10m_cultural/ne_10m_populated_places_simple.*`, branch `master`). The files read 2026-12-08 are pinned by sha256 in `engine/gazetteer.py` (`.dbf` db147a14…27654, `.cpg` 3ad3031f…9824), so the build stops if the repository's copy changes. The download page (https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/) links a zip, but its link answered HTTP 500 to scripted requests, and the plain path 404.
 - **Use:** `engine gazetteer build` turns it into the `outside` list of `config/gazetteer.json`, so the parser can answer "pizza in san francisco" with "we cover Boston". Names inside a supported city's widened box (with their state and country), the city's address towns, and words used in 2 or more local place names are left out. See decision 3.5.
 
 ## 9. OpenStreetMap neighborhoods (query parser only)
@@ -110,5 +110,5 @@ Read 2026-12-08.
 Read 2026-12-08.
 
 - **What:** objects tagged `place=neighbourhood`, `suburb`, `quarter` or `square` with a `name`, from the same Geofabrik Massachusetts extract as section 2: points, closed ways and multipolygon relations. For an outline, the gazetteer keeps its center (area-weighted centroid) and the radius of a circle with the same area; a point gets no radius.
-- **License:** © OpenStreetMap contributors, ODbL 1.0 (the same credit as section 2). `config/gazetteer.json` lists it in its `sources`.
+- **License:** © OpenStreetMap contributors, ODbL 1.0 (the same credit as section 2). `config/gazetteer.json` lists it in its `sources` with the decision 2.13 wording; the file's first note says it combines sources under their own licenses, which the repository's MIT license doesn't cover.
 - **Use:** `engine gazetteer build` writes them as each city's `areas`, so "pizza in the north end" searches around the North End (decision 3.10). In Boston's widened box: 348 names, 134 with an outline. Names used for different places 1.5 km or more apart are left out.

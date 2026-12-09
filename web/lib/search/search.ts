@@ -40,7 +40,11 @@ export type SearchDeps = {
   embed?: (text: string) => Promise<Float32Array>;
 };
 
-function checkRequest(req: SearchRequest): { user: LatLon | null; limit: number } {
+function checkRequest(req: SearchRequest): {
+  user: LatLon | null;
+  limit: number;
+  citySlug: string | undefined;
+} {
   if (typeof req.q !== "string") throw new SearchInputError("q must be a string");
   const hasLat = req.lat !== undefined;
   const hasLon = req.lon !== undefined;
@@ -63,7 +67,8 @@ function checkRequest(req: SearchRequest): { user: LatLon | null; limit: number 
   if (req.mode !== undefined && !MODES.includes(req.mode)) {
     throw new SearchInputError(`mode must be one of ${MODES.join(", ")}`);
   }
-  if (req.city !== undefined && !CITIES.some((c) => c.slug === req.city)) {
+  const citySlug = req.city?.toLowerCase(); // "Boston" works as well as "boston"
+  if (citySlug !== undefined && !CITIES.some((c) => c.slug === citySlug)) {
     throw new SearchInputError(`unknown city; supported: ${CITIES.map((c) => c.slug).join(", ")}`);
   }
   for (const [key, value] of Object.entries(req.weights ?? {})) {
@@ -71,7 +76,7 @@ function checkRequest(req: SearchRequest): { user: LatLon | null; limit: number 
       throw new SearchInputError(`weights.${key} must be a known weight, a number >= 0`);
     }
   }
-  return { user, limit };
+  return { user, limit, citySlug };
 }
 
 /**
@@ -108,9 +113,10 @@ export function attributionFor(sourceId: string | null, sourceRef: string | null
   const source = sourcesJson.sources.find((s) => s.id === sourceId);
   if (!source) return null;
   if (sourceId === "wikivoyage" && sourceRef) {
-    return { sourceId, url: articleUrl(sourceRef.split("#")[0]), license: source.license };
+    const url = articleUrl(sourceRef.split("#")[0]);
+    return { sourceId, url, license: source.license, licenseUrl: source.url };
   }
-  return { sourceId, url: source.url, license: source.license };
+  return { sourceId, url: source.url, license: source.license, licenseUrl: source.url };
 }
 
 async function views(
@@ -168,7 +174,7 @@ async function views(
 }
 
 export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise<SearchResponse> {
-  const { user, limit } = checkRequest(req);
+  const { user, limit, citySlug } = checkRequest(req);
   const db = deps.db ?? getPool();
   const embed = deps.embed ?? embedQuery;
   const live = await liveVersion(db);
@@ -188,7 +194,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     notices,
     indexVersion: live.id,
     dataAsOf: live.dataAsOf,
-    supportedCities: CITIES.map((c) => c.name),
+    supportedCities: CITIES.map((c) => ({ slug: c.slug, name: c.name })),
   });
 
   if (parsed.unsupportedPlace) {
@@ -198,7 +204,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       unsupportedPlace: parsed.unsupportedPlace,
     };
   }
-  const { city, notices } = resolveCity(req.city, parsed.city, user, w);
+  const { city, notices } = resolveCity(citySlug, parsed.city, user, w);
   const pq = { ...parsed, city };
   if (parsed.nearMe && !user && !parsed.area) notices.push("location_needed");
   if (!pq.matchText.split(" ").some((t) => t && !STOPWORDS.has(t))) {
@@ -207,7 +213,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
 
   const mode = req.mode ?? "hybrid";
   const k = DEFAULT_K; // candidates per list, more than MAX_LIMIT
-  const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k);
+  const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w);
   let dense: Promise<Candidate[] | null> = Promise.resolve(null);
   if (mode !== "lexical") {
     if (live.embedModel !== defaultModel().key) {
@@ -215,7 +221,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       if (mode === "dense") throw new IndexNotReady(`index uses ${live.embedModel}`);
       notices.push("lexical_only");
     } else {
-      dense = (async () => denseCandidates(db, await embed(pq.matchText), pq, live.id, k))();
+      dense = (async () => denseCandidates(db, await embed(pq.matchText), pq, live.id, k, w))();
       if (mode === "hybrid") {
         dense = dense.catch((err) => {
           console.error("dense search failed, using full-text only:", (err as Error).message);

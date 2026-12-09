@@ -28,6 +28,15 @@ from engine.sources.base import City
 
 NE_BASE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/10m_cultural/"
 NE_FILES = ("ne_10m_populated_places_simple.dbf", "ne_10m_populated_places_simple.cpg")
+# The 5.1.2 files read 2026-12-08: the build stops if the repository's copies change.
+NE_SHA256 = {
+    "ne_10m_populated_places_simple.dbf": (
+        "db147a148f529ce783d2b839f1f81e71d501a11e63c2d01af128314cd6527654"
+    ),
+    "ne_10m_populated_places_simple.cpg": (
+        "3ad3031f5503a4404af825262ee8232cc04d4ea6683d42c5dd0a2f2a27ac9824"
+    ),
+}
 NE_NOTE = (
     "Natural Earth 1:10m populated places (simple), version 5.1.2, public domain "
     "(https://www.naturalearthdata.com/about/terms-of-use/), from the Natural Earth "
@@ -42,9 +51,15 @@ EARTH_RADIUS_KM = 6371.0088  # mean Earth radius (IUGG), as engine/ingest/merge.
 AREA_PLACES = frozenset({"neighbourhood", "suburb", "quarter", "square"})
 AREA_SAME_KM = 1.5  # one name's features this close are one area; farther, it's ambiguous
 AREA_MAX_RADIUS_KM = 4.0
+FILE_NOTE = (
+    "This file combines the sources below, each under its own license; the repository's "
+    "MIT license does not cover them."
+)
 OSM_AREAS_NOTE = (
-    "Areas: OpenStreetMap place=neighbourhood/suburb/quarter/square points and outlines, "
-    "© OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+    "Areas: OpenStreetMap place=neighbourhood/suburb/quarter/square points and outlines. "
+    "Data from OpenStreetMap, (c) OpenStreetMap contributors "
+    "(https://www.openstreetmap.org/copyright), available under the Open Database License "
+    "1.0 (https://opendatacommons.org/licenses/odbl/1-0/)"
 )
 
 
@@ -52,7 +67,7 @@ def normalize(text: str) -> str:
     """Lowercase, accents removed, & -> and, apostrophes dropped, other punctuation
     -> space, spaces collapsed. web/lib/search/normalize.ts does the same."""
     text = unicodedata.normalize("NFKD", text.lower())
-    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = "".join(c for c in text if not unicodedata.category(c).startswith("M"))
     text = text.replace("&", " and ")
     text = re.sub("['`‘’ʼ]", "", text)
     text = re.sub(r"[^\w\s]|_", " ", text)
@@ -282,11 +297,14 @@ def build_gazetteer(
     outside -= used_locally(outside, [p for ps in local_places.values() for p in ps])
     return {
         "sources": [
+            FILE_NOTE,
             NE_NOTE,
             OSM_AREAS_NOTE,
             "Neighborhoods: Wikivoyage district article titles, CC BY-SA 4.0 "
             "(https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft)",
-            "Localities: the address towns of the indexed places (Overture, OpenStreetMap)",
+            "Localities: the town names in the indexed places' addresses, from Overture Maps "
+            "(CDLA-Permissive-2.0 or Apache-2.0 by upstream source, "
+            "https://docs.overturemaps.org/attribution/) and OpenStreetMap (ODbL 1.0, as above)",
         ],
         "cities": supported,
         "outside": sorted(n for n in outside if len(n) >= MIN_NAME_CHARS),

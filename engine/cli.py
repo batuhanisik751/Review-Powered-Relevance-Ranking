@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from importlib.metadata import version
 
@@ -188,6 +189,12 @@ def _legacy(method: str, query: str, lat: float | None, lon: float | None, k: in
 
     if method == "minilm-location" and (lat is None or lon is None):
         raise ConfigError("minilm-location needs --lat and --lon")
+    if lat is not None and not -90 <= lat <= 90:
+        raise ConfigError("--lat must be from -90 to 90")
+    if lon is not None and not -180 <= lon <= 180:
+        raise ConfigError("--lon must be from -180 to 180")
+    if k < 1:
+        raise ConfigError("--k must be 1 or more")
     with connect(load_settings().database_url) as conn:
         docs = load_corpus(conn)
     if not docs:
@@ -213,6 +220,7 @@ def _gazetteer_build() -> int:
     from engine.gazetteer import (
         NE_BASE,
         NE_FILES,
+        NE_SHA256,
         area_features,
         build_gazetteer,
         read_dbf,
@@ -227,6 +235,12 @@ def _gazetteer_build() -> int:
     cache.mkdir(parents=True, exist_ok=True)
     for name in NE_FILES:
         download(NE_BASE + name, cache / name)
+        got = hashlib.sha256((cache / name).read_bytes()).hexdigest()
+        if got != NE_SHA256[name]:
+            raise ConfigError(
+                f"{name} changed upstream (sha256 {got}); check it, then update "
+                "NE_SHA256 in engine/gazetteer.py and docs/DATA_SOURCES.md section 8"
+            )
     cities = [load_city(c["slug"]) for c in load_json_config("cities")["cities"]]
     pages, local = [], {}
     for city in cities:

@@ -78,3 +78,25 @@ def test_location_looks_only_at_the_pool():
     vectors = FakeEmbedder().embed_documents([d.text for d in docs])
     again = legacy_minilm_location(docs, "q", LAT, LON, FakeEmbedder(), pool=2, vectors=vectors)
     assert again == ranked
+
+
+def test_haversine_handles_opposite_points():
+    # Rounding can push the inner term past 1 for points on opposite sides of the Earth.
+    assert haversine_km(0.0, 0.0, 0.0, 180.0) == pytest.approx(math.pi * 6371.0, rel=1e-3)
+    assert haversine_km(42.0, -71.0, -42.0, 109.0) == pytest.approx(math.pi * 6371.0, rel=1e-3)
+
+
+@pytest.mark.parametrize(
+    "args, message",
+    [
+        (["--lat", "91", "--lon", "0"], "--lat"),
+        (["--lat", "0", "--lon", "-181"], "--lon"),
+        (["--lat", "0", "--lon", "0", "--k", "0"], "--k"),
+    ],
+)
+def test_legacy_cli_checks_numbers(args, message, capsys):
+    from engine.cli import main
+
+    argv = ["legacy", "--method", "minilm-location", "--q", "pizza", *args]
+    assert main(argv) == 1  # before any database connection
+    assert message in capsys.readouterr().err

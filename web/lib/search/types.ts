@@ -44,7 +44,12 @@ export type Candidate = {
   place: PlaceFacts; // what the rerank needs, read with the candidate
 };
 
-export type Attribution = { sourceId: string; url: string; license: string };
+export type Attribution = {
+  sourceId: string;
+  url: string; // the source record (a Wikivoyage article) or the source's credits page
+  license: string;
+  licenseUrl: string;
+};
 
 export type Snippet = {
   chunkId: number;
@@ -117,5 +122,5 @@ export type SearchResponse = {
   notices: Notice[];
   indexVersion: number;
   dataAsOf: Record<string, string>;
-  supportedCities: string[];
+  supportedCities: { slug: string; name: string }[];
 };
