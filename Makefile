@@ -46,8 +46,8 @@ test: test-py test-web ## Run all tests
 test-py: links .env
 	uv run pytest
 
-test-web: $(NPM_STAMP)
-	cd web && npm test
+test-web: $(NPM_STAMP) .env
+	cd web && npm run fetch-model && npm test
 
 lint: links $(NPM_STAMP) ## Lint and format-check Python and TypeScript
 	uv run ruff check .
@@ -57,5 +57,5 @@ lint: links $(NPM_STAMP) ## Lint and format-check Python and TypeScript
 secrets: ## Scan the whole git history for secrets (gitleaks via Docker)
 	docker run --rm -v "$(CURDIR):/repo" $(GITLEAKS_IMAGE) git /repo --redact --no-banner
 
-web: $(NPM_STAMP) ## Start the Next.js dev server
-	cd web && npm run dev
+web: $(NPM_STAMP) .env ## Start the Next.js dev server (reads the repo's .env)
+	cd web && npm run fetch-model && npm run dev

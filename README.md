@@ -2,7 +2,7 @@
 
 A free, public place-search website for Boston. Type what you want in plain words ("quiet cafe with wifi for studying", "vegan burger near Fenway") and get ranked places, with the reason each one matched. Every result shows its source, and a "How good is it?" page reports the search quality measured against human-labeled queries.
 
-**Status:** being rebuilt from scratch, Phase 2 of 9 (data pipeline). Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
+**Status:** being rebuilt from scratch, Phase 3 of 9 (search engine and API). Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Credit
 
@@ -24,7 +24,7 @@ make up      # start Postgres (127.0.0.1:5436) and apply migrations; creates .en
 make refresh # download Boston's data, build the live index, write the OSM export
 make sample  # 10 random places next to the source records they came from (SEED=n for others)
 make test    # Python and web tests
-make web     # Next.js dev server; GET /api/v1/health returns {"status":"ok"}
+make web     # Next.js dev server on :3000 (search API below; GET /api/v1/health returns {"status":"ok"})
 make down    # stop Postgres
 ```
 
@@ -37,6 +37,36 @@ Other targets: `make setup` (install everything), `make lint`, `make secrets` (g
 1. `engine fetch --city boston` saves a dated raw snapshot of each source under `data/raw/<source>/boston/`.
 2. `engine index build --city boston` merges the same place across sources (within 50 m, with matching names), writes a short profile per place, splits longer text to fit the model, embeds it and loads a new index version. The new version replaces the live one in a single transaction, and only once it is complete and the database stays under 700 MB. A failed build leaves the live version as it was. A build is also refused if a source has no places or the place count drops by more than 20% (`--force` overrides, after you check the snapshots).
 3. `engine export osm-attributes` writes the OpenStreetMap records behind the live index to `data/exports/` as a CSV under the ODbL, as OpenStreetMap's license asks of derived databases.
+4. `engine gazetteer build` writes `config/gazetteer.json`, the place names the query parser knows: Boston's neighborhoods (from Wikivoyage) and nearby towns (from the places' addresses), plus places outside the covered cities (Natural Earth), so "pizza in san francisco" gets "we cover Boston" instead of wrong results.
+
+The 2025 course project's two rankers run on the live index as baselines: `uv run engine legacy --method tfidf --q "cafe with great lattes"`, or `--method minilm-location` with `--lat` and `--lon`. How they differ from the 2025 notebook is listed in `engine/legacy.py`.
+
+## Search API
+
+`GET /api/v1/search` searches the live index. The web app embeds the query with the same model and revision as the index (checked by a test against vectors the Python side writes).
+
+| Parameter | |
+|---|---|
+| `q` | Required. The search, in plain words; up to 1,000 characters, of which the first 300 are used. A trailing "in/near/around/at &lt;place&gt;" picks the area, "near me" asks for the location, and words like vegan, wifi or patio count as wanted attributes. |
+| `city` | Optional. A city slug from `config/cities.json` (now only `boston`). |
+| `lat`, `lon` | Optional, together. The user's location in decimal degrees: places past 5 km from it rank lower. |
+| `limit` | Optional. 1 to 50 results, default 10. |
+
+```bash
+curl "http://localhost:3000/api/v1/search?q=vegan+burger&lat=42.3588&lon=-71.0578&limit=5"
+```
+
+A 200 response has:
+
+- `query`: the text that was matched, the city used, the attributes asked for and whether "near me" was said
+- `results`: each place's `key`, `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), `distanceKm` (null without a location), and up to two `evidence` snippets with `highlights` (start and end offsets into the snippet's text)
+- `reason`, when there are no results: `empty_query`, `unsupported_place` (with `unsupportedPlace`) or `no_matches`
+- `notices`: `lexical_only` (keyword matching only, the embedding failed), `location_needed` ("near me" with no location) or `location_outside_city` (the location is outside every covered city, so the default city was searched)
+- `indexVersion`, `dataAsOf` (newest record date per source) and `supportedCities`
+
+Errors are JSON: 400 `{"error": "bad_request", "detail": ...}` for a missing or too-long `q`, half a location, a non-number, an unknown city or a limit outside 1..50; 503 `{"error": "index_not_ready"}` before the first index build; 500 `{"error": "internal"}`. Responses are not cached (`Cache-Control: no-store`).
+
+**Attribution:** evidence text from Wikivoyage comes with `attribution` (the article URL and its license, CC BY-SA 4.0), which must be shown with the text. Place data is from Overture Maps and OpenStreetMap; see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 
 If the repo sits in an iCloud-synced folder (`~/Desktop` or `~/Documents`), `scripts/local_storage.sh` keeps `.venv`, `data/` and the Next.js build folder out of iCloud. The Makefile runs it for you.
 
@@ -45,7 +75,7 @@ If the repo sits in an iCloud-synced folder (`~/Desktop` or `~/Documents`), `scr
 Every push and pull request runs [.github/workflows/ci.yml](.github/workflows/ci.yml):
 
 - **python:** ruff, then the migrations and pytest against a pgvector Postgres service container
-- **web:** ESLint, type check, Vitest and a production build
+- **web:** ESLint, type check, Vitest (against a seeded test database in a pgvector service container, with the embedding model) and a production build
 - **secrets:** gitleaks over the whole git history
 
 ## License
