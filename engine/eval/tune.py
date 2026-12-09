@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -20,13 +20,20 @@ import yaml
 from engine.config import REPO_ROOT, load_json_config
 from engine.eval.experiments import (
     CHOICES,
+    FINALISTS,
+    JUDGED_MIN,
     NAME,
     ExperimentFileError,
     same_kind,
+    version_for,
     weight_problems,
 )
-from engine.eval.metrics import Delta
-from engine.eval.systems import API_SYSTEMS, merge_weights
+from engine.eval.metrics import Delta, paired_bootstrap, per_query
+from engine.eval.places import alias_map
+from engine.eval.pool import POOL_DEPTH
+from engine.eval.qrels import canonical
+from engine.eval.queries import Query, QuerySetError
+from engine.eval.systems import API_SYSTEMS, RUN_K, Run, merge_weights, run_api, save_run
 
 TUNE_KEYS = {
     "id",
@@ -49,6 +56,7 @@ class Step:
     value: object
     score: float
     kept: bool
+    weights: dict = field(default_factory=dict, compare=False)  # the weights set tried
 
 
 @dataclass(frozen=True)
@@ -125,14 +133,107 @@ def coordinate_search(
                 tried, key=lambda t: t[1] if not math.isnan(t[1]) else -math.inf, default=None
             )
             keep = winner is not None and winner[1] >= best_score + min_gain
-            for value, value_score, _ in tried:
-                steps.append(Step(name, value, value_score, keep and value == winner[0]))
+            for value, value_score, candidate in tried:
+                kept = keep and value == winner[0]
+                steps.append(Step(name, value, value_score, kept, candidate))
             if keep:
                 best, best_score = winner[2], winner[1]
                 kept_any = True
         if not kept_any:
             break
     return TuneResult(best, best_score, start_score, steps)
+
+
+@dataclass(frozen=True)
+class Tried:
+    """One weights set the search scored: dev nDCG@10, mean judged@10 and its saved run."""
+
+    weights: dict
+    score: float
+    judged: float
+    run: Run
+    run_path: Path | None
+
+
+@dataclass(frozen=True)
+class TuneRun:
+    spec: TuneSpec
+    version: int
+    result: TuneResult
+    delta: Delta  # best vs start, paired over the queries both can score
+    queries: int
+    tried: list[Tried]  # in the order they were scored
+
+    def tried_for(self, weights: dict) -> Tried:
+        return next(t for t in self.tried if _key(t.weights) == _key(weights))
+
+    @property
+    def needs_labels(self) -> list[Tried]:
+        """Decision 5.4: of the FINALISTS best-scoring weight sets, those whose top 10s are
+        less than JUDGED_MIN labeled, since unlabeled places count as not relevant."""
+        ranked = sorted(self.tried, key=lambda t: -t.score if not math.isnan(t.score) else math.inf)
+        return [t for t in ranked[:FINALISTS] if not t.judged >= JUDGED_MIN]
+
+    def pairs(self, depth: int = POOL_DEPTH) -> set[tuple[str, str]]:
+        """(query id, place key) of the top depth places of each set that needs labels."""
+        pairs = set()
+        for t in self.needs_labels:
+            for query_id, keys in t.run.results.items():
+                pairs.update((query_id, k) for k in list(dict.fromkeys(keys))[:depth])
+        return pairs
+
+
+def _mean(values) -> float:
+    values = [v for v in values if v is not None]
+    return sum(values) / len(values) if values else math.nan
+
+
+def run_tune(
+    conn,
+    base_url: str,
+    spec: TuneSpec,
+    queries: list[Query],
+    labels: dict[str, dict[str, int]],
+    runs_dir: Path | None = None,
+) -> TuneRun:
+    """The coordinate search on the dev queries (never the test split), through the search
+    API on the model's index version, scored with that version's alias map. Every weights
+    set's run is saved to runs_dir/<id>/ (w01, w02, ... in the order they were tried)."""
+    dev = [q for q in queries if q.split == "dev"]
+    if not dev:
+        raise QuerySetError("no dev queries to tune on")
+    version = version_for(conn, spec.model)
+    mapped, _ = canonical(labels, alias_map(conn, version))
+    qrels = {q: g for q, g in mapped.items() if q in {d.id for d in dev}}
+    tried: list[Tried] = []
+    ndcg_by: dict[str, dict[str, float]] = {}
+
+    def score(weights: dict) -> float:
+        run = run_api(
+            base_url,
+            spec.mode,
+            dev,
+            RUN_K,
+            index_version=version,
+            weights=weights,
+            model=spec.model,
+        )
+        run.system = f"w{len(tried) + 1:02d}"
+        run.config["experiment"] = spec.id
+        path = save_run(run, runs_dir / spec.id) if runs_dir is not None else None
+        values = per_query(run.results, qrels)
+        ndcg_by[_key(weights)] = values["ndcg@10"]
+        mean = _mean(values["ndcg@10"].values())
+        judged = _mean(values["judged@10"].values())
+        tried.append(Tried(weights, mean, judged, run, path))
+        print(f"  {run.system}: dev nDCG@10 {_fmt(mean)}, judged@10 {_fmt(judged)}", flush=True)
+        return mean
+
+    result = coordinate_search(score, spec.start, spec.params, spec.min_gain, spec.rounds)
+    start, best = ndcg_by[_key(spec.start)], ndcg_by[_key(result.best)]
+    common = sorted(set(start) & set(best))
+    delta = paired_bootstrap([best[q] for q in common], [start[q] for q in common])
+    return TuneRun(spec, version, result, delta, len(start), tried)
 
 
 def _without_notes(weights: dict) -> dict:

@@ -228,3 +228,21 @@ def test_again_needs_final_and_a_reason(capsys):
     args = ["eval", "run", "--systems", "hybrid", "--split", "test", "--final", "--again", " "]
     assert main(args) == 2
     assert "reason" in capsys.readouterr().err
+
+
+def test_final_run_number_counts_runs_without_a_report(tmp_path):
+    from engine.eval.cli import final_run_number
+
+    runs, reports = tmp_path / "runs", tmp_path / "reports"
+    runs.mkdir()
+    reports.mkdir()
+    assert final_run_number(runs, reports) == 1
+    # Run 1 saved its runs but wrote no report (no test labels yet).
+    for system in ("hybrid", "legacy_tfidf"):
+        (runs / f"{system}-2026-12-20-120000-test.json").write_text("{}\n")
+    (runs / "hybrid-2026-12-19-090000-dev.json").write_text("{}\n")
+    assert final_run_number(runs, reports) == 2
+    (reports / "2026-12-20-120000-test.md").write_text("# report\n")
+    assert final_run_number(runs, reports) == 2
+    (reports / "2026-12-21-080000-test.md").write_text("# report\n")
+    assert final_run_number(runs, reports) == 3

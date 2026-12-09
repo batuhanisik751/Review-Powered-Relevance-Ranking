@@ -112,3 +112,75 @@ def test_run_experiment_end_to_end(seeded, api, tmp_path):
     assert result.finalists == ["live-model", "arctic-s"]
     saved = sorted(p.name for p in (tmp_path / "5.1-test").iterdir())
     assert len(saved) == 2 and saved[0].startswith("arctic-s-") and saved[0].endswith("-dev.json")
+
+
+def test_run_tune_end_to_end(seeded, tmp_path):
+    from engine.eval.systems import effective_weights
+    from engine.eval.tune import TuneSpec, run_tune
+
+    live, live_model = seeded.execute(
+        "select id, embed_model from index_version where status = 'live'"
+    ).fetchone()
+    start = effective_weights()
+    d0 = start["dist"]
+    # Each dist value gets its own ranking: the start is worse than the best, and the
+    # middle value brings in a place no one has graded.
+    rankings = {
+        d0: BAD,
+        d0 + 0.5: ["overture:unlabeled-x", "overture:seed-pizza"],
+        d0 + 1.0: GOOD,
+    }
+    asked = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            params = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+            asked.append(params)
+            keys = rankings[json.loads(params["weights"])["dist"]]
+            body = json.dumps(
+                {
+                    "results": [{"key": k} for k in keys],
+                    "indexVersion": int(params["indexVersion"]),
+                    "embedModel": live_model,
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    spec = TuneSpec(
+        "5.4-test",
+        "5.4",
+        "Which?",
+        "hybrid",
+        live_model,
+        start,
+        {},
+        0.01,
+        1,
+        {"dist": [d0, d0 + 0.5, d0 + 1.0]},
+    )
+    try:
+        tuned = run_tune(
+            seeded, f"http://127.0.0.1:{server.server_port}", spec, QUERIES, LABELS, tmp_path
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert {a["q"] for a in asked} == {"pizza"}  # dev queries only
+    assert {a["indexVersion"] for a in asked} == {str(live)}
+    assert tuned.result.best["dist"] == d0 + 1.0 and tuned.result.best_score == pytest.approx(1.0)
+    judged = {t.weights["dist"]: t.judged for t in tuned.tried}
+    assert judged == {d0: 1.0, d0 + 0.5: 0.5, d0 + 1.0: 1.0}
+    assert [t.weights["dist"] for t in tuned.needs_labels] == [d0 + 0.5]
+    saved = sorted(p.name for p in (tmp_path / "5.4-test").iterdir())
+    assert len(saved) == 3 and all(p.endswith("-dev.json") for p in saved)
+    assert all(t.run_path is not None and t.run_path.is_file() for t in tuned.tried)
+    assert tuned.pairs() == {("f01", "overture:unlabeled-x"), ("f01", "overture:seed-pizza")}

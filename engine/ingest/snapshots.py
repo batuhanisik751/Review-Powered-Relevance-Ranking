@@ -65,8 +65,13 @@ def take_snapshot(
     return final
 
 
-def gather(city: City, data_dir: Path, sources: tuple[str, ...] = SOURCES):
-    """Read the newest snapshot of each source and merge them.
+def gather(
+    city: City,
+    data_dir: Path,
+    sources: tuple[str, ...] = SOURCES,
+    folders: dict[str, Path] | None = None,
+):
+    """Read the newest snapshot of each source (or the given folders) and merge them.
 
     Returns (merged places, notes), where notes holds the snapshot folders, each
     source's fetch time and skip counts, and the merge counts, for the report.
@@ -78,7 +83,9 @@ def gather(city: City, data_dir: Path, sources: tuple[str, ...] = SOURCES):
     places, texts = [], []
     notes: dict = {"snapshots": {}, "fetched_at": {}, "skipped": {}, "merge": Counter()}
     for source in sources:
-        snapshot = latest_snapshot(data_dir, source, city)
+        snapshot = (
+            latest_snapshot(data_dir, source, city) if folders is None else folders.get(source)
+        )
         if snapshot is None:
             raise ConfigError(
                 f"no {source} snapshot for {city.slug}; run: uv run engine fetch --city {city.slug}"

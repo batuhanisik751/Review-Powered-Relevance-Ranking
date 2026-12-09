@@ -230,14 +230,19 @@ def build_index(
     With experiment=True the finished version gets status 'experiment' (switch is
     ignored, fetch times are left alone): an eval-only version for comparing models,
     which later builds keep and promote() and the gate never touch. A crash still
-    leaves 'building', which the next build deletes.
+    leaves 'building', which the next build deletes; an experiment build leaves a
+    finished version that waits for promote alone.
     """
     if not conn.autocommit:
         raise ValueError("build_index needs a connection with autocommit=True")
     register_vector(conn)
     conn.execute("select pg_advisory_lock(%s)", (BUILD_LOCK,))
     try:
-        if conn.execute("delete from index_version where status = 'building'").rowcount:
+        # An experiment build keeps a finished version that waits for the gate and promote.
+        leftovers = "delete from index_version where status = 'building'" + (
+            " and not coalesce(sources -> 'complete' = 'true', false)" if experiment else ""
+        )
+        if conn.execute(leftovers).rowcount:
             _vacuum(conn)
         _check_size(conn, places, expect_sources, force)
         _upsert_sources(conn)

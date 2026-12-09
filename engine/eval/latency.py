@@ -55,6 +55,11 @@ def _request(base_url: str, q: Query) -> float:
     if status != 200:
         detail = body.get("detail") or body.get("error") or ""
         raise EvalRunError(f"latency: query {q.id} got HTTP {status} {detail}".rstrip())
+    if "lexical_only" in body.get("notices", []):
+        raise EvalRunError(
+            f"latency: query {q.id} fell back to keyword search (lexical_only), so this would "
+            "not time hybrid search; check the model files where the server runs"
+        )
     return elapsed
 
 

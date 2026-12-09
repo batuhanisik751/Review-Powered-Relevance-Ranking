@@ -48,3 +48,35 @@ def test_index_build_experiment_and_no_switch_conflict(capsys):
         main(["index", "build", "--city", "boston", "--experiment", "--no-switch"])
     assert exit_info.value.code == 2
     assert "not allowed with" in capsys.readouterr().err
+
+
+def test_experiment_build_reads_the_live_snapshots(monkeypatch, tmp_path):
+    from collections import Counter
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    import engine.cli as cli
+    import engine.index.build as build
+    import engine.index.embed as embed
+    import engine.ingest.snapshots as snaps
+    from engine.sources.base import load_city
+
+    boston = load_city("boston")
+    live = {"osm": tmp_path / "osm" / "20261101T000000Z"}
+    seen = {}
+
+    def fake_gather(city, data_dir, sources=snaps.SOURCES, folders=None):
+        seen.setdefault("folders", []).append(folders)
+        notes = {"snapshots": {}, "fetched_at": {}, "skipped": {}, "merge": Counter(places=0)}
+        return [], notes
+
+    monkeypatch.setattr(snaps, "live_snapshots", lambda conn: (boston, live))
+    monkeypatch.setattr(snaps, "gather", fake_gather)
+    monkeypatch.setattr(embed, "Embedder", lambda *a, **kw: None)
+    monkeypatch.setattr(build, "build_index", lambda *a, **kw: "report")
+    monkeypatch.setattr(build, "format_report", lambda report: "report")
+    monkeypatch.setattr(cli, "connect", lambda *a, **kw: nullcontext(object()))
+    monkeypatch.setattr(cli, "load_settings", lambda: SimpleNamespace(database_url="x"))
+    assert cli._index_build("boston", "arctic-s", False, experiment=True) == 0
+    assert cli._index_build("boston", None, False) == 0
+    assert seen["folders"] == [live, None]  # an ordinary build reads the newest snapshots

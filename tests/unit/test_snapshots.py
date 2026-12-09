@@ -67,3 +67,36 @@ def test_make_adapter(tmp_path):
     assert make_adapter("osm", tmp_path).cache_dir == tmp_path / "cache"
     with pytest.raises(ConfigError, match="unknown source 'yelp'"):
         make_adapter("yelp", tmp_path)
+
+
+def test_gather_reads_the_given_snapshots(tmp_path, monkeypatch):
+    import engine.ingest.merge as merge_mod
+    import engine.ingest.snapshots as snaps
+
+    read = []
+
+    class Fake:
+        skipped: dict = {}
+
+        def places(self, snapshot):
+            read.append(snapshot.name)
+            return []
+
+        def texts(self, snapshot):
+            return []
+
+    monkeypatch.setattr(snaps, "make_adapter", lambda source, data_dir: Fake())
+    monkeypatch.setattr(merge_mod, "merge", lambda places, texts, counts: [])
+    old, new = "20261101T000000Z", "20261208T120000Z"
+    folders = {}
+    for source in snaps.SOURCES:
+        for stamp in (old, new):
+            folder = snaps.source_dir(tmp_path, source, BOSTON) / stamp
+            folder.mkdir(parents=True)
+            (folder / "manifest.json").write_text("{}")
+        folders[source] = snaps.source_dir(tmp_path, source, BOSTON) / old
+    snaps.gather(BOSTON, tmp_path)
+    assert set(read) == {new}
+    read.clear()
+    _, notes = snaps.gather(BOSTON, tmp_path, folders=folders)
+    assert set(read) == {old} and set(notes["snapshots"].values()) == {old}

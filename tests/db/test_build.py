@@ -317,6 +317,19 @@ def test_build_keeps_experiment_versions(conn):
     assert places == len(sample_places("e"))
 
 
+def test_experiment_build_keeps_a_waiting_version(conn):
+    build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    waiting = build_index(conn, BOSTON, sample_places("w"), FakeEmbedder(), switch=False)
+    crashed = conn.execute(
+        "insert into index_version (embed_model, dim, sources) values ('minilm', 384, '{}') "
+        "returning id"
+    ).fetchone()[0]
+    build_index(conn, BOSTON, sample_places("e"), FakeEmbedder(), experiment=True)
+    left = dict(conn.execute("select id, status from index_version").fetchall())
+    assert left.get(waiting.version_id) == "building"  # still there for the gate and promote
+    assert crashed not in left  # a crashed build's leftover is still cleared
+
+
 def test_experiment_build_leaves_fetch_times_alone(conn):
     build_index(conn, BOSTON, sample_places(), FakeEmbedder())
     build_index(

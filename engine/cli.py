@@ -151,13 +151,23 @@ def _index_build(
 
     from engine.index.build import build_index, format_report
     from engine.index.embed import Embedder
-    from engine.ingest.snapshots import gather
+    from engine.ingest import snapshots
     from engine.sources.base import load_city
 
     city = load_city(city_slug)
     data_dir = load_data_dir()
     database_url = load_settings().database_url  # fail on a missing URL before the slow part
-    places, notes = gather(city, data_dir)
+    folders = None
+    if experiment:
+        # The live version's snapshots, so the comparison differs in the model only.
+        with connect(database_url) as conn:
+            live_city, folders = snapshots.live_snapshots(conn)
+        if live_city.slug != city.slug:
+            raise ConfigError(
+                f"the live index is for {live_city.slug}; build experiments for that city"
+            )
+        print("experiment: reading the live version's snapshots")
+    places, notes = snapshots.gather(city, data_dir, folders=folders)
     for source, skipped in notes["skipped"].items():
         print(f"{source} snapshot {notes['snapshots'][source]}; skipped {skipped or 'none'}")
     merge_counts = Counter(notes["merge"])

@@ -23,7 +23,7 @@ TEST = [_q(i, "test") for i in range(4, 6)]
 class SlowStub:
     """Answers GET /api/v1/search after sleeping, and records what it was sent."""
 
-    def __init__(self, sleep_s: float):
+    def __init__(self, sleep_s: float, notices: tuple[str, ...] = ()):
         self.requests: list[dict[str, str]] = []
         stub = self
 
@@ -33,7 +33,8 @@ class SlowStub:
                     {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 )
                 time.sleep(sleep_s)
-                data = json.dumps({"results": [], "indexVersion": 3, "notices": []}).encode()
+                body = {"results": [], "indexVersion": 3, "notices": list(notices)}
+                data = json.dumps(body).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
@@ -101,3 +102,14 @@ def test_over_budget_exit_code(slow, tmp_path, capsys):
     assert not any(r["q"] == "made-up other" for r in slow.requests)  # never a test query
     assert main(args + ["--requests", "5", "--budget-ms", "5000"]) == 0
     assert "within the 5000 ms budget" in capsys.readouterr().out
+
+
+def test_keyword_fallback_refused():
+    from engine.eval.systems import EvalRunError
+
+    stub = SlowStub(0, notices=("lexical_only",))
+    try:
+        with pytest.raises(EvalRunError, match="lexical_only"):
+            measure(stub.url, latency_requests(DEV, n=3), budget_ms=500)
+    finally:
+        stub.close()

@@ -37,7 +37,7 @@ One line per Phase 5 experiment (`engine eval experiment`, and `engine eval tune
 
 - **The same data:** a variant on another embedding model runs on an experiment index version built from the live version's snapshots, so the model is the only difference. Each variant's labels are read through its own version's alias map.
 - **Places no one graded (decision 5.4):** an unlabeled place counts as not relevant, which favors the systems that made the pool. So the 3 best variants of an experiment (its finalists) are checked: any with judged@10 under 0.9 has its new top-10 places pooled (`--pool-finalists`) and graded, and the experiment is run again before a winner is picked.
-- **Weights:** one setting at a time from `config/weights.json`, kept only for a dev nDCG@10 gain of at least 0.01, at most 2 rounds. With 40 dev queries a smaller gain is likely noise.
+- **Weights:** one setting at a time from `config/weights.json`, kept only for a dev nDCG@10 gain of at least 0.01, at most 2 rounds. With 40 dev queries a smaller gain is likely noise. Each weight set's judged@10 is recorded, and the 3 best get the same labeling rule as experiment finalists.
 
 <!-- experiments:start -->
 _None yet._
@@ -61,4 +61,5 @@ Budget (decision 5.2): warm p95 under 500 ms over 200 hybrid requests (`engine e
 - Recall@50 only counts the relevant places that some system put in its top 10. A relevant place that no system found stays unknown.
 - Pool depth 10 means places that a system ranks 11th to 50th are usually unlabeled. That affects Recall@50 more than the top-10 metrics.
 - The test split is untouched until the end of Phase 5, so these numbers will be dev numbers, used for tuning.
+- Dense search uses an approximate (HNSW) index shared by every index version, and Postgres decides per query whether to use it. Measured 2026-12-09 on the local index with the live MiniLM version and an arctic-s experiment version both present, over 24 strings (the test fixture's queries and 12 category names), top 100 places from 300 chunks: Postgres answered every search by exact scan, so both models were compared exactly. With the index forced on, recall@100 against exact was 0.997 (MiniLM) and 0.995 (arctic-s), worst 0.97 and 0.95. So whether a run used the index moves under 0.5% of the dense top 100 on average.
 - 40 dev queries can tell apart only large differences. Experiments are dev-only, and tuning on them overfits a little; the test split is the honest number.
