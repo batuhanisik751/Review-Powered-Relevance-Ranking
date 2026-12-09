@@ -91,6 +91,7 @@ def run_session(
 ) -> SessionStats:
     by_id = {q.id: q for q in queries}
     stats = SessionStats()
+    labeled: set[int] = set()  # a place graded again after going back counts once
     i = 0
     while i < len(items):
         query_id, key = items[i]
@@ -102,7 +103,8 @@ def run_session(
             break
         if pressed in GRADE_KEYS:
             append_label(qrels_path, query_id, key, GRADE_KEYS[pressed], now=now)
-            stats.graded += 1
+            labeled.add(i)
+            stats.graded = len(labeled)
             i += 1
         elif pressed == "s":
             stats.skipped += 1
@@ -125,14 +127,15 @@ def decode_key(raw: bytes) -> str:
 
 
 def terminal_key_reader() -> Callable[[], str]:
-    """One key at a time on a terminal (no Enter needed); one line at a time otherwise."""
+    """One key at a time on a terminal (no Enter needed); one whole line at a time
+    otherwise, so a piped "10" is not read as the grade 1."""
     if not sys.stdin.isatty():
 
         def read_line() -> str:
             line = sys.stdin.readline()
             if not line:
                 raise EOFError
-            return line.strip()[:1]
+            return line.strip()
 
         return read_line
 

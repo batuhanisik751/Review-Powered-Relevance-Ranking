@@ -15,16 +15,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
 from engine.config import REPO_ROOT, load_json_config
 from engine.eval.experiments import (
-    CHOICES,
     FINALISTS,
     JUDGED_MIN,
     NAME,
     ExperimentFileError,
-    same_kind,
+    value_problem,
     version_for,
     weight_problems,
 )
@@ -34,6 +31,7 @@ from engine.eval.pool import POOL_DEPTH
 from engine.eval.qrels import canonical
 from engine.eval.queries import Query, QuerySetError
 from engine.eval.systems import API_SYSTEMS, RUN_K, Run, merge_weights, run_api, save_run
+from engine.eval.yamlfile import read_yaml
 
 TUNE_KEYS = {
     "id",
@@ -246,7 +244,7 @@ def _without_notes(weights: dict) -> dict:
 
 def load_tune(path: Path) -> TuneSpec:
     """Read and check a tune file; ExperimentFileError lists every problem."""
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    raw = read_yaml(path, ExperimentFileError)
     if not isinstance(raw, dict):
         raise ExperimentFileError(f"{path}: a tune file is a mapping (id, task, ...)")
     models = load_json_config("models")
@@ -261,22 +259,36 @@ def load_tune(path: Path) -> TuneSpec:
     if "question" in raw and not (isinstance(question, str) and question.strip()):
         problems.append("question must be text")
     mode = raw.get("mode", "hybrid")
-    if mode not in API_SYSTEMS:
+    if not isinstance(mode, str) or mode not in API_SYSTEMS:
         problems.append(f"mode {mode!r} is not one of {', '.join(API_SYSTEMS)}")
     model = raw.get("model", models["default"])
-    if model not in {m["key"] for m in models["models"]}:
+    if not isinstance(model, str) or model not in {m["key"] for m in models["models"]}:
         problems.append(f"model {model!r} is not in config/models.json")
-    start_path = REPO_ROOT / str(raw.get("start", DEFAULT_START))
+    start_name = str(raw.get("start", DEFAULT_START))
+    start_path = (REPO_ROOT / start_name).resolve()
     start = config
-    if not start_path.is_file():
+    if not start_path.is_relative_to(REPO_ROOT.resolve()) or not start_path.is_file():
         problems.append(f"start {raw.get('start')!r} is not a file in the repo")
     else:
-        loaded = json.loads(start_path.read_text(encoding="utf-8"))
-        start = _without_notes(loaded) if isinstance(loaded, dict) else config
+        try:
+            loaded = json.loads(start_path.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            loaded = None
+        if not isinstance(loaded, dict):
+            problems.append(f"start {start_name}: not a JSON object of weights")
+        else:
+            start_problems = weight_problems(_without_notes(loaded), f"start {start_name}")
+            problems += [p.replace(": weights.", ": ", 1) for p in start_problems]
+            if not start_problems:
+                start = _without_notes(loaded)
     fixed = raw.get("fixed") or {}
     problems += weight_problems(fixed, "fixed")
     min_gain = raw.get("min_gain", 0.01)
-    if isinstance(min_gain, bool) or not isinstance(min_gain, int | float) or min_gain < 0:
+    if (
+        isinstance(min_gain, bool)
+        or not isinstance(min_gain, int | float)
+        or not (math.isfinite(min_gain) and min_gain >= 0)
+    ):
         problems.append("min_gain must be a number >= 0")
     rounds = raw.get("rounds", 2)
     if isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 1:
@@ -298,10 +310,8 @@ def load_tune(path: Path) -> TuneSpec:
             problems.append(f"{where} must be a non-empty list of values")
             continue
         for value in values:
-            if not same_kind(value, default):
-                problems.append(f"{where}: {value!r} must be like {default!r}")
-            elif name in CHOICES and value not in CHOICES[name]:
-                problems.append(f"{where}: {value!r} is not one of {', '.join(CHOICES[name])}")
+            if why := value_problem(sub or head, value, default):
+                problems.append(f"{where}: {value!r} {why}")
     if problems:
         raise ExperimentFileError(f"{path}:\n  " + "\n  ".join(problems))
     return TuneSpec(

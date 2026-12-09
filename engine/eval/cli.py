@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from engine.argtypes import count, non_negative, positive
 from engine.eval.experiments import (
     EVAL_MD,
     EXPERIMENT_RUNS_DIR,
@@ -37,7 +38,7 @@ from engine.eval.pool import (
     pool_pairs,
     update_pool,
 )
-from engine.eval.qrels import QRELS_PATH, canonical, load_qrels
+from engine.eval.qrels import QRELS_PATH, QrelsError, canonical, load_qrels
 from engine.eval.queries import (
     EVAL_DIR,
     INTENTS,
@@ -115,7 +116,7 @@ def add_parser(commands) -> None:
     pool = ev_commands.add_parser(
         "pool", help="add each system's top places per query to eval/pool.tsv (no metrics)"
     )
-    pool.add_argument("--depth", type=int, default=POOL_DEPTH, help="top places per system")
+    pool.add_argument("--depth", type=count, default=POOL_DEPTH, help="top places per system")
     pool.add_argument(
         "--add-run", type=Path, nargs="+", metavar="FILE", help="pool these saved runs instead"
     )
@@ -126,14 +127,14 @@ def add_parser(commands) -> None:
     for cmd in (pool, label, check):
         cmd.add_argument(
             "--index-version",
-            type=int,
+            type=count,
             help="map keys with this version, not the live one (to label a version waiting "
             "behind a failed gate)",
         )
     gate = ev_commands.add_parser(
         "gate", help="compare the building index version with the live one on dev nDCG@10"
     )
-    gate.add_argument("--max-drop", type=float, default=MAX_DROP, help="default 0.02")
+    gate.add_argument("--max-drop", type=non_negative, default=MAX_DROP, help="default 0.02")
     gate.add_argument("--base-url", help="use a running server started with EVAL_MODE=1")
     gate.add_argument("--skip-build", action="store_true", help="reuse the last npm run build")
     gate.add_argument("--lock", type=Path, default=LOCK_PATH, help=argparse.SUPPRESS)
@@ -155,9 +156,9 @@ def add_parser(commands) -> None:
     latency = ev_commands.add_parser(
         "latency", help="time warm hybrid searches on the dev queries (Task 5.7)"
     )
-    latency.add_argument("--requests", type=int, default=REQUESTS, help="timed requests (200)")
+    latency.add_argument("--requests", type=count, default=REQUESTS, help="timed requests (200)")
     latency.add_argument(
-        "--budget-ms", type=float, default=BUDGET_MS, help="the p95 budget in ms (500)"
+        "--budget-ms", type=positive, default=BUDGET_MS, help="the p95 budget in ms (500)"
     )
     latency.add_argument("--base-url", help="time a running server instead of a local build")
     latency.add_argument("--skip-build", action="store_true", help="reuse the last npm build")
@@ -217,10 +218,11 @@ def output_dirs(args) -> tuple[Path, Path]:
     """Where runs and the report go: eval/runs and eval/reports for the real query set; a
     temporary folder for another query file (a smoke test), so it never mixes in."""
     if args.queries.resolve() == QUERIES_PATH.resolve():
-        default_runs, default_reports = RUNS_DIR, REPORTS_DIR
-    else:
-        default_runs = default_reports = Path(tempfile.mkdtemp(prefix="rprr-eval-smoke-"))
-    return args.runs_dir or default_runs, args.reports_dir or default_reports
+        return args.runs_dir or RUNS_DIR, args.reports_dir or REPORTS_DIR
+    if args.runs_dir and args.reports_dir:
+        return args.runs_dir, args.reports_dir  # no temp folder left behind
+    smoke = Path(tempfile.mkdtemp(prefix="rprr-eval-smoke-"))
+    return args.runs_dir or smoke, args.reports_dir or smoke
 
 
 def metrics_path_for(args) -> Path | None:
@@ -361,9 +363,6 @@ def _print_status(status: LabelStatus, version: int | None = None) -> None:
 
 
 def _eval_pool(args) -> int:
-    if args.depth < 1:
-        print("engine eval: --depth must be 1 or more", file=sys.stderr)
-        return 2
     queries = eval_queries(QUERIES_PATH)
     with _connect() as conn:
         if args.add_run:
@@ -643,7 +642,7 @@ def run(args) -> int:
             _print_counts(queries)
             print(f"frozen: sha256 {digest[:12]}… written to {args.lock}")
             return 0
-    except (QuerySetError, EvalSetupError, EvalRunError, ExperimentFileError) as exc:
+    except (QuerySetError, EvalSetupError, EvalRunError, ExperimentFileError, QrelsError) as exc:
         print(f"engine eval: {exc}", file=sys.stderr)
         return 1
     raise ValueError(f"unknown eval command {args.eval_command}")

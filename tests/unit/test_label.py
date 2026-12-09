@@ -135,3 +135,22 @@ def test_near_me_card_shows_distance_from_the_query_location():
     text = render_card(QUERIES[1], card("a"), "p")
     assert "1.6 km from the query's location" in text
     assert "km from" not in render_card(QUERIES[0], card("a"), "p")
+
+
+def test_going_back_and_regrading_counts_one_label(tmp_path):
+    # Review finding: "2, b, 3, q" said 2 saved and 1 left; one place was labeled.
+    stats, _ = session(tmp_path / "qrels.tsv", "2", "b", "3", "q")
+    assert stats.graded == 1
+    assert load_qrels(tmp_path / "qrels.tsv") == {"q1": {"a": 3}}
+
+
+def test_piped_input_is_read_a_whole_line_at_a_time(monkeypatch):
+    # Review finding: only a line's first character counted, so "10" graded 1.
+    import io
+    import sys
+
+    from engine.eval.label import terminal_key_reader
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO("10\nquit-later\n 2 \nq\n"))
+    read = terminal_key_reader()
+    assert [read(), read(), read(), read()] == ["10", "quit-later", "2", "q"]

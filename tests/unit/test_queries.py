@@ -187,3 +187,99 @@ def test_text_limit_is_the_apis():
     schemas = Path(__file__).parents[2] / "web" / "lib" / "api" / "schemas.ts"
     api = re.search(r"export const MAX_Q_CHARS = (\d+);", schemas.read_text())
     assert api and MAX_TEXT == int(api.group(1))
+
+
+def test_unreadable_query_files_are_one_line_errors(tmp_path):
+    latin = tmp_path / "latin1.yaml"
+    latin.write_bytes("- id: q01\n  text: café\n".encode("latin-1"))
+    with pytest.raises(QuerySetError, match="is not UTF-8"):
+        load_queries(latin)
+    with pytest.raises(QuerySetError, match="is a folder"):
+        load_queries(tmp_path)
+    deep = tmp_path / "deep.yaml"
+    deep.write_text("[" * 5000)
+    with pytest.raises(QuerySetError, match="nested too deeply"):
+        load_queries(deep)
+    path = write(tmp_path, full_set())
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())  # a BOM is fine
+    assert len(load_queries(path)) == 60
+
+
+def test_a_field_written_twice_is_refused(tmp_path):
+    path = tmp_path / "queries.yaml"
+    path.write_text("- id: q01\n  text: pizza\n  split: dev\n  text: overridden\n")
+    with pytest.raises(QuerySetError, match="duplicate key 'text'"):
+        load_queries(path)
+
+
+def test_user_location_must_be_around_the_city(tmp_path):
+    # Review finding: swapped lat/lon or 0,0 passed, and the eval sends city=boston, so the
+    # API ranked near-me queries from the wrong spot without a hint.
+    rows = full_set()
+    rows[0]["user_location"] = {"lat": -71.06, "lon": 42.36}
+    rows[1]["user_location"] = {"lat": 0, "lon": 0}
+    rows[2]["user_location"] = {"lat": 42.36, "lon": -71.06}
+    with pytest.raises(QuerySetError) as err:
+        load_queries(write(tmp_path, rows))
+    lines = str(err.value).splitlines()
+    assert lines[0].startswith("query 1 (q00): user_location") and "boston" in lines[0]
+    assert lines[1].startswith("query 2 (q01): user_location")
+    assert len(lines) == 2
+
+
+def test_text_the_api_treats_as_blank_is_missing(tmp_path):
+    rows = full_set()
+    rows[0]["text"] = "\x01\x02"
+    rows[1]["text"] = "﻿"
+    with pytest.raises(QuerySetError) as err:
+        load_queries(write(tmp_path, rows))
+    assert "query 1 (q00): text is missing" in str(err.value)
+    assert "query 2 (q01): text is missing" in str(err.value)
+
+
+def test_texts_the_api_reads_alike_are_duplicates(tmp_path):
+    rows = full_set()
+    rows[0]["text"] = "pizza, cheap"
+    rows[1]["text"] = "pizza cheap"
+    rows[2]["text"] = "café"
+    rows[3]["text"] = "café"
+    rows[4]["text"] = "ＰＩＺＺＡ"
+    rows[5]["text"] = "Pizza"
+    with pytest.raises(QuerySetError) as err:
+        load_queries(write(tmp_path, rows))
+    message = str(err.value)
+    assert "query 2 (q01): same text as query 1 (q00)" in message
+    assert "query 4 (q03): same text as query 3 (q02)" in message
+    assert "query 6 (q05): same text as query 5 (q04)" in message
+
+
+def test_wrong_typed_fields_say_what_is_wrong(tmp_path):
+    rows = full_set()
+    rows[0]["text"] = True
+    rows[1]["text"] = 123
+    del rows[2]["id"]
+    with pytest.raises(QuerySetError) as err:
+        load_queries(write(tmp_path, rows))
+    message = str(err.value)
+    assert "query 1 (q00): text must be text, not True" in message
+    assert "query 2 (q01): text must be text, not 123" in message
+    assert "query 3: id is missing" in message
+
+
+def test_the_queries_file_help_has_the_apis_limit():
+    from engine.eval.queries import QUERIES_PATH
+
+    header = QUERIES_PATH.read_text()
+    assert f"up to {MAX_TEXT} characters" in header
+    assert "300 characters" not in header
+
+
+def test_freeze_to_a_path_it_cannot_write_is_a_clear_error(tmp_path):
+    path = write(tmp_path, full_set())
+    folder = tmp_path / "a-folder"
+    folder.mkdir()
+    with pytest.raises(QuerySetError, match="can't write"):
+        freeze(path, folder)
+    with pytest.raises(QuerySetError, match="can't write"):
+        freeze(path, tmp_path / "missing" / "queries.lock")
+    assert not list(tmp_path.glob("*.tmp")) and not list(folder.iterdir())

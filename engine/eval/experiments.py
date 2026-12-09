@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-import yaml
 
 from engine.config import REPO_ROOT, load_json_config
 from engine.eval.metrics import Delta, Summary, bootstrap, paired_bootstrap, per_query
@@ -26,6 +25,7 @@ from engine.eval.pool import POOL_DEPTH
 from engine.eval.qrels import canonical
 from engine.eval.queries import EVAL_DIR, Query, QuerySetError
 from engine.eval.systems import API_SYSTEMS, RUN_K, EvalSetupError, Run, run_api, save_run
+from engine.eval.yamlfile import read_yaml
 
 EXPERIMENTS_DIR = EVAL_DIR / "experiments"
 EXPERIMENT_RUNS_DIR = EVAL_DIR / "runs" / "experiments"
@@ -90,13 +90,31 @@ class ExperimentResult:
     needs_labels: list[str]  # finalists with judged@10 under JUDGED_MIN
 
 
+def value_problem(name: str, value, default) -> str | None:
+    """Why the search API would refuse `value` for the setting `name` (web/lib/search/
+    search.ts checkWeights), or None. `default` is the setting's config/weights.json value."""
+    if not same_kind(value, default):
+        return f"must be like {default!r}"
+    if name in CHOICES:
+        return None if value in CHOICES[name] else f"must be one of {', '.join(CHOICES[name])}"
+    if isinstance(default, int | float) and not isinstance(default, bool):
+        if name == "rrfK" and not (math.isfinite(value) and value >= 1 and value == int(value)):
+            return "must be a whole number >= 1"
+        if not (math.isfinite(value) and value >= 0):
+            return "must be a number >= 0"
+    return None
+
+
 def weight_problems(weights, where: str) -> list[str]:
-    """Keys must be config/weights.json's (notes aside) with a value of the same kind."""
+    """Keys must be config/weights.json's (notes aside), each value one the API takes."""
     if not isinstance(weights, dict):
         return [f"{where}: weights must be a mapping"]
     config = load_json_config("weights")
     problems = []
     for key, value in weights.items():
+        if not isinstance(key, str):
+            problems.append(f"{where}: weights key {key!r} must be text")
+            continue
         default = config.get(key)
         if key.endswith("note") or default is None:
             problems.append(f"{where}: weights.{key} is not in config/weights.json")
@@ -105,14 +123,12 @@ def weight_problems(weights, where: str) -> list[str]:
                 problems.append(f"{where}: weights.{key} must be a mapping")
                 continue
             for sub, sub_value in value.items():
-                if sub.endswith("note") or sub not in default:
+                if not isinstance(sub, str) or sub.endswith("note") or sub not in default:
                     problems.append(f"{where}: weights.{key}.{sub} is not in config/weights.json")
-                elif not same_kind(sub_value, default[sub]):
-                    problems.append(f"{where}: weights.{key}.{sub} must be like {default[sub]!r}")
-        elif not same_kind(value, default):
-            problems.append(f"{where}: weights.{key} must be like {default!r}")
-        elif key in CHOICES and value not in CHOICES[key]:
-            problems.append(f"{where}: weights.{key} must be one of {', '.join(CHOICES[key])}")
+                elif why := value_problem(sub, sub_value, default[sub]):
+                    problems.append(f"{where}: weights.{key}.{sub} {why}")
+        elif why := value_problem(key, value, default):
+            problems.append(f"{where}: weights.{key} {why}")
     return problems
 
 
@@ -126,7 +142,7 @@ def same_kind(value, default) -> bool:
 
 def load_experiment(path: Path) -> Experiment:
     """Read and check an experiment file; ExperimentFileError lists every problem."""
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    raw = read_yaml(path, ExperimentFileError)
     if not isinstance(raw, dict):
         raise ExperimentFileError(f"{path}: an experiment file is a mapping (id, task, ...)")
     models = load_json_config("models")
@@ -164,10 +180,10 @@ def load_experiment(path: Path) -> Experiment:
             seen.add(name)
             where = f"variant {name!r}"
         mode = item.get("mode")
-        if mode not in API_SYSTEMS:
+        if not isinstance(mode, str) or mode not in API_SYSTEMS:
             problems.append(f"{where}: mode {mode!r} is not one of {', '.join(API_SYSTEMS)}")
         model = item.get("model", models["default"])
-        if model not in model_keys:
+        if not isinstance(model, str) or model not in model_keys:
             problems.append(f"{where}: model {model!r} is not in config/models.json")
         weights = item.get("weights") or {}
         problems += weight_problems(weights, where)
