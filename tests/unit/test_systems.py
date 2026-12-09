@@ -197,3 +197,34 @@ def test_smoke_runs_stay_out_of_the_eval_folders():
     runs, reports = output_dirs(smoke)
     assert RUNS_DIR not in runs.parents and runs != RUNS_DIR
     assert reports == runs
+
+
+def _final(tmp_path, *extra):
+    reports, runs = tmp_path / "reports", tmp_path / "runs"
+    reports.mkdir(exist_ok=True)
+    runs.mkdir(exist_ok=True)
+    return main(
+        ["eval", "run", "--systems", "hybrid", "--split", "test", "--final"]
+        + ["--reports-dir", str(reports), "--runs-dir", str(runs), *extra]
+    )
+
+
+def test_second_final_run_refused(tmp_path, capsys):
+    (tmp_path / "reports").mkdir()
+    (tmp_path / "reports" / "2026-12-20-120000-test.md").write_text("# report\n")
+    assert _final(tmp_path) == 2
+    err = capsys.readouterr().err
+    assert "--again" in err and "2026-12-20-120000-test.md" in err
+    # Runs saved by a test run whose report was skipped count too.
+    (tmp_path / "reports" / "2026-12-20-120000-test.md").unlink()
+    (tmp_path / "runs" / "hybrid-2026-12-20-120000-test.json").write_text("{}\n")
+    assert _final(tmp_path) == 2
+    assert "--again" in capsys.readouterr().err
+
+
+def test_again_needs_final_and_a_reason(capsys):
+    assert main(["eval", "run", "--systems", "hybrid", "--split", "dev", "--again", "x"]) == 2
+    assert "--again" in capsys.readouterr().err
+    args = ["eval", "run", "--systems", "hybrid", "--split", "test", "--final", "--again", " "]
+    assert main(args) == 2
+    assert "reason" in capsys.readouterr().err

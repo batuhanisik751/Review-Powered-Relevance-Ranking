@@ -100,6 +100,11 @@ def add_parser(commands) -> None:
     run.add_argument(
         "--final", action="store_true", help="allow --split test (once, at the end of Phase 5)"
     )
+    run.add_argument(
+        "--again",
+        metavar="REASON",
+        help="run the test split another time; the reason is printed in the report",
+    )
     run.add_argument("--base-url", help="use a running server started with EVAL_MODE=1")
     run.add_argument(
         "--skip-build", action="store_true", help="reuse the last npm run build in web/"
@@ -232,11 +237,32 @@ def _eval_run(args) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.again is not None and not (args.split == "test" and args.final):
+        print("engine eval: --again is only for --split test --final", file=sys.stderr)
+        return 2
+    if args.again is not None and not args.again.strip():
+        print("engine eval: --again needs a reason, in quotes", file=sys.stderr)
+        return 2
+    runs_dir, reports_dir = output_dirs(args)
+    test_run = None
+    if args.split == "test":
+        before = sorted(reports_dir.glob("*-test.md")) + sorted(runs_dir.glob("*-test.json"))
+        if before and args.again is None:
+            print(
+                f"engine eval: the test split was already run ({before[0]}); it is run once "
+                '(decision 5.3). To run it again, give the reason: --again "<reason>", '
+                "which the report prints",
+                file=sys.stderr,
+            )
+            return 2
+        test_run = (
+            len(list(reports_dir.glob("*-test.md"))) + 1,
+            (args.again or "").strip() or None,
+        )
     queries = eval_queries(args.queries, args.split)
     if not queries:
         raise QuerySetError(f"no {args.split} queries in {args.queries}")
     needs_server = any(s in API_SYSTEMS for s in systems)
-    runs_dir, reports_dir = output_dirs(args)
     with _connect() as conn:
         server = server_for(args.base_url, args.skip_build) if needs_server else nullcontext(None)
         with server as url:
@@ -246,7 +272,7 @@ def _eval_run(args) -> int:
         for r in runs:
             path = save_run(r, runs_dir)
             print(f"{r.system}: {len(r.results)} queries{latency_line(r)} -> {path}")
-        report = _report(conn, runs, queries)
+        report = _report(conn, runs, queries, test_run)
     if report is None:
         print(f"no labels for these {args.split} queries yet; report skipped")
         return 0
@@ -258,7 +284,9 @@ def _eval_run(args) -> int:
     return 0
 
 
-def _report(conn, runs: list[Run], queries: list[Query]) -> str | None:
+def _report(
+    conn, runs: list[Run], queries: list[Query], test_run: tuple[int, str | None] | None = None
+) -> str | None:
     """The report, or None when none of these queries has a label yet."""
     live = index_versions(conn)[0]
     if live is not None:
@@ -267,7 +295,8 @@ def _report(conn, runs: list[Run], queries: list[Query]) -> str | None:
     if not any(qrels.get(q.id) for q in queries):
         return None
     top = [k for r in runs for keys in r.results.values() for k in keys[:3]]
-    return build_report(runs, qrels, queries, place_names(conn, top), len(orphans))
+    names = place_names(conn, top)
+    return build_report(runs, qrels, queries, names, len(orphans), test_run=test_run)
 
 
 def _connect():

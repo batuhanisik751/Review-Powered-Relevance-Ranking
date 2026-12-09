@@ -47,8 +47,13 @@ def build_report(
     *,
     baseline: str = "legacy_minilm_location",
     focus: str = "hybrid",
+    test_run: tuple[int, str | None] | None = None,
 ) -> str:
-    """qrels must already be mapped to the runs' place keys (see qrels.canonical)."""
+    """qrels must already be mapped to the runs' place keys (see qrels.canonical).
+
+    test_run is (which test-split run this is, the reason given with --again), for a
+    test-split report: decision 5.3 publishes it whichever way it falls.
+    """
     query_ids = {q.id for q in queries}
     scored = {q: g for q, g in qrels.items() if q in query_ids and g}
     split = runs[0].split if runs else (queries[0].split if queries else "?")
@@ -68,6 +73,15 @@ def build_report(
         "(queries with no labels are left out)",
         f"- Labels: {sum(len(g) for g in scored.values())} · Orphan labels: {orphans}",
         f"- Index version: {', '.join(map(str, versions))} · git {', '.join(shas)}",
+        *(
+            []
+            if test_run is None
+            else [
+                f"- Test split run {test_run[0]}; reason: {test_run[1]}"
+                if test_run[1]
+                else f"- Test split run {test_run[0]} (the test split is run once)"
+            ]
+        ),
         "- Grades 0–3; binary metrics count grade ≥ 2. Cells are means with 95% bootstrap "
         f"intervals over queries ({RESAMPLES:,} resamples, seed 0). Latency is the warm "
         "round trip to the local eval server.",

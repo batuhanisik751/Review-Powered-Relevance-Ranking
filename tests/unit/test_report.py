@@ -65,3 +65,16 @@ def test_unlabeled_top_results_say_so():
 def test_latency_summary():
     assert latency_summary({"a": 10, "b": 20, "c": 30, "d": 40}) == pytest.approx((25, 38.5))
     assert latency_summary({}) is None
+
+
+def test_again_reason_recorded():
+    queries = [q for q in load_queries(FIX / "queries.yaml", {}) if q.split == "test"]
+    runs = [load_run(FIX / "run_hybrid.json")]
+    first = build_report(runs, load_qrels(FIX / "qrels.tsv"), queries, NAMES, 0, test_run=(1, None))
+    assert "- Test split run 1 (the test split is run once)" in first
+    again = build_report(
+        runs, load_qrels(FIX / "qrels.tsv"), queries, NAMES, 0, test_run=(2, "a label typo fixed")
+    )
+    assert "- Test split run 2; reason: a label typo fixed" in again
+    dev = build_report(runs, load_qrels(FIX / "qrels.tsv"), queries, NAMES, 0)
+    assert "Test split run" not in dev
