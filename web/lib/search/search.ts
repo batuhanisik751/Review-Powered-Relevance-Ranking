@@ -67,7 +67,7 @@ function checkRequest(req: SearchRequest): { user: LatLon | null; limit: number 
     throw new SearchInputError(`unknown city; supported: ${CITIES.map((c) => c.slug).join(", ")}`);
   }
   for (const [key, value] of Object.entries(req.weights ?? {})) {
-    if (!(key in WEIGHTS) || !Number.isFinite(value) || (value as number) < 0) {
+    if (!Object.hasOwn(WEIGHTS, key) || !Number.isFinite(value) || (value as number) < 0) {
       throw new SearchInputError(`weights.${key} must be a known weight, a number >= 0`);
     }
   }
