@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import {
+  cat,
   env,
   mean_pooling,
   pipeline,
@@ -48,17 +49,24 @@ function load(spec: ModelSpec): Promise<FeatureExtractionPipeline> {
   return loading;
 }
 
+// Python's tokenizers truncates the text and then adds [CLS] ... [SEP]; transformers.js
+// truncates after adding them, which drops the final [SEP]. Keep the first max - 1
+// tokens and the last one, as Python does.
+function truncateLikePython(t: Tensor, max: number): Tensor {
+  const n = t.dims[1];
+  if (n <= max) return t;
+  return cat([t.slice(null, [0, max - 1]), t.slice(null, [n - 1, n])], 1);
+}
+
 export async function embedQuery(text: string): Promise<Float32Array> {
   const spec = defaultModel();
   const extractor = await load(spec);
-  // The pipeline's own steps, except that truncation stops where the Python index's
-  // does (sentence-transformers' limit, models.json max_tokens), not at the
-  // tokenizer's model_max_length.
-  const inputs = extractor.tokenizer(spec.query_prefix + text, {
-    padding: true,
-    truncation: true,
-    max_length: spec.max_tokens,
-  });
+  // The pipeline's own steps, except for truncation: it stops where the Python index's
+  // does (models.json max_tokens), not at the tokenizer's model_max_length.
+  const encoded = extractor.tokenizer(spec.query_prefix + text, { truncation: false });
+  const inputs = Object.fromEntries(
+    Object.entries(encoded).map(([name, t]) => [name, truncateLikePython(t as Tensor, spec.max_tokens)]),
+  ) as typeof encoded;
   const outputs = await extractor.model(inputs);
   const hidden = outputs.last_hidden_state as Tensor;
   let pooled =
