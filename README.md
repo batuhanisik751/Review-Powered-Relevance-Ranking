@@ -37,7 +37,7 @@ Other targets: `make setup` (install everything), `make lint`, `make secrets` (g
 1. `engine fetch --city boston` saves a dated raw snapshot of each source under `data/raw/<source>/boston/`.
 2. `engine index build --city boston` merges the same place across sources (within 50 m, with matching names), writes a short profile per place, splits longer text to fit the model, embeds it and loads a new index version. The new version replaces the live one in a single transaction, and only once it is complete and the database stays under 700 MB. A failed build leaves the live version as it was. A build is also refused if a source has no places or the place count drops by more than 20% (`--force` overrides, after you check the snapshots).
 3. `engine export osm-attributes` writes the OpenStreetMap records behind the live index to `data/exports/` as a CSV under the ODbL, as OpenStreetMap's license asks of derived databases.
-4. `engine gazetteer build` writes `config/gazetteer.json`, the place names the query parser knows: Boston's neighborhoods (from Wikivoyage) and nearby towns (from the places' addresses), plus places outside the covered cities (Natural Earth), so "pizza in san francisco" gets "we cover Boston" instead of wrong results.
+4. `engine gazetteer build` writes `config/gazetteer.json`, the place names the query parser knows: Boston's neighborhoods and squares with their location (from the OpenStreetMap extract that `engine fetch` downloads) and the Wikivoyage district names, nearby towns (from the places' addresses), plus places outside the covered cities (Natural Earth), so "pizza in san francisco" gets "we cover Boston" instead of wrong results.
 
 The 2025 course project's two rankers run on the live index as baselines: `uv run engine legacy --method tfidf --q "cafe with great lattes"`, or `--method minilm-location` with `--lat` and `--lon`. How they differ from the 2025 notebook is listed in `engine/legacy.py`.
 
@@ -47,9 +47,9 @@ The 2025 course project's two rankers run on the live index as baselines: `uv ru
 
 | Parameter | |
 |---|---|
-| `q` | Required. The search, in plain words; up to 1,000 characters, of which the first 300 are used. A trailing "in/near/around/at &lt;place&gt;" picks the area, "near me" asks for the location, and words like vegan, wifi or patio count as wanted attributes. |
+| `q` | Required. The search, in plain words; up to 1,000 characters, of which the first 300 are used. A trailing "in/near/around/at &lt;place&gt;" picks the city, or searches around a neighborhood or square ("pizza in the north end"); "near me" asks for the location, and words like vegan, wifi or patio count as wanted attributes. |
 | `city` | Optional. A city slug from `config/cities.json` (now only `boston`). |
-| `lat`, `lon` | Optional, together. The user's location in decimal degrees: places past 5 km from it rank lower. |
+| `lat`, `lon` | Optional, together. The user's location in decimal degrees: places past 5 km from it rank lower. A neighborhood named in `q` takes its place. |
 | `limit` | Optional. 1 to 50 results, default 10. |
 
 ```bash
@@ -58,8 +58,8 @@ curl "http://localhost:3000/api/v1/search?q=vegan+burger&lat=42.3588&lon=-71.057
 
 A 200 response has:
 
-- `query`: the text that was matched, the city used, the attributes asked for and whether "near me" was said
-- `results`: each place's `key`, `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), `distanceKm` (null without a location), and up to two `evidence` snippets with `highlights` (start and end offsets into the snippet's text)
+- `query`: the text that was matched, the city used, the neighborhood or square searched around (`area`, or null), the attributes asked for and whether "near me" was said
+- `results`: each place's `key`, `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), `distanceKm` (from the named area's center, else from the location; null with neither), and up to two `evidence` snippets with `highlights` (start and end offsets into the snippet's text)
 - `reason`, when there are no results: `empty_query`, `unsupported_place` (with `unsupportedPlace`) or `no_matches`
 - `notices`: `lexical_only` (keyword matching only, the embedding failed), `location_needed` ("near me" with no location) or `location_outside_city` (the location is outside every covered city, so the default city was searched)
 - `indexVersion`, `dataAsOf` (newest record date per source) and `supportedCities`

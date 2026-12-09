@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 
-import { DEFAULT_CITY, WEIGHTS } from "./config";
-import { widenedBox, type Box } from "./geo";
+import { AREA, DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
+import { boxAround, widenedBox, type Box } from "./geo";
 import type { Candidate, ParsedQuery } from "./types";
 
 // First-stage retrieval: full-text and vector candidates, each with the place's best
@@ -22,8 +22,10 @@ type Row = {
   rating: string | null; // numeric comes back as text
 };
 
-/** The widened box of the query's city, or of the default city. */
+/** The named area's box (its radius plus a margin), else the widened box of the
+ * query's city, or of the default city. */
 export function searchBox(pq: ParsedQuery): Box {
+  if (pq.area) return boxAround(pq.area, areaRadiusKm(pq.area) + AREA.marginKm);
   return widenedBox(pq.city ?? DEFAULT_CITY, WEIGHTS.freeRadiusKm);
 }
 

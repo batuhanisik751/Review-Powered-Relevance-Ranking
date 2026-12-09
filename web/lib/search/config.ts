@@ -4,7 +4,7 @@ import gazetteerJson from "../../../config/gazetteer.json";
 import weightsJson from "../../../config/weights.json";
 
 import { normalize } from "./normalize";
-import type { City, Weights } from "./types";
+import type { Area, City, Weights } from "./types";
 
 // The shared config/*.json files, typed for the search code. Static imports, so they are
 // bundled into the server build and need no file reads at runtime.
@@ -21,7 +21,8 @@ export const DEFAULT_CITY: City = CITIES[0];
 
 export type PlaceNames = {
   aliases: string[];
-  neighborhoods: string[];
+  areas: Map<string, Area>; // by normalized name
+  neighborhoods: string[]; // named in Wikivoyage, with no coordinates
   localities: string[];
 };
 
@@ -32,7 +33,22 @@ export type Vocabulary = {
 };
 
 export const VOCABULARY: Vocabulary = {
-  places: gazetteerJson.cities,
+  places: Object.fromEntries(
+    Object.entries(gazetteerJson.cities).map(([slug, names]) => [
+      slug,
+      {
+        aliases: names.aliases,
+        areas: new Map(
+          names.areas.map((a) => [
+            a.name,
+            { name: a.name, lat: a.lat, lon: a.lon, radiusKm: a.radius_km },
+          ]),
+        ),
+        neighborhoods: names.neighborhoods,
+        localities: names.localities,
+      },
+    ]),
+  ),
   outside: new Set(gazetteerJson.outside),
   attributes: attributesJson.attributes.map((a) => ({
     key: a.key,
@@ -48,3 +64,17 @@ export const WEIGHTS: Weights = {
   freeRadiusKm: weightsJson.freeRadiusKm,
   decayPerKm: weightsJson.decayPerKm,
 };
+
+/** How a named area shapes the search (decision 3.10); not tunable per request. */
+export const AREA = {
+  marginKm: weightsJson.area.marginKm,
+  pointRadiusKm: weightsJson.area.pointRadiusKm,
+  decayPerKm: weightsJson.area.decayPerKm,
+  dist: weightsJson.area.dist, // the distance weight, in place of Weights.dist
+};
+
+/** The area's radius, at least pointRadiusKm (a named point's): many named squares are
+ * outlines a few meters wide. */
+export function areaRadiusKm(area: Area): number {
+  return Math.max(area.radiusKm ?? 0, AREA.pointRadiusKm);
+}

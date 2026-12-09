@@ -1,3 +1,4 @@
+import { AREA, areaRadiusKm } from "./config";
 import { haversineKm } from "./geo";
 import type { Candidate, LatLon, ParsedQuery, Result, ScoreParts, Weights } from "./types";
 
@@ -43,12 +44,22 @@ export type RankedPlace = Omit<Result, "evidence"> & {
   chunkIds: number[]; // best chunk from each list, best-ranked first
 };
 
+/**
+ * Rerank the candidates. Distance is from the named area when the query has one (free
+ * within its radius, then AREA's steeper fall and larger weight, so places in the area
+ * come first), else from the user with the weights' radius, fall and weight.
+ */
 export function rerank(
   lists: Candidate[][],
   pq: ParsedQuery,
   user: LatLon | null,
   w: Weights,
 ): RankedPlace[] {
+  const origin: LatLon | null = pq.area ?? user;
+  const fall = pq.area
+    ? { freeRadiusKm: areaRadiusKm(pq.area), decayPerKm: AREA.decayPerKm }
+    : w;
+  const distWeight = pq.area ? AREA.dist : w.dist;
   const relevance = rrf(lists);
   const seen = new Map<number, { facts: Candidate["place"]; picks: [number, number][] }>();
   for (const list of lists) {
@@ -60,16 +71,16 @@ export function rerank(
   }
   const ranked: RankedPlace[] = [];
   for (const [placeId, { facts, picks }] of seen) {
-    const distanceKm = user ? haversineKm(user, facts) : null;
+    const distanceKm = origin ? haversineKm(origin, facts) : null;
     const scoreParts: ScoreParts = {
       relevance: relevance.get(placeId) ?? 0,
-      distance: distanceKm === null ? 0 : decay(distanceKm, w),
+      distance: distanceKm === null ? 0 : decay(distanceKm, fall),
       rating: facts.rating === null ? 0 : Math.min(1, Math.max(0, facts.rating / 5)),
       attributes: attributeShare(facts.attributes, pq.attributes),
     };
     const score =
       w.rel * scoreParts.relevance +
-      w.dist * scoreParts.distance +
+      distWeight * scoreParts.distance +
       w.rating * scoreParts.rating +
       w.attr * scoreParts.attributes;
     picks.sort((a, b) => a[0] - b[0] || a[1] - b[1]);

@@ -10,9 +10,18 @@ export type City = {
   aliases: string[];
 };
 
+/** A named neighborhood or square (config/gazetteer.json areas). */
+export type Area = {
+  name: string;
+  lat: number;
+  lon: number;
+  radiusKm: number | null; // null for a point
+};
+
 export type ParsedQuery = {
   matchText: string;
   city: City | null;
+  area: Area | null; // where to search, when the query names one
   unsupportedPlace: string | null;
   attributes: Set<string>;
   nearMe: boolean;
@@ -54,7 +63,7 @@ export type Result = {
   placeId: number;
   score: number;
   scoreParts: ScoreParts;
-  distanceKm: number | null;
+  distanceKm: number | null; // from the named area's center, else from the user
   evidence: Snippet[];
 };
 
@@ -97,6 +106,7 @@ export type SearchResponse = {
   query: {
     matchText: string;
     city: string | null;
+    area: string | null;
     attributes: string[];
     nearMe: boolean;
   };

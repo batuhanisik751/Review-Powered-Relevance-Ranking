@@ -1,9 +1,9 @@
 import { VOCABULARY, type Vocabulary } from "./config";
 import { normalize } from "./normalize";
-import type { City, ParsedQuery } from "./types";
+import type { Area, City, ParsedQuery } from "./types";
 
 // Rule-based query understanding (no LLM): the city or neighborhood, "near me", and
-// attribute words. See docs/PLAN.md Phase 3, task 3.2.
+// attribute words. See docs/PLAN.md Phase 3, task 3.2, and decision 3.10 for areas.
 
 export const MAX_QUERY_CHARS = 300;
 
@@ -12,9 +12,10 @@ const PLACE_PREPOSITIONS = new Set(["in", "near", "around", "at"]);
 const MAX_PLACE_WORDS = 6; // longest place phrase looked at after a preposition
 
 type PlaceMatch = {
-  kind: "city" | "area" | "outside";
+  kind: "city" | "area" | "named" | "outside";
   city: City | null;
   name: string;
+  area: Area | null; // set for kind "area": a neighborhood with coordinates
 };
 
 function lookupPlace(
@@ -25,12 +26,16 @@ function lookupPlace(
   for (const city of cities) {
     const names = vocab.places[city.slug];
     if (!names) continue;
-    if (names.aliases.includes(name)) return { kind: "city", city, name };
+    if (names.aliases.includes(name)) return { kind: "city", city, name, area: null };
+    const area = names.areas.get(name);
+    if (area) return { kind: "area", city, name, area };
     if (names.neighborhoods.includes(name) || names.localities.includes(name)) {
-      return { kind: "area", city, name };
+      return { kind: "named", city, name, area: null };
     }
   }
-  return vocab.outside.has(name) ? { kind: "outside", city: null, name } : null;
+  return vocab.outside.has(name)
+    ? { kind: "outside", city: null, name, area: null }
+    : null;
 }
 
 function hasPhrase(words: string[], phrase: string): boolean {
@@ -68,25 +73,37 @@ export function parseQuery(
     }
   }
 
-  // A trailing "in|near|around|at <place>": the longest phrase that names a place wins.
+  // A trailing "in|near|around|at [the] <place>": the longest phrase that names a place
+  // wins. "the" can be part of the name ("The Port") or not ("the North End").
   let city: City | null = null;
+  let area: Area | null = null;
   let unsupportedPlace: string | null = null;
   for (
-    let i = Math.max(0, words.length - MAX_PLACE_WORDS - 1);
+    let i = Math.max(0, words.length - MAX_PLACE_WORDS - 2);
     i < words.length - 1;
     i++
   ) {
     if (!PLACE_PREPOSITIONS.has(words[i])) continue;
-    const start = words[i + 1] === "the" ? i + 2 : i + 1;
-    const match = lookupPlace(words.slice(start).join(" "), cities, vocab);
+    const starts = words[i + 1] === "the" ? [i + 1, i + 2] : [i + 1];
+    let match: PlaceMatch | null = null;
+    let start = i + 1;
+    for (const s of starts) {
+      match = lookupPlace(words.slice(s).join(" "), cities, vocab);
+      if (match) {
+        start = s;
+        break;
+      }
+    }
     if (!match) continue;
-    if (match.kind === "area") {
-      // Keep the neighborhood words: they help match addresses and descriptions.
+    if (match.kind === "named") {
+      // No coordinates: keep the words, they help match addresses and descriptions.
       words = [...words.slice(0, i), ...words.slice(start)];
     } else {
+      // A city, an area (searched by location instead) or a place we don't cover.
       words = words.slice(0, i);
     }
     city = match.city;
+    area = match.area;
     if (match.kind === "outside") unsupportedPlace = match.name;
     break;
   }
@@ -99,6 +116,7 @@ export function parseQuery(
   return {
     matchText: words.join(" "),
     city,
+    area,
     unsupportedPlace,
     attributes,
     nearMe,

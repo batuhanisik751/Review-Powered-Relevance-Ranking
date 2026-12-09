@@ -15,6 +15,13 @@ export function widenedBox(city: City, km: number): Box {
   return [minLon - dLon, minLat - dLat, maxLon + dLon, maxLat + dLat];
 }
 
+/** The box reaching km from p on every side. */
+export function boxAround(p: LatLon, km: number): Box {
+  const dLat = km / KM_PER_DEG_LAT;
+  const dLon = km / (KM_PER_DEG_LAT * Math.cos((p.lat * Math.PI) / 180));
+  return [p.lon - dLon, p.lat - dLat, p.lon + dLon, p.lat + dLat];
+}
+
 export function inBox(p: LatLon, box: Box): boolean {
   return p.lon >= box[0] && p.lon <= box[2] && p.lat >= box[1] && p.lat <= box[3];
 }

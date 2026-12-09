@@ -5,5 +5,12 @@
   "rating": 0.0,
   "attr": 0.15,
   "freeRadiusKm": 5,
-  "decayPerKm": 0.15
+  "decayPerKm": 0.15,
+  "area_note": "A query naming an area (\"pizza in the north end\", decision 3.10) searches its box: the area's radius plus marginKm. Distance is measured from the area's center: free within its radius (at least pointRadiusKm, a named point's radius), then falling by decayPerKm per km, and weighs dist instead of the top-level dist, so places in the area come first.",
+  "area": {
+    "marginKm": 1.0,
+    "pointRadiusKm": 0.5,
+    "decayPerKm": 3.0,
+    "dist": 0.5
+  }
 }

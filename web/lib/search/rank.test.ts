@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { WEIGHTS } from "./config";
+import { AREA, WEIGHTS, areaRadiusKm } from "./config";
+import { haversineKm } from "./geo";
 import { decay, rerank, rrf } from "./rank";
 import type { Candidate, ParsedQuery } from "./types";
 
@@ -13,6 +14,7 @@ function cand(placeId: number, rank: number, source: Candidate["source"] = "lexi
 const pq: ParsedQuery = {
   matchText: "pizza",
   city: null,
+  area: null,
   unsupportedPlace: null,
   attributes: new Set(),
   nearMe: false,
@@ -63,5 +65,35 @@ describe("rank", () => {
     expect(r.scoreParts.attributes).toBe(0.5);
     expect(r.scoreParts.distance).toBe(1);
     expect(r.chunkIds).toEqual([withWifi.bestChunkId]);
+  });
+
+  it("rerank measures distance from a named area", () => {
+    const area = { name: "test hood", lat: 42.36, lon: -71.06, radiusKm: 1 };
+    const inside = cand(1, 1); // at the area's center
+    const out = { ...cand(2, 1, "dense"), place: { ...facts, lat: 42.36 + 2 / 111.32 } }; // 2 km N
+    const user = { lat: 42.2, lon: -71.2 }; // far away: the area wins
+    const ranked = rerank([[inside], [out]], { ...pq, area }, user, WEIGHTS);
+    const byId = new Map(ranked.map((r) => [r.placeId, r]));
+    expect(byId.get(1)?.distanceKm).toBeCloseTo(0, 6);
+    expect(byId.get(1)?.scoreParts.distance).toBe(1);
+    expect(byId.get(2)?.distanceKm).toBeCloseTo(haversineKm(area, out.place), 9);
+    // Free within the area's radius, then AREA.decayPerKm: steeper than around a user.
+    expect(byId.get(2)?.scoreParts.distance).toBeCloseTo(
+      Math.exp(-AREA.decayPerKm * (byId.get(2)!.distanceKm! - 1)),
+      9,
+    );
+    expect(ranked.map((r) => r.placeId)).toEqual([1, 2]);
+    // The area's distance weight replaces the weights' one.
+    const two = byId.get(2)!;
+    expect(two.score).toBeCloseTo(
+      WEIGHTS.rel * two.scoreParts.relevance + AREA.dist * two.scoreParts.distance,
+      9,
+    );
+  });
+
+  it("a small or point area gets the point radius", () => {
+    expect(areaRadiusKm({ name: "p", lat: 0, lon: 0, radiusKm: null })).toBe(AREA.pointRadiusKm);
+    expect(areaRadiusKm({ name: "s", lat: 0, lon: 0, radiusKm: 0.01 })).toBe(AREA.pointRadiusKm);
+    expect(areaRadiusKm({ name: "b", lat: 0, lon: 0, radiusKm: 2 })).toBe(2);
   });
 });

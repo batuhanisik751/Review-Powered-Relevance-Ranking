@@ -3,8 +3,9 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createPool, liveVersion } from "../db";
 import { embedQuery } from "../embed";
-import { denseCandidates, lexicalCandidates } from "./candidates";
-import { CITIES } from "./config";
+import { denseCandidates, lexicalCandidates, searchBox } from "./candidates";
+import { AREA, CITIES, areaRadiusKm } from "./config";
+import { boxAround, haversineKm } from "./geo";
 import { parseQuery } from "./parse";
 
 // Runs against the seeded rprr_web_test database (tests/global-setup.ts).
@@ -70,4 +71,16 @@ describe("candidates", () => {
       expect(nameOf(c.placeId)).not.toBe("Far Field Vegan Burger");
     }
   }, 30_000);
+
+  it("searchBox of a named area is its radius plus the margin", () => {
+    const pq = parseQuery("pizza in the north end", CITIES);
+    if (!pq.area) throw new Error("north end is not an area in config/gazetteer.json");
+    const box = searchBox(pq);
+    expect(box).toEqual(boxAround(pq.area, areaRadiusKm(pq.area) + AREA.marginKm));
+    const [minLon, minLat, maxLon] = box;
+    const half = areaRadiusKm(pq.area) + AREA.marginKm;
+    expect(haversineKm(pq.area, { lat: minLat, lon: pq.area.lon })).toBeCloseTo(half, 2);
+    expect(haversineKm(pq.area, { lat: pq.area.lat, lon: minLon })).toBeCloseTo(half, 2);
+    expect(maxLon).toBeGreaterThan(pq.area.lon);
+  });
 });

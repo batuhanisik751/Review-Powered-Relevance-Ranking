@@ -38,7 +38,30 @@ describe("search", () => {
     if (repair !== -1) expect(repair).toBeGreaterThan(0);
     expect(names).not.toContain("Far Field Vegan Burger"); // 30 km out
     expect(res.notices).toEqual([]);
-    expect(res.query).toEqual({ matchText: "vegan burger", city: "boston", attributes: ["vegan"], nearMe: false });
+    expect(res.query).toEqual({
+      matchText: "vegan burger",
+      city: "boston",
+      area: null,
+      attributes: ["vegan"],
+      nearMe: false,
+    });
+  }, 30_000);
+
+  it("a named area is where the search looks", async () => {
+    // Green Patty is in Charlestown, 3 km north of downtown. The user is elsewhere.
+    const elsewhere = { lat: 42.25, lon: -71.15 };
+    const res = await search({ q: "vegan burger in Charlestown", ...elsewhere }, { db });
+    expect(res.query.area).toBe("charlestown");
+    expect(res.query.matchText).toBe("vegan burger");
+    expect(res.notices).toEqual([]);
+    expect(res.results[0].name).toBe("Green Patty Burger Bar");
+    expect(res.results[0].distanceKm).toBeLessThan(1); // from Charlestown, not the user
+    expect(res.results[0].scoreParts.distance).toBe(1);
+    const downtown = await search({ q: "vegan burger in downtown" }, { db });
+    expect(downtown.query.area).toBe("downtown");
+    const names = downtown.results.map((r) => r.name);
+    expect(names).not.toContain("Green Patty Burger Bar"); // outside downtown's box
+    expect(names).toContain("Corner Byte Cafe"); // inside it, though not a burger place
   }, 30_000);
 
   it("search returns empty with reason", async () => {

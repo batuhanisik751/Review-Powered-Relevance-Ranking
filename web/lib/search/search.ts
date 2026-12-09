@@ -180,6 +180,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     query: {
       matchText: parsed.matchText,
       city,
+      area: parsed.area?.name ?? null,
       attributes: [...parsed.attributes].sort(),
       nearMe: parsed.nearMe,
     },
@@ -199,7 +200,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   }
   const { city, notices } = resolveCity(req.city, parsed.city, user, w);
   const pq = { ...parsed, city };
-  if (parsed.nearMe && !user) notices.push("location_needed");
+  if (parsed.nearMe && !user && !parsed.area) notices.push("location_needed");
   if (!pq.matchText.split(" ").some((t) => t && !STOPWORDS.has(t))) {
     return { ...answer(city.slug, notices), reason: "empty_query" };
   }

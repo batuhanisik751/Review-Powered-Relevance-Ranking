@@ -47,20 +47,40 @@ describe("parseQuery", () => {
     ).toEqual(["outdoor_seating", "takeout", "wifi"]);
   });
 
-  it("parseQuery keeps a neighborhood in matchText", () => {
-    const pq = parseQuery("brunch in the South End", CITIES);
+  it("parseQuery turns a named area into a location", () => {
+    const pq = parseQuery("pizza in the North End", CITIES);
     expect(pq.city?.slug).toBe("boston");
-    expect(pq.matchText).toBe("brunch south end");
-    expect(parseQuery("oysters in back bay", CITIES).matchText).toBe("oysters back bay");
+    expect(pq.area?.name).toBe("north end");
+    expect(pq.area?.radiusKm).toBeGreaterThan(0); // an OpenStreetMap outline
+    expect(pq.matchText).toBe("pizza"); // the area words are not search words
+    for (const [q, area, text] of [
+      ["brunch in the South End", "south end", "brunch"],
+      ["oysters in back bay", "back bay", "oysters"],
+      ["dumplings in chinatown", "chinatown", "dumplings"],
+      ["coffee near fenway", "fenway", "coffee"], // part of Wikivoyage's "Fenway-Kenmore"
+      ["coffee in the port", "the port", "coffee"], // "the" is part of this name
+    ]) {
+      const p = parseQuery(q, CITIES);
+      expect(p.area?.name, q).toBe(area);
+      expect(p.matchText, q).toBe(text);
+    }
+  });
+
+  it("parseQuery keeps a place with no coordinates in matchText", () => {
     const town = parseQuery("pizza near cambridge", CITIES); // a nearby town from the addresses
     expect(town.city?.slug).toBe("boston");
+    expect(town.area).toBeNull();
     expect(town.matchText).toBe("pizza cambridge");
+    const district = parseQuery("tacos in allston brighton", CITIES); // Wikivoyage only
+    expect(district.area).toBeNull();
+    expect(district.matchText).toBe("tacos allston brighton");
   });
 
   it('parseQuery ignores "in" phrases that are not places', () => {
     const pq = parseQuery("coffee in the morning", CITIES);
     expect(pq.matchText).toBe("coffee in the morning");
     expect(pq.city).toBeNull();
+    expect(pq.area).toBeNull();
     expect(pq.unsupportedPlace).toBeNull();
     // A place name in the middle is part of the text, not a location.
     expect(parseQuery("boston cream donut", CITIES).city).toBeNull();
