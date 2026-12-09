@@ -18,6 +18,8 @@
       "coverage": "the Boston area: Boston and parts of the towns around it",
       "wikivoyage_page": "Boston",
       "osm_extract": "https://download.geofabrik.de/north-america/us/massachusetts-latest.osm.pbf",
+      "town_admin_level": "8",
+      "town_admin_level_source": "OpenStreetMap: in the Geofabrik extract of 2026-12-08, admin_level 8 holds Boston (border_type city) and 349 other boundary=administrative areas of the state, read 2026-12-09",
       "source": "Nominatim, OpenStreetMap relation 2315704, read 2026-12-08 (see docs/DATA_SOURCES.md)"
     }
   ]

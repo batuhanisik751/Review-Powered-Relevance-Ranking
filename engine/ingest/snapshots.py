@@ -97,7 +97,22 @@ def gather(
         notes["snapshots"][source] = snapshot.name
         notes["fetched_at"][source] = manifest.get("fetched_at")
         notes["skipped"][source] = dict(adapter.skipped)
-    return merge(places, texts, notes["merge"]), notes
+    merged = merge(places, texts, notes["merge"])
+    _fill_towns(merged, data_dir, city, folders, notes["merge"])
+    return merged, notes
+
+
+def _fill_towns(merged, data_dir: Path, city: City, folders, counts) -> None:
+    """Give a place no source gave a city the town it lies in (decision C.10)."""
+    from engine.ingest.towns import load_towns, town_at
+
+    snapshot = latest_snapshot(data_dir, "osm", city) if folders is None else folders.get("osm")
+    towns = load_towns(snapshot) if snapshot else []
+    for place in merged:
+        if towns and not any(m.city for m in place.members):
+            place.town = town_at(towns, place.primary.lat, place.primary.lon)
+            if place.town:
+                counts["city_from_town_boundary"] += 1
 
 
 def live_snapshots(conn) -> tuple[City, dict[str, Path]]:

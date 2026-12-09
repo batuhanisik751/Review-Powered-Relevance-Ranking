@@ -41,6 +41,7 @@ class MergedPlace:
     attributes: dict = field(default_factory=dict)
     categories: list[str] = field(default_factory=list)
     texts: list[RawText] = field(default_factory=list)
+    town: str | None = None  # from the OSM town boundaries, when no source gives a city
 
 
 def normalize_name(name: str) -> str:
