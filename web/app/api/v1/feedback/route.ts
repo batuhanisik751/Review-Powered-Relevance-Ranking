@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { NO_STORE } from "@/lib/api/cache";
-import { errorResponse } from "@/lib/api/errors";
+import { errorResponse, otherMethods } from "@/lib/api/errors";
 import { feedbackFromBody, recordFeedback } from "@/lib/api/feedback";
 import { readJson } from "@/lib/api/schemas";
 import { getPool } from "@/lib/db";
@@ -16,3 +16,6 @@ export async function POST(request: NextRequest): Promise<Response> {
     return errorResponse(err);
   }
 }
+
+// Other methods: a JSON 405 (lib/api/errors.ts).
+export const { GET, PUT, PATCH, DELETE, OPTIONS } = otherMethods(["POST"]);

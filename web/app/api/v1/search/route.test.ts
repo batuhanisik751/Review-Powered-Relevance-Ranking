@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from
 
 import { CDN_HOUR, NO_STORE } from "@/lib/api/cache";
 import { MAX_Q_CHARS } from "@/lib/api/schemas";
+import { voteToken } from "@/lib/api/vote";
 import { createPool } from "@/lib/db";
 import { MAX_WINDOW } from "@/lib/search/limits";
 import { search } from "@/lib/search/search";
@@ -191,6 +192,12 @@ describe("GET /api/v1/search", () => {
     expect(body).not.toHaveProperty("notices");
     expect(body).not.toHaveProperty("reason");
   }, 30_000);
+
+  it("each result carries the token a vote on it needs", async () => {
+    const { body } = await get("q=%20pizza");
+    expect(body.results.length).toBeGreaterThan(0);
+    for (const r of body.results) expect(r.voteToken).toBe(voteToken("pizza", r.key));
+  });
 
   it("a GET with lat or lon gives location_in_url", async () => {
     for (const where of ["lat=42.36&lon=-71.05", "lat=42.36", "lon=-71.05", "radius_km=2"]) {

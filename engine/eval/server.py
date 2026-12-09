@@ -70,7 +70,7 @@ def eval_server(
     command: list[str] | None = None,
     cwd: Path = WEB_DIR,
     build: bool = True,
-    ready_path: str = "/api/v1/health",
+    ready_path: str = "/api/v1/health?db=1",
     timeout_s: float = 180,
 ) -> Iterator[str]:
     if _port_taken(port):

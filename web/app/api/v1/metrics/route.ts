@@ -2,7 +2,7 @@ import { connection, type NextRequest } from "next/server";
 
 import metrics from "@/data/metrics.json";
 import { CDN_DAY } from "@/lib/api/cache";
-import { apiJson, errorResponse } from "@/lib/api/errors";
+import { apiJson, errorResponse, otherMethods } from "@/lib/api/errors";
 import { checkParams } from "@/lib/api/schemas";
 
 // GET /api/v1/metrics: the eval's latest results per split, from web/data/metrics.json,
@@ -17,3 +17,6 @@ export async function GET(request: NextRequest): Promise<Response> {
   }
   return apiJson(metrics, { cache: CDN_DAY });
 }
+
+// Other methods: a JSON 405 (lib/api/errors.ts).
+export const { POST, PUT, PATCH, DELETE, OPTIONS } = otherMethods(["GET"]);

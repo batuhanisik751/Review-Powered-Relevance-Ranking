@@ -8,9 +8,11 @@ The site's JSON API, under `/api/v1`. Locally, `make web` serves it at `http://l
 | `POST /search` | A search with a location (or without) | never |
 | `GET /places/{key}` | One place, with its sources and evidence | 1 hour |
 | `GET /cities` | The cities covered | 1 day |
-| `GET /health` | The live index version and its data dates | never |
+| `GET /health` | Whether the app is up; with `?db=1`, also the database and live index | never |
 | `GET /metrics` | The latest eval results | 1 day |
 | `POST /feedback` | An anonymous thumbs up or down on a result | never |
+
+Every answer, errors included, is JSON in one shape. An unknown path under `/api/v1` is a 404, a method an endpoint doesn't take a 405 with `Allow` set, and a path that isn't valid URL encoding a 400 (see [Errors](#errors)). `HEAD` works wherever `GET` does.
 
 ## Search
 
@@ -72,7 +74,7 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
 ```
 
 - `query`: the search as asked (trimmed). `parsed`: what was understood: the text matched, the city, the neighborhood or square searched around (`area`, or null), the attributes asked for, and whether "near me" was said.
-- `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text, in UTF-16 code units as JavaScript counts them: `text.slice(start, end)`; a Python client converts, since an emoji counts as two). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version.
+- `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text, in UTF-16 code units as JavaScript counts them: `text.slice(start, end)`; a Python client converts, since an emoji counts as two). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version. `voteToken` is what a vote on that result sends back (see [Feedback](#feedback)).
 - `total`: how many places were ranked, at most 100; page through them with `offset`.
 - `notice`, only when there are no results: `{code, message}` with code `city_not_covered` (the query names a place outside the covered cities), `empty_query` (nothing to search for) or `no_matches`. The message can be shown as it is.
 - `hints`: `lexical_only` (keyword matching only: embedding the query or the vector search failed), `location_needed` ("near me" with no location), `location_outside_city` (the location is outside every covered city, so the default city was searched) or `loose_matches` (no word of the query matched any place, so every result came from meaning alone and may be only loosely related).
@@ -82,19 +84,20 @@ For "tacos in san francisco" the answer has no results and `"notice": {"code": "
 
 ## Places
 
-`GET /api/v1/places/{key}`, for example `/api/v1/places/osm:node/123`. Keys may hold `/`, which needs no encoding; encode `#`, spaces and other reserved characters (`/api/v1/places/wikivoyage:Boston/Charlestown%23Navy%20Yard%20Bistro`). A key that a data refresh merged into another place answers 308 with `Location` set to that place's path. An unknown key is 404 `not_found`.
+`GET /api/v1/places/{key}`, for example `/api/v1/places/osm:node/123`. Keys may hold `/`, which needs no encoding; encode `#`, spaces and other reserved characters (`/api/v1/places/wikivoyage:Boston/Charlestown%23Navy%20Yard%20Bistro`). A key that a data refresh merged into another place answers 308 with `Location` set to that place's path. A key with accents is found whether the client sends it composed or decomposed ("é" or "e" + a combining accent; every key is stored composed, NFC). An unknown key is 404 `not_found`.
 
 The answer has the place's `key`, `name`, `categories`, `address`, `city`, `region`, `country`, `lat`, `lon`, `attributes`, `rating`, `ratingCount`, `website`, `phone` and `dataAsOf`; its `sources` (each `id`, `name`, `license`, `attribution` and `url`); up to 20 `evidence` texts (`chunkId`, `kind`, `text`, `attribution`), descriptions first, then reviews, then the generated profile; and `indexVersion`.
 
 ## Cities, health and metrics
 
 - `GET /api/v1/cities`: `{"cities": [...]}`, each with `slug`, `name`, `coverage` (what search covers, to show as it is: "the Boston area: Boston and parts of the towns around it", since the city's box takes in parts of Cambridge, Somerville, Brookline, Quincy and other towns), `region`, `country`, `center` (`lat`, `lon`), `bbox` (`minLon`, `minLat`, `maxLon`, `maxLat`) and `dataAsOf`.
-- `GET /api/v1/health`: `{"status": "ok", "db": "ok", "indexVersion": 3, "dataAsOf": {...}}`; 503 while the database is unreachable or no index version is live.
+- `GET /api/v1/health`: `{"status": "ok"}` whenever the app answers. It never touches the database, so an uptime monitor pinging it doesn't keep the free database awake (decision C.7).
+- `GET /api/v1/health?db=1`: `{"status": "ok", "db": "ok", "indexVersion": 3, "dataAsOf": {...}}`; 503 while the database is unreachable or no index version is live. The eval server waits on this one.
 - `GET /api/v1/metrics`: the file `engine eval run` writes on the real query set (`web/data/metrics.json`). `{"status": "pending"}` until the first run; then `{"status": "ready", "splits": {"dev": ..., "test": ...}}`, each split with `createdAt`, `gitSha`, `indexVersion`, `queries` (how many were scored), `baseline` and `systems`: each system's nDCG@10, MRR@10, P@5, Recall@50 and judged@10 as `{mean, ciLow, ciHigh, n}` (95% bootstrap intervals; null where there is no value). It never touches the database, and changes only with a deploy.
 
 ## Feedback
 
-`POST /api/v1/feedback` with `{"q": "<the search>", "place": "<place key>", "vote": "up" | "down"}` answers 204. Only the query, the place key, the vote and the time are stored: no location, IP address or cookie, and other fields are ignored. A key that isn't a place of the live index gets 422 `unknown_place`. Once 500 votes have come in during the last 24 hours, or 50,000 are stored, more get 503 `feedback_full`: a burst costs a day of feedback, and the free database can't fill up. The owner can delete votes with SQL to make room. Votes are raw material for future labels; the owner still grades every label. A stored query is visitor text: escape it wherever it is shown.
+`POST /api/v1/feedback` with `{"q": "<the search>", "place": "<place key>", "vote": "up" | "down", "token": "<voteToken>"}` answers 204. `q` is the search answer's `query` (the trimmed text), and `token` is the `voteToken` that answer gave the place, so a vote always pairs a query with a place that query returned; any other pair gets 422 `validation_failed` (decision C.8). Only the query, the place key, the vote and the time are stored: no location, IP address, cookie or token, and other fields are ignored. The same vote again within 24 hours answers 204 but is stored once; an opposite vote is stored. A key a data refresh merged into another place counts for that place; a key that isn't a place of the live index gets 422 `unknown_place`. Production needs `FEEDBACK_SECRET` set (it signs the tokens; see `.env.example`); without it feedback answers 503 `feedback_off`. Once 500 votes have come in during the last 24 hours, or 50,000 are stored, more get 503 `feedback_full`: a burst costs a day of feedback, and the free database can't fill up. The owner can delete votes with SQL to make room. Votes are raw material for future labels; the owner still grades every label. A stored query is visitor text: escape it wherever it is shown.
 
 ## Errors
 
@@ -102,21 +105,23 @@ Every error the API's handlers send is `{"error": {"code": "...", "message": "..
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `bad_request` | A POST body that isn't JSON, isn't UTF-8, is over 4,096 bytes, or isn't sent as `application/json`; a place key that isn't valid URL encoding |
-| 404 | `not_found` | No place has that key |
-| 422 | `validation_failed` | A field is missing, of the wrong type or out of range; the message names it (`limit: ...`, `lat and lon go together`). Also an unknown or repeated URL parameter on a `GET` (search, places, `/cities`, `/metrics`) |
+| 400 | `bad_request` | A POST body that isn't JSON, isn't UTF-8, is over 4,096 bytes, or isn't sent as `application/json`; a path that isn't valid URL encoding (`%ZZ`) |
+| 404 | `not_found` | No place has that key, or no endpoint has that path |
+| 405 | `method_not_allowed` | A method the endpoint doesn't take (`DELETE /search`); `Allow` lists the ones it does |
+| 422 | `validation_failed` | A field is missing, of the wrong type or out of range; the message names it (`limit: ...`, `lat and lon go together`). Also an unknown or repeated URL parameter on a `GET` (search, places, `/cities`, `/health`, `/metrics`), and a vote whose `token` doesn't match its `q` and `place` |
 | 422 | `location_in_url` | A `GET /search` with a non-blank `lat`, `lon` or `radius_km` (any of its values) |
 | 422 | `unknown_place` | Feedback on a key that isn't a place of the live index |
 | 500 | `internal` | Anything unexpected; details go to the server log only |
 | 503 | `db_unavailable` | The database can't be reached or is too busy (the free tier sleeps); comes with `Retry-After: 30` |
 | 503 | `index_not_ready` | No index version is live yet |
 | 503 | `feedback_full` | 500 votes came in during the last 24 hours, or the table holds 50,000 |
+| 503 | `feedback_off` | Production without `FEEDBACK_SECRET` |
 
 A 429 comes from Vercel's firewall rate limit (one rule, set up at deploy in Phase 8 to cover `/search` and `/feedback`; decision 6.4), with Vercel's own body rather than this shape.
 
 ## Caching
 
-Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /search` answers are kept for an hour (`public, s-maxage=3600`), place pages for an hour, `/cities` and `/metrics` for a day. Never cached: any `POST`, any error, `/health`, redirects, answers in eval mode, and answers that fell back to keyword matching (`lexical_only`). Vercel's docs say CDN cache times are best-effort.
+Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /search` answers are kept for an hour (`public, s-maxage=3600`), place pages for an hour, `/cities` and `/metrics` for a day. Never cached: any `POST`, any error, `/health` (with or without `db=1`), redirects, answers in eval mode, and answers that fell back to keyword matching (`lexical_only`). Vercel's docs say CDN cache times are best-effort.
 
 ## Privacy
 

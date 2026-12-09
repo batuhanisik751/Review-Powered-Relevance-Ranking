@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { CDN_HOUR, NO_STORE } from "@/lib/api/cache";
-import { ApiError, apiJson, errorResponse } from "@/lib/api/errors";
+import { ApiError, apiJson, errorResponse, otherMethods } from "@/lib/api/errors";
 import { keyFromPath, place } from "@/lib/api/place";
 import { checkParams } from "@/lib/api/schemas";
 import { getPool } from "@/lib/db";
@@ -24,3 +24,6 @@ export async function GET(request: NextRequest): Promise<Response> {
     return errorResponse(err);
   }
 }
+
+// Other methods: a JSON 405 (lib/api/errors.ts).
+export const { POST, PUT, PATCH, DELETE, OPTIONS } = otherMethods(["GET"]);
