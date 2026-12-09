@@ -3,7 +3,13 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createPool, liveVersion } from "../db";
 import { embedQuery } from "../embed";
-import { denseCandidates, lexicalCandidates, searchBox } from "./candidates";
+import {
+  MAX_KEYWORDS,
+  denseCandidates,
+  keywordText,
+  lexicalCandidates,
+  searchBox,
+} from "./candidates";
 import { AREA, CITIES, areaRadiusKm } from "./config";
 import { boxAround, haversineKm } from "./geo";
 import { parseQuery } from "./parse";
@@ -82,5 +88,12 @@ describe("candidates", () => {
     expect(haversineKm(pq.area, { lat: minLat, lon: pq.area.lon })).toBeCloseTo(half, 2);
     expect(haversineKm(pq.area, { lat: pq.area.lat, lon: minLon })).toBeCloseTo(half, 2);
     expect(maxLon).toBeGreaterThan(pq.area.lon);
+  });
+
+  it("full-text search uses at most MAX_KEYWORDS distinct words", () => {
+    expect(keywordText("the vegan and the vegan burger of boston")).toBe("vegan burger boston");
+    const many = Array.from({ length: 40 }, (_, i) => `word${i}`);
+    expect(keywordText(many.join(" ")).split(" ")).toEqual(many.slice(0, MAX_KEYWORDS));
+    expect(keywordText("the of and")).toBe("");
   });
 });

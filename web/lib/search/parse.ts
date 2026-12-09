@@ -38,6 +38,16 @@ function lookupPlace(
     : null;
 }
 
+/** At most MAX_QUERY_CHARS code points, dropping a word cut in half (unless it is the only
+ * one): normalizing can lengthen text (one U+FDFA becomes 18 letters). */
+function capText(text: string): string {
+  const chars = Array.from(text);
+  if (chars.length <= MAX_QUERY_CHARS) return text;
+  const cut = chars.slice(0, MAX_QUERY_CHARS).join("");
+  const space = cut.lastIndexOf(" ");
+  return chars[MAX_QUERY_CHARS] === " " || space === -1 ? cut : cut.slice(0, space);
+}
+
 function hasPhrase(words: string[], phrase: string): boolean {
   return ` ${words.join(" ")} `.includes(` ${phrase} `);
 }
@@ -61,9 +71,9 @@ export function parseQuery(
   cities: City[],
   vocab: Vocabulary = VOCABULARY,
 ): ParsedQuery {
-  // Cap by code points, so an emoji is never cut in half.
+  // Cap by code points, so an emoji is never cut in half; again after normalizing.
   const capped = Array.from(text).slice(0, MAX_QUERY_CHARS).join("");
-  let words = normalize(capped).split(" ").filter(Boolean);
+  let words = capText(normalize(capped)).split(" ").filter(Boolean);
 
   let nearMe = false;
   for (const phrase of NEAR_ME) {

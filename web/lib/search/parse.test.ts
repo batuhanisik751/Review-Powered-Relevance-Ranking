@@ -106,6 +106,14 @@ describe("parseQuery", () => {
     const pq = parseQuery("vegan ".repeat(1000), CITIES);
     expect(pq.matchText.length).toBeLessThanOrEqual(MAX_QUERY_CHARS);
     expect(parseQuery("🍕".repeat(400), CITIES).matchText).toBe("");
+    // Normalizing can lengthen the text: U+FDFA becomes 4 Arabic words, 18 characters.
+    const long = parseQuery("\uFDFA".repeat(MAX_QUERY_CHARS), CITIES).matchText;
+    expect(Array.from(long).length).toBeLessThanOrEqual(MAX_QUERY_CHARS);
+    const whole = new Set(normalize("\uFDFA".repeat(3)).split(" "));
+    for (const w of long.split(" ")) expect(whole.has(w), w).toBe(true); // none cut in half
+    expect(long.split(" ").length).toBeGreaterThan(40);
+    const word = parseQuery("a".repeat(MAX_QUERY_CHARS + 50), CITIES).matchText;
+    expect(word).toBe("a".repeat(MAX_QUERY_CHARS)); // one long word is cut, not dropped
   });
 
   it("empty and junk queries parse to empty text", () => {

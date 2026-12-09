@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 
 import { AREA, DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
 import { boxAround, widenedBox, type Box } from "./geo";
+import { STOPWORDS } from "./stopwords";
 import type { Candidate, ParsedQuery } from "./types";
 
 // First-stage retrieval: full-text and vector candidates, each with the place's best
@@ -11,6 +12,9 @@ import type { Candidate, ParsedQuery } from "./types";
 export const DEFAULT_K = 100;
 export const DENSE_OVERFETCH = 3; // chunks fetched per wanted place, before keeping one each
 export const HNSW_EF_SEARCH = 400;
+/** Full-text search ORs the words, so its cost grows with each one: a 300-character query
+ * of distinct food words (about 65) took 80 times as long as "vegan burger". */
+export const MAX_KEYWORDS = 16;
 
 type Row = {
   place_id: string;
@@ -47,6 +51,12 @@ function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
   }));
 }
 
+/** The first MAX_KEYWORDS distinct non-stopword words of the text, for full-text search. */
+export function keywordText(text: string): string {
+  const words = new Set(text.split(" ").filter((w) => w && !STOPWORDS.has(w)));
+  return [...words].slice(0, MAX_KEYWORDS).join(" ");
+}
+
 /**
  * Postgres full-text search. Query words are ORed (plainto_tsquery's ANDs become ORs),
  * so a long query still finds places that match some of it; ts_rank_cd ranks places that
@@ -58,7 +68,8 @@ export async function lexicalCandidates(
   version: number,
   k = DEFAULT_K,
 ): Promise<Candidate[]> {
-  if (!pq.matchText.trim()) return [];
+  const keywords = keywordText(pq.matchText);
+  if (!keywords) return [];
   const [minLon, minLat, maxLon, maxLat] = searchBox(pq);
   const { rows } = await db.query<Row>(
     `with q as (
@@ -74,7 +85,7 @@ export async function lexicalCandidates(
        order by c.place_id, score desc, c.id
      )
      select * from best order by score desc, place_id limit $7`,
-    [pq.matchText, version, minLon, minLat, maxLon, maxLat, k],
+    [keywords, version, minLon, minLat, maxLon, maxLat, k],
   );
   return toCandidates(rows, "lexical");
 }
