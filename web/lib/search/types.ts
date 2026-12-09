@@ -1,0 +1,102 @@
+// Search types (docs/PLAN.md Phase 3 interfaces, plus the request and response shapes).
+
+export type LatLon = { lat: number; lon: number };
+
+export type City = {
+  slug: string;
+  name: string;
+  bbox: [number, number, number, number]; // min lon, min lat, max lon, max lat
+  center: [number, number]; // lat, lon
+  aliases: string[];
+};
+
+export type ParsedQuery = {
+  matchText: string;
+  city: City | null;
+  unsupportedPlace: string | null;
+  attributes: Set<string>;
+  nearMe: boolean;
+};
+
+export type Candidate = {
+  placeId: number;
+  source: "lexical" | "dense";
+  rank: number; // 1 = best
+  score: number;
+  bestChunkId: number;
+};
+
+export type Attribution = { sourceId: string; url: string; license: string };
+
+export type Snippet = {
+  chunkId: number;
+  text: string;
+  highlights: [number, number][]; // [start, end) offsets into text
+  attribution: Attribution | null; // set when the text is from a source that requires credit
+};
+
+export type ScoreParts = {
+  relevance: number;
+  distance: number;
+  rating: number;
+  attributes: number;
+};
+
+export type Result = {
+  placeId: number;
+  score: number;
+  scoreParts: ScoreParts;
+  distanceKm: number | null;
+  evidence: Snippet[];
+};
+
+export type ResultView = Result & {
+  key: string;
+  name: string;
+  categories: string[];
+  address: string | null;
+  lat: number;
+  lon: number;
+  sources: string[];
+};
+
+export type Weights = {
+  rel: number;
+  dist: number;
+  rating: number;
+  attr: number;
+  freeRadiusKm: number;
+  decayPerKm: number;
+};
+
+export type SearchMode = "lexical" | "dense" | "hybrid";
+
+export type SearchRequest = {
+  q: string;
+  city?: string;
+  lat?: number;
+  lon?: number;
+  limit?: number;
+  mode?: SearchMode; // eval mode only
+  weights?: Partial<Weights>; // eval mode only
+};
+
+export type Reason = "empty_query" | "unsupported_place" | "no_matches";
+export type Notice =
+  "lexical_only" | "location_needed" | "location_outside_city";
+
+export type SearchResponse = {
+  query: {
+    matchText: string;
+    city: string | null;
+    attributes: string[];
+    nearMe: boolean;
+  };
+  results: ResultView[];
+  reason?: Reason;
+  unsupportedPlace?: string;
+  notices: Notice[];
+  indexVersion: number;
+  dataAsOf: Record<string, string>;
+  supportedCities: string[];
+};

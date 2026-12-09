@@ -12,6 +12,7 @@
       "why": "Food shops from the wiki's Food, beverages section that match Overture's bakery, dessert, deli and candy categories. shop=coffee and shop=tea sell beans and leaves, so they're left out."
     }
   },
+  "query_words_note": "query_words: normalized phrases that ask for the attribute in a search query (web/lib/search/parse.ts). A wording choice, not a source fact; edit freely.",
   "attributes": [
     {
       "key": "vegan",
@@ -19,7 +20,8 @@
       "values": { "yes": true, "only": true, "no": false },
       "words": { "true": "vegan options" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:diet:*",
-      "note": "yes = a proper vegan choice is always available; only = vegan only; no = none, or not reliably. 'limited' is listed as a tagging mistake and is ignored."
+      "note": "yes = a proper vegan choice is always available; only = vegan only; no = none, or not reliably. 'limited' is listed as a tagging mistake and is ignored.",
+      "query_words": ["vegan", "plant based"]
     },
     {
       "key": "vegetarian",
@@ -27,7 +29,8 @@
       "values": { "yes": true, "only": true, "no": false },
       "words": { "true": "vegetarian options" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:diet:*",
-      "note": "Same values as diet:vegan."
+      "note": "Same values as diet:vegan.",
+      "query_words": ["vegetarian", "veggie"]
     },
     {
       "key": "gluten_free",
@@ -35,7 +38,8 @@
       "values": { "yes": true, "only": true, "no": false },
       "words": { "true": "gluten-free options" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:diet:*",
-      "note": "Same values as diet:vegan."
+      "note": "Same values as diet:vegan.",
+      "query_words": ["gluten free", "celiac", "coeliac"]
     },
     {
       "key": "outdoor_seating",
@@ -59,7 +63,8 @@
       },
       "words": { "true": "outdoor seating" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:outdoor_seating",
-      "note": "Mostly yes/no; the wiki also lists where the seating is (sidewalk, patio, ...), which still means yes."
+      "note": "Mostly yes/no; the wiki also lists where the seating is (sidewalk, patio, ...), which still means yes.",
+      "query_words": ["outdoor seating", "outdoor", "outside seating", "patio", "terrace", "sidewalk seating"]
     },
     {
       "key": "wheelchair",
@@ -67,14 +72,16 @@
       "values": { "yes": "yes", "designated": "yes", "limited": "limited", "no": "no" },
       "words": { "yes": "wheelchair accessible", "limited": "limited wheelchair access" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:wheelchair",
-      "note": "yes = stepless entry and main rooms; limited = entry step up to 7 cm, main rooms stepless; no = more than that."
+      "note": "yes = stepless entry and main rooms; limited = entry step up to 7 cm, main rooms stepless; no = more than that.",
+      "query_words": ["wheelchair", "wheelchair accessible", "accessible", "step free"]
     },
     {
       "key": "takeout",
       "osm_tag": "takeaway",
       "values": { "yes": true, "only": true, "no": false },
       "words": { "true": "takeout" },
-      "wiki": "https://wiki.openstreetmap.org/wiki/Key:takeaway"
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:takeaway",
+      "query_words": ["takeout", "take out", "takeaway", "take away"]
     },
     {
       "key": "delivery",
@@ -82,7 +89,8 @@
       "values": { "yes": true, "only": true, "no": false },
       "words": { "true": "delivery" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:delivery",
-      "note": "Opening-hours style values are ignored."
+      "note": "Opening-hours style values are ignored.",
+      "query_words": ["delivery", "delivers"]
     },
     {
       "key": "wifi",
@@ -90,7 +98,8 @@
       "values": { "wlan": true, "no": false },
       "words": { "true": "wifi" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:internet_access",
-      "note": "wlan = a wifi hotspot. 'yes' means internet of an unknown kind, so it is ignored."
+      "note": "wlan = a wifi hotspot. 'yes' means internet of an unknown kind, so it is ignored.",
+      "query_words": ["wifi", "wi fi", "internet"]
     }
   ]
 }

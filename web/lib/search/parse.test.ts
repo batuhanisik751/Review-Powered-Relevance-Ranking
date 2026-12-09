@@ -1,0 +1,90 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import { CITIES } from "./config";
+import { normalize } from "./normalize";
+import { MAX_QUERY_CHARS, parseQuery } from "./parse";
+
+const cases = JSON.parse(
+  readFileSync(
+    fileURLToPath(
+      new URL("../../../tests/fixtures/normalize_cases.json", import.meta.url),
+    ),
+    "utf8",
+  ),
+) as [string, string][];
+
+describe("normalize", () => {
+  it("normalize matches the Python gazetteer", () => {
+    for (const [input, expected] of cases)
+      expect(normalize(input), input).toBe(expected);
+  });
+});
+
+describe("parseQuery", () => {
+  it("parseQuery extracts and removes the city", () => {
+    const pq = parseQuery("cafe with lattes in boston", CITIES);
+    expect(pq.city?.slug).toBe("boston");
+    expect(pq.matchText).toBe("cafe with lattes");
+    expect(pq.unsupportedPlace).toBeNull();
+  });
+
+  it("parseQuery reports unsupported city", () => {
+    const pq = parseQuery("Pizza in San Francisco", CITIES);
+    expect(pq.unsupportedPlace).toBe("san francisco");
+    expect(pq.city).toBeNull();
+    expect(pq.matchText).toBe("pizza");
+  });
+
+  it("parseQuery detects attributes", () => {
+    const pq = parseQuery("vegan cafe with wifi", CITIES);
+    expect([...pq.attributes].sort()).toEqual(["vegan", "wifi"]);
+    expect(pq.matchText).toBe("vegan cafe with wifi"); // the words still help matching
+    expect(
+      [...parseQuery("Wi-Fi, take-out & a patio", CITIES).attributes].sort(),
+    ).toEqual(["outdoor_seating", "takeout", "wifi"]);
+  });
+
+  it("parseQuery keeps a neighborhood in matchText", () => {
+    const pq = parseQuery("brunch in the South End", CITIES);
+    expect(pq.city?.slug).toBe("boston");
+    expect(pq.matchText).toBe("brunch south end");
+    expect(parseQuery("oysters in back bay", CITIES).matchText).toBe("oysters back bay");
+    const town = parseQuery("pizza near cambridge", CITIES); // a nearby town from the addresses
+    expect(town.city?.slug).toBe("boston");
+    expect(town.matchText).toBe("pizza cambridge");
+  });
+
+  it('parseQuery ignores "in" phrases that are not places', () => {
+    const pq = parseQuery("coffee in the morning", CITIES);
+    expect(pq.matchText).toBe("coffee in the morning");
+    expect(pq.city).toBeNull();
+    expect(pq.unsupportedPlace).toBeNull();
+    // A place name in the middle is part of the text, not a location.
+    expect(parseQuery("boston cream donut", CITIES).city).toBeNull();
+  });
+
+  it("parseQuery detects near me", () => {
+    const pq = parseQuery("tacos near me", CITIES);
+    expect(pq.nearMe).toBe(true);
+    expect(pq.matchText).toBe("tacos");
+    expect(parseQuery("sushi nearby", CITIES).nearMe).toBe(true);
+    expect(parseQuery("sushi", CITIES).nearMe).toBe(false);
+  });
+
+  it("long query is capped", () => {
+    const pq = parseQuery("vegan ".repeat(1000), CITIES);
+    expect(pq.matchText.length).toBeLessThanOrEqual(MAX_QUERY_CHARS);
+    expect(parseQuery("🍕".repeat(400), CITIES).matchText).toBe("");
+  });
+
+  it("empty and junk queries parse to empty text", () => {
+    for (const q of ["", "   ", "!!!", "&"]) {
+      const pq = parseQuery(q, CITIES);
+      expect(pq.matchText.replace("and", "")).toBe("");
+      expect(pq.attributes.size).toBe(0);
+    }
+  });
+});

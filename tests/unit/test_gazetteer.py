@@ -37,6 +37,8 @@ def test_outside_excludes_supported_city():
 def test_neighborhoods_from_wikivoyage_titles():
     assert neighborhoods(PAGES, BOSTON) == ["fixture edge cases", "roxbury", "south boston"]
     assert build()["cities"]["boston"]["neighborhoods"] == neighborhoods(PAGES, BOSTON)
+    combined = [{"title": "Boston/Back Bay-Beacon Hill"}, {"title": "Cambridge/Harvard"}]
+    assert neighborhoods(combined, BOSTON) == ["back bay", "back bay beacon hill", "beacon hill"]
 
 
 def test_localities_need_three_places():

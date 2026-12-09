@@ -89,9 +89,16 @@ def widened_bbox(city: City, km: float) -> tuple[float, float, float, float]:
 
 
 def neighborhoods(pages: list[dict], city: City) -> list[str]:
-    """District names from Wikivoyage titles "<Page>/<District>" for this city."""
+    """District names from Wikivoyage titles "<Page>/<District>" for this city.
+
+    A combined district ("Back Bay-Beacon Hill") adds each part too, since that is
+    what people type."""
     prefix = f"{city.wikivoyage_page}/"
-    names = {normalize(p["title"][len(prefix) :]) for p in pages if p["title"].startswith(prefix)}
+    names = set()
+    for page in pages:
+        if page["title"].startswith(prefix):
+            district = page["title"][len(prefix) :]
+            names |= {normalize(district)} | {normalize(x) for x in re.split("[-–]", district)}
     return sorted(n for n in names if n)
 
 
