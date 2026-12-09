@@ -15,7 +15,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from engine.config import REPO_ROOT
@@ -52,12 +52,15 @@ def _stop(proc: subprocess.Popen) -> None:
         try:
             os.killpg(proc.pid, sig)
         except ProcessLookupError:
-            break
+            return
         try:
             proc.wait(timeout=wait)
             break
         except subprocess.TimeoutExpired:
             continue
+    # npm can exit while the server it started is still running: end the whole group.
+    with suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGKILL)
 
 
 @contextmanager

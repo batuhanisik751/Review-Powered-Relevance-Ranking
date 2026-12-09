@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -44,7 +45,9 @@ from engine.eval.systems import (
     EvalSetupError,
     Run,
     check_eval_mode,
+    check_versions,
     load_run,
+    run_stamp,
     run_systems,
     save_run,
 )
@@ -52,6 +55,7 @@ from engine.eval.systems import (
 RUNS_DIR = EVAL_DIR / "runs"
 REPORTS_DIR = EVAL_DIR / "reports"
 POOL_RUNS_DIR = RUNS_DIR / "pool"
+GATE_RUNS_DIR = RUNS_DIR / "gate"
 
 THIN_INTENT = 5  # warn when an intent has fewer queries than this
 
@@ -84,8 +88,8 @@ def add_parser(commands) -> None:
     )
     # Smoke tests: another query file skips the lock and split-size checks.
     run.add_argument("--queries", type=Path, default=QUERIES_PATH, help=argparse.SUPPRESS)
-    run.add_argument("--runs-dir", type=Path, default=RUNS_DIR, help=argparse.SUPPRESS)
-    run.add_argument("--reports-dir", type=Path, default=REPORTS_DIR, help=argparse.SUPPRESS)
+    run.add_argument("--runs-dir", type=Path, help=argparse.SUPPRESS)
+    run.add_argument("--reports-dir", type=Path, help=argparse.SUPPRESS)
     pool = ev_commands.add_parser(
         "pool", help="add each system's top places per query to eval/pool.tsv (no metrics)"
     )
@@ -95,8 +99,15 @@ def add_parser(commands) -> None:
     )
     pool.add_argument("--base-url", help="use a running server started with EVAL_MODE=1")
     pool.add_argument("--skip-build", action="store_true", help="reuse the last npm run build")
-    ev_commands.add_parser("label", help="grade pooled places in the terminal (resumable)")
-    ev_commands.add_parser("check", help="pool size, labeled, pending and orphan labels")
+    label = ev_commands.add_parser("label", help="grade pooled places in the terminal (resumable)")
+    check = ev_commands.add_parser("check", help="pool size, labeled, pending and orphan labels")
+    for cmd in (pool, label, check):
+        cmd.add_argument(
+            "--index-version",
+            type=int,
+            help="map keys with this version, not the live one (to label a version waiting "
+            "behind a failed gate)",
+        )
     gate = ev_commands.add_parser(
         "gate", help="compare the building index version with the live one on dev nDCG@10"
     )
@@ -104,6 +115,7 @@ def add_parser(commands) -> None:
     gate.add_argument("--base-url", help="use a running server started with EVAL_MODE=1")
     gate.add_argument("--skip-build", action="store_true", help="reuse the last npm run build")
     gate.add_argument("--lock", type=Path, default=LOCK_PATH, help=argparse.SUPPRESS)
+    gate.add_argument("--qrels", type=Path, default=QRELS_PATH, help=argparse.SUPPRESS)
 
 
 def _print_counts(queries) -> None:
@@ -140,6 +152,16 @@ def eval_queries(path: Path, split: str | None = None) -> list[Query]:
     return [q for q in queries if split is None or q.split == split]
 
 
+def output_dirs(args) -> tuple[Path, Path]:
+    """Where runs and the report go: eval/runs and eval/reports for the real query set; a
+    temporary folder for another query file (a smoke test), so it never mixes in."""
+    if args.queries.resolve() == QUERIES_PATH.resolve():
+        default_runs, default_reports = RUNS_DIR, REPORTS_DIR
+    else:
+        default_runs = default_reports = Path(tempfile.mkdtemp(prefix="rprr-eval-smoke-"))
+    return args.runs_dir or default_runs, args.reports_dir or default_reports
+
+
 def server_for(base_url: str | None, skip_build: bool):
     if base_url:
         return nullcontext(base_url)
@@ -172,6 +194,7 @@ def _eval_run(args) -> int:
     if not queries:
         raise QuerySetError(f"no {args.split} queries in {args.queries}")
     needs_server = any(s in API_SYSTEMS for s in systems)
+    runs_dir, reports_dir = output_dirs(args)
     with _connect() as conn:
         server = server_for(args.base_url, args.skip_build) if needs_server else nullcontext(None)
         with server as url:
@@ -179,14 +202,14 @@ def _eval_run(args) -> int:
                 check_eval_mode(url)
             runs = run_systems(systems, queries, base_url=url, conn=conn, k=RUN_K)
         for r in runs:
-            path = save_run(r, args.runs_dir)
+            path = save_run(r, runs_dir)
             print(f"{r.system}: {len(r.results)} queries{latency_line(r)} -> {path}")
         report = _report(conn, runs, queries)
     if report is None:
         print(f"no labels for these {args.split} queries yet; report skipped")
         return 0
-    args.reports_dir.mkdir(parents=True, exist_ok=True)
-    path = args.reports_dir / f"{runs[0].created_at[:10]}-{args.split}.md"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    path = reports_dir / f"{run_stamp(runs[0])}-{args.split}.md"
     path.write_text(report, encoding="utf-8")
     table = report[report.index("## Metrics") :].split("\n## ")[0]
     print(f"\n{table.rstrip()}\n\nreport: {path}")
@@ -195,6 +218,9 @@ def _eval_run(args) -> int:
 
 def _report(conn, runs: list[Run], queries: list[Query]) -> str | None:
     """The report, or None when none of these queries has a label yet."""
+    live = index_versions(conn)[0]
+    if live is not None:
+        check_versions(runs, live)
     qrels, orphans = canonical(load_qrels(), alias_map(conn))
     if not any(qrels.get(q.id) for q in queries):
         return None
@@ -209,16 +235,21 @@ def _connect():
     return connect(load_settings().database_url)
 
 
-def _status(conn, queries: list[Query]) -> LabelStatus:
-    return label_status(load_pool(), load_qrels(), alias_map(conn), {q.id for q in queries})
+def _status(conn, queries: list[Query], version: int | None = None) -> LabelStatus:
+    aliases = alias_map(conn, version)
+    return label_status(load_pool(), load_qrels(), aliases, {q.id for q in queries})
 
 
-def _print_status(status: LabelStatus) -> None:
+def _print_status(status: LabelStatus, version: int | None = None) -> None:
+    where = f"index version {version}" if version is not None else "the live index"
     print(f"pool: {status.pool} places, {status.labeled} labeled, {len(status.pending)} to label")
     if status.missing:
-        print(f"{status.missing} pooled places are no longer in the live index")
+        print(
+            f"{status.missing} pooled places are not in {where}; after a refresh, "
+            "`engine eval pool` adds the current version's places"
+        )
     if status.orphans:
-        print(f"{len(status.orphans)} labels match no place in the live index (decision 4.5)")
+        print(f"{len(status.orphans)} labels match no place in {where} (decision 4.5)")
 
 
 def _eval_pool(args) -> int:
@@ -237,16 +268,16 @@ def _eval_pool(args) -> int:
                 save_run(r, POOL_RUNS_DIR)
         new = update_pool(POOL_PATH, pool_pairs(runs, args.depth))
         print(f"added {new} new (query, place) pairs from {len(runs)} runs to {POOL_PATH}")
-        _print_status(_status(conn, queries))
+        _print_status(_status(conn, queries, args.index_version), args.index_version)
     return 0
 
 
-def _eval_label() -> int:
+def _eval_label(version: int | None) -> int:
     queries = eval_queries(QUERIES_PATH)
     by_id = {q.id: q for q in queries}
     with _connect() as conn:
-        status = _status(conn, queries)
-        _print_status(status)
+        status = _status(conn, queries, version)
+        _print_status(status, version)
         items = order_items(status.pending, queries)
         if not items:
             print("nothing to label")
@@ -254,7 +285,7 @@ def _eval_label() -> int:
         cards: dict[tuple[str, str], PlaceCard] = {}
         for query_id in dict.fromkeys(q for q, _ in items):
             keys = [k for q, k in items if q == query_id]
-            for key, card in place_cards(conn, keys, by_id[query_id].text).items():
+            for key, card in place_cards(conn, keys, by_id[query_id].text, version).items():
                 cards[(query_id, key)] = card
     items = [item for item in items if item in cards]
     stats = run_session(items, queries, cards, terminal_key_reader(), terminal_show, QRELS_PATH)
@@ -263,22 +294,27 @@ def _eval_label() -> int:
     return 0
 
 
-def _eval_check() -> int:
+def _eval_check(version: int | None) -> int:
     queries = eval_queries(QUERIES_PATH)
     with _connect() as conn:
-        status = _status(conn, queries)
-    _print_status(status)
+        status = _status(conn, queries, version)
+    _print_status(status, version)
     for query_id, key in status.orphans[:20]:
         print(f"  orphan label: {query_id} {key}")
     return 0
 
 
 def _eval_gate(args) -> int:
+    labels = load_qrels(args.qrels)
     if not args.lock.exists():
+        if any(labels.values()):
+            raise QuerySetError(
+                "labels exist but eval/queries.yaml isn't frozen, so the gate can't run; "
+                "run `engine eval queries freeze` (or `engine index promote` to skip the gate)"
+            )
         print("gate skipped: the eval queries aren't frozen yet (engine eval queries freeze)")
         return 0
     queries = eval_queries(QUERIES_PATH, "dev")
-    labels = load_qrels()
     if not any(labels.get(q.id) for q in queries):
         print("gate skipped: no labels for the dev queries yet")
         return 0
@@ -289,12 +325,23 @@ def _eval_gate(args) -> int:
         else:
             with server_for(args.base_url, args.skip_build) as url:
                 check_eval_mode(url)
-                result = run_gate(conn, url, queries, labels, args.max_drop)
+                result = run_gate(conn, url, queries, labels, args.max_drop, runs_dir=GATE_RUNS_DIR)
     print(
-        f"dev nDCG@10 (hybrid): live version {live} {_fmt(result.live)}, "
-        f"new version {building} {_fmt(result.new)}"
+        f"dev nDCG@10 (hybrid) over {result.queries} queries: live version {live} "
+        f"{_fmt(result.live)}, new version {building} {_fmt(result.new)}"
+    )
+    print(
+        f"judged@10: live {_fmt(result.live_judged)}, new {_fmt(result.new_judged)}; "
+        f"orphan labels: live {result.live_orphans}, new {result.new_orphans}"
     )
     print(f"gate {result.reason}")
+    if not result.passed and building is not None:
+        print(
+            "If the new version's judged@10 is low, its new places are unlabeled: run "
+            f"`engine eval pool --add-run {GATE_RUNS_DIR}/hybrid-gate-new-*.json "
+            f"--index-version {building}` and `engine eval label --index-version {building}`, "
+            "then `engine eval gate` again (see docs/EVAL.md)."
+        )
     return 0 if result.passed else 1
 
 
@@ -311,9 +358,9 @@ def run(args) -> int:
         if args.eval_command == "pool":
             return _eval_pool(args)
         if args.eval_command == "label":
-            return _eval_label()
+            return _eval_label(args.index_version)
         if args.eval_command == "check":
-            return _eval_check()
+            return _eval_check(args.index_version)
         if args.eval_command == "queries" and args.queries_command == "check":
             _print_counts(load_queries(args.queries))
             return 0

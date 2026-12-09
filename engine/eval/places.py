@@ -16,6 +16,8 @@ class PlaceCard:
     attributes: list[str]  # the attributes that are true, sorted
     snippet: str
     osm_url: str
+    lat: float
+    lon: float
 
 
 def _version(conn, version: int | None) -> int | None:
@@ -88,6 +90,8 @@ def place_cards(
             attributes=sorted(k for k, v in (attributes or {}).items() if v is True),
             snippet=_cut(snippet or ""),
             osm_url=osm_url(lat, lon),
+            lat=lat,
+            lon=lon,
         )
         for key, name, categories, address, attributes, lat, lon, snippet in rows
     }

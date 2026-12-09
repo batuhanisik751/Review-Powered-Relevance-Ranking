@@ -36,11 +36,18 @@ def test_gate_fails_beyond_drop():
     assert not gate_decision(1.0, 1.0 - MAX_DROP - 1e-6).passed
 
 
-def test_gate_passes_without_live_or_labels():
+def test_gate_passes_without_live_version():
     assert gate_decision(None, 0.5).passed
     assert "no live" in gate_decision(None, 0.5).reason
-    assert gate_decision(0.5, None).passed
-    assert "no labels" in gate_decision(0.5, None).reason
+    assert gate_decision(None, None).passed
+
+
+def test_gate_fails_when_new_version_cannot_be_scored():
+    # Labels exist (the CLI skips earlier when there are none) but none matches the new
+    # version, say after a source regenerated its IDs: the new version is unmeasured.
+    result = gate_decision(0.5, None)
+    assert not result.passed
+    assert "can't be scored" in result.reason
     assert ndcg10(load_run(FIX / "gate_live.json"), {}, DEV) is None
 
 
@@ -56,5 +63,12 @@ def test_better_new_version_passes():
 
 def test_gate_cli_skips_without_frozen_queries(tmp_path, capsys):
     lock = tmp_path / "missing.lock"
-    assert main(["eval", "gate", "--lock", str(lock)]) == 0
+    empty = tmp_path / "qrels.tsv"
+    assert main(["eval", "gate", "--lock", str(lock), "--qrels", str(empty)]) == 0
     assert "gate skipped" in capsys.readouterr().out
+
+
+def test_gate_cli_fails_when_labels_exist_but_queries_are_not_frozen(tmp_path, capsys):
+    lock = tmp_path / "missing.lock"
+    assert main(["eval", "gate", "--lock", str(lock), "--qrels", str(FIX / "qrels.tsv")]) == 1
+    assert "engine eval queries freeze" in capsys.readouterr().err

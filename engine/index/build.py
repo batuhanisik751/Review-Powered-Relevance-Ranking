@@ -269,6 +269,13 @@ def build_index(
                 )
             if switch:
                 _switch(conn, version, fetched_at or {})
+            else:
+                # Finished: only now may the gate compare it and promote() switch it live.
+                conn.execute(
+                    "update index_version set sources = sources || '{\"complete\": true}' "
+                    "where id = %s",
+                    (version,),
+                )
         except BaseException:
             # If even this fails (say the connection died), the next build deletes it.
             with contextlib.suppress(Exception):
@@ -310,7 +317,10 @@ def _switch(conn: Connection, version: int, fetched_at: dict[str, str]) -> None:
 
 
 def promote(conn: Connection, version: int | None = None) -> int:
-    """Switch the building version (or the one given) live; returns its id.
+    """Switch the finished building version (or the one given) live; returns its id.
+
+    Only a version whose build completed (sources.complete) is switched, never one a
+    crashed build left behind.
 
     conn must be in autocommit mode, like build_index. Holds the build lock, so a
     promote can't run during a build.
@@ -321,7 +331,8 @@ def promote(conn: Connection, version: int | None = None) -> int:
     try:
         rows = conn.execute(
             "select id, sources -> 'fetched_at' from index_version where status = 'building' "
-            "and (%s::bigint is null or id = %s) order by id desc",
+            "and sources -> 'complete' = 'true' and (%s::bigint is null or id = %s) "
+            "order by id desc",
             (version, version),
         ).fetchall()
         if not rows:

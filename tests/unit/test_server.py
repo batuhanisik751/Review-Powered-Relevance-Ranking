@@ -70,3 +70,25 @@ def test_server_that_exits_is_reported(tmp_path):
         with eval_server(port, command=command, build=False, timeout_s=10):
             pytest.fail("never ready")
     assert port_is_free(port)
+
+
+def test_child_that_ignores_sigterm_is_stopped_too(tmp_path):
+    # npm start exits on SIGTERM while the next server it started may still be running.
+    import time
+
+    port = free_port()
+    child = static_server(tmp_path, port)
+    leader = [
+        sys.executable,
+        "-c",
+        "import signal, subprocess, sys\n"
+        f"cmd = {child!r}\n"
+        "ignore = lambda: signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "subprocess.Popen(cmd, preexec_fn=ignore).wait()\n",
+    ]
+    with eval_server(port, command=leader, build=False, timeout_s=10):
+        assert not port_is_free(port)
+    deadline = time.monotonic() + 3
+    while not port_is_free(port) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert port_is_free(port)

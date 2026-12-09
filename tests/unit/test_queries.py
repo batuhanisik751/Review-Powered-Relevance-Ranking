@@ -143,3 +143,19 @@ def test_cli_freeze_writes_lock(tmp_path, capsys):
     assert main(["eval", "queries", "freeze", "--queries", str(path), "--lock", str(lock)]) == 0
     assert lock.exists()
     assert "frozen" in capsys.readouterr().out
+
+
+def test_query_check_edge_cases_are_reported_not_crashed(tmp_path):
+    rows = full_set()
+    rows[0]["city"] = ["boston"]
+    rows[1]["text"] = "tacos near me"
+    rows[1]["user_location"] = None
+    rows[2]["id"] = "d02\n"
+    rows[3]["split"] = ["dev"]
+    with pytest.raises(QuerySetError) as err:
+        load_queries(write(tmp_path, rows))
+    message = str(err.value)
+    assert "unknown city ['boston']" in message
+    assert "needs a user_location" in message
+    assert "id must match" in message
+    assert "split must be dev or test" in message

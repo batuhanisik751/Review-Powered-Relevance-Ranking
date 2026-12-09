@@ -254,6 +254,10 @@ def test_build_without_switch_leaves_building(conn):
     ).fetchone()[0]
     assert status == "building"
     assert not second.live
+    complete = conn.execute(
+        "select sources -> 'complete' from index_version where id = %s", (second.version_id,)
+    ).fetchone()[0]
+    assert complete is True
     osm = conn.execute("select fetched_at from source where id = 'osm'").fetchone()[0]
     assert osm is None
 
@@ -276,6 +280,17 @@ def test_promote_switches_and_applies_fetched_at(conn):
     assert versions == [second.version_id] and first.version_id not in versions
     osm = conn.execute("select fetched_at from source where id = 'osm'").fetchone()[0]
     assert osm.isoformat().startswith("2026-12-05")
+
+
+def test_promote_refuses_an_unfinished_version(conn):
+    from engine.index.build import promote
+
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    # A crashed build whose own cleanup failed too: still 'building', never completed.
+    conn.execute("insert into index_version (embed_model, dim) values ('fake', 384)")
+    with pytest.raises(BuildRefused, match="no building version"):
+        promote(conn)
+    assert live_version(conn) == first.version_id
 
 
 def test_promote_without_building_is_refused(conn):

@@ -12,7 +12,20 @@ This page records how the search is measured and what the numbers are. The numbe
 - **Labels:** one labeler, the project owner, grading every pooled place with no suggested grade (decision 4.1): 0 not relevant, 1 marginal, 2 relevant, 3 ideal. The label tool never shows which system found a place or at what rank.
 - **Metrics:** nDCG@10 is the primary metric (gain 2^grade − 1, discount log2(rank + 1), ideal ranking from all of the query's labels). Secondary metrics are MRR@10, P@5, Recall@50 and judged@10 (the share of the top 10 that has a label), plus warm p50/p95 latency. Binary metrics count grade 2 or 3 as relevant. A query is left out of a metric that is undefined for it (nDCG when every label is 0; MRR and Recall when nothing is graded 2 or 3) rather than scored 0.
 - **Uncertainty:** 95% percentile bootstrap over queries (10,000 resamples, seed 0). Comparisons between systems use a paired bootstrap on the same resampled queries, with a two-sided p-value.
-- **Refresh gate:** `make refresh` builds a new index version without switching to it. It goes live only if its dev nDCG@10 (hybrid) is no more than 0.02 below the live version's.
+- **Refresh gate:** `make refresh` builds a new index version without switching to it. It goes live only if its dev nDCG@10 (hybrid) is no more than 0.02 below the live version's, compared over the dev queries that can be scored under both versions. Each version's labels are read through its own alias map, and only dev labels are used.
+  - The gate is skipped (and the version goes live) while there are no dev labels yet, or before the first live version exists.
+  - It fails when labels exist but `eval/queries.yaml` isn't frozen, when no dev label matches the new version's places (for example after a source regenerated its IDs), or when the API answers with another version than the one asked for or hybrid falls back to keyword search.
+
+## When the gate fails
+
+`engine eval gate` prints, for both versions, nDCG@10, judged@10 (the share of the top 10 that has a label) and the number of orphan labels, and saves both runs to `eval/runs/gate/`.
+
+- **The new version's judged@10 is low:** its top 10s hold places no one has graded, which count as not relevant. Pool and grade them against the waiting version, then run the gate again:
+  1. `uv run engine eval pool --add-run eval/runs/gate/hybrid-gate-new-<stamp>-dev.json --index-version <new id>`
+  2. `uv run engine eval label --index-version <new id>`
+  3. `uv run engine eval gate --skip-build`, then `uv run engine index promote` if it passes.
+- **Many orphan labels for the new version:** a source changed its IDs. `uv run engine eval check --index-version <new id>` lists them.
+- **judged@10 is fine and nDCG@10 still dropped:** the new data ranks worse. Keep the live version and look at the worst queries in `engine eval run --split dev`.
 
 ## Results
 

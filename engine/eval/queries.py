@@ -84,7 +84,7 @@ def _parse(raw, problems: list[str]) -> list[Query]:
         where = f"query {n} ({qid})" if qid is not None else f"query {n}"
         for field in sorted(set(row) - FIELDS, key=str):
             problems.append(f"{where}: unknown field {field!r}")
-        if not isinstance(qid, str) or not ID_PATTERN.match(qid):
+        if not isinstance(qid, str) or not ID_PATTERN.fullmatch(qid):
             problems.append(f"{where}: id must match {ID_PATTERN.pattern}")
         elif qid in ids:
             problems.append(f"{where}: duplicate id {qid!r}")
@@ -104,7 +104,7 @@ def _parse(raw, problems: list[str]) -> list[Query]:
             else:
                 texts[folded] = where
         city = row.get("city")
-        if city not in cities:
+        if not isinstance(city, str) or city not in cities:
             problems.append(
                 f"{where}: unknown city {city!r}; supported: {', '.join(sorted(cities))}"
             )
@@ -116,10 +116,10 @@ def _parse(raw, problems: list[str]) -> list[Query]:
             if intent not in INTENTS:
                 problems.append(f"{where}: unknown intent {intent!r}")
         split = row.get("split")
-        if split not in SPLITS:
+        if not isinstance(split, str) or split not in SPLITS:
             problems.append(f"{where}: split must be dev or test, not {split!r}")
         location = _location(row.get("user_location"), problems, where)
-        if location is None and "user_location" not in row and NEEDS_LOCATION.search(text):
+        if row.get("user_location") is None and NEEDS_LOCATION.search(text):
             problems.append(f"{where}: says 'near me' or 'nearby', so it needs a user_location")
         queries.append(
             Query(

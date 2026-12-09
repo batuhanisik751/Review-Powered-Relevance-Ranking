@@ -26,7 +26,13 @@ QUERIES = [
 class Stub:
     """A local stand-in for GET /api/v1/search that records what it was sent."""
 
-    def __init__(self, eval_mode: bool = True, fail_on: str | None = None):
+    def __init__(
+        self,
+        eval_mode: bool = True,
+        fail_on: str | None = None,
+        version: int | None = None,
+        notices: tuple[str, ...] = (),
+    ):
         self.requests: list[dict[str, str]] = []
         stub = self
 
@@ -39,7 +45,15 @@ class Stub:
                 if params.get("q") == fail_on:
                     return self._send(503, {"error": "index_not_ready"})
                 keys = [f"{params['q']}:{i}" for i in range(3)] + [f"{params['q']}:0"]
-                self._send(200, {"results": [{"key": k} for k in keys], "indexVersion": 7})
+                answered = version or int(params.get("indexVersion", 7))
+                self._send(
+                    200,
+                    {
+                        "results": [{"key": k} for k in keys],
+                        "indexVersion": answered,
+                        "notices": list(notices),
+                    },
+                )
 
             def _send(self, status, body):
                 data = json.dumps(body).encode()
@@ -80,7 +94,7 @@ def test_run_round_trips(tmp_path):
         latency_ms={"a1": 12.5, "a2": 30.0},
     )
     path = save_run(run, tmp_path)
-    assert path.name == "hybrid-2026-12-08-dev.json"
+    assert path.name == "hybrid-2026-12-08-220000-dev.json"
     assert load_run(path) == run
 
 
@@ -96,7 +110,7 @@ def test_run_api_against_a_stub(stub):
         "indexVersion": "9",
     }
     assert sent[1]["lat"] == "42.35" and sent[1]["lon"] == "-71.07"
-    assert run.system == "dense" and run.split == "dev" and run.index_version == 7
+    assert run.system == "dense" and run.split == "dev" and run.index_version == 9
     # Order kept, repeated keys dropped.
     assert run.results["a1"] == ["tacos:0", "tacos:1", "tacos:2"]
     assert set(run.latency_ms) == {"a1", "a2"}
@@ -110,6 +124,38 @@ def test_run_api_stops_on_an_error_answer():
             run_api(s.url, "hybrid", QUERIES)
     finally:
         s.close()
+
+
+def test_run_api_refuses_another_version():
+    # A server that ignores indexVersion (an old build) answers with the live version.
+    s = Stub(version=7)
+    try:
+        with pytest.raises(EvalRunError, match="asked for index version 9"):
+            run_api(s.url, "hybrid", QUERIES, index_version=9)
+    finally:
+        s.close()
+
+
+def test_hybrid_that_fell_back_to_lexical_is_refused():
+    s = Stub(notices=("lexical_only",))
+    try:
+        with pytest.raises(EvalRunError, match="lexical_only"):
+            run_api(s.url, "hybrid", QUERIES)
+        assert run_api(s.url, "lexical", QUERIES).results["a1"]
+    finally:
+        s.close()
+
+
+def test_runs_must_match_the_version_labels_are_mapped_with():
+    from engine.eval.systems import check_versions
+
+    runs = [
+        Run("hybrid", "dev", "t", 3, "x", {}, {}),
+        Run("legacy_tfidf", "dev", "t", 4, "x", {}, {}),
+    ]
+    with pytest.raises(EvalRunError, match="live version is 3"):
+        check_versions(runs, 3)
+    check_versions(runs[:1], 3)
 
 
 def test_check_eval_mode_detects_production():
@@ -134,3 +180,18 @@ def test_test_split_needs_final(capsys):
 def test_unknown_system_refused(capsys):
     assert main(["eval", "run", "--systems", "hybrid,bm25", "--split", "dev"]) == 2
     assert "unknown system 'bm25'" in capsys.readouterr().err
+
+
+def test_smoke_runs_stay_out_of_the_eval_folders():
+    from engine.cli import _parser as build_parser
+    from engine.eval.cli import REPORTS_DIR, RUNS_DIR, output_dirs
+
+    parser = build_parser()
+    real = parser.parse_args(["eval", "run", "--systems", "hybrid", "--split", "dev"])
+    assert output_dirs(real) == (RUNS_DIR, REPORTS_DIR)
+    smoke = parser.parse_args(
+        ["eval", "run", "--systems", "hybrid", "--split", "dev", "--queries", "x.yaml"]
+    )
+    runs, reports = output_dirs(smoke)
+    assert RUNS_DIR not in runs.parents and runs != RUNS_DIR
+    assert reports == runs

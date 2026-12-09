@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from engine.eval.label import order_items, render_card, run_session
+from engine.eval.label import decode_key, order_items, render_card, run_session
 from engine.eval.places import PlaceCard
 from engine.eval.pool import pending
 from engine.eval.qrels import load_qrels
@@ -23,6 +23,8 @@ def card(key):
         attributes=["wifi"],
         snippet="A calm room with long tables.",
         osm_url="https://www.openstreetmap.org/?mlat=42.35&mlon=-71.05#map=19/42.35/-71.05",
+        lat=42.35,
+        lon=-71.05,
     )
 
 
@@ -119,3 +121,17 @@ def test_other_keys_are_ignored(tmp_path):
     stats, _ = session(path, "x", "7", "1", "q")
     assert stats.graded == 1
     assert load_qrels(path) == {"q1": {"a": 1}}
+
+
+def test_function_and_arrow_keys_grade_nothing():
+    # A terminal sends Delete as ESC [ 3 ~ and F5 as ESC [ 1 5 ~: one read, ignored whole.
+    for raw in (b"\x1b[3~", b"\x1b[2~", b"\x1b[15~", b"\x1b[A", b"\x1b", b"22", b""):
+        assert decode_key(raw) == "", raw
+    assert decode_key(b"2") == "2"
+    assert decode_key(b"q") == "q"
+
+
+def test_near_me_card_shows_distance_from_the_query_location():
+    text = render_card(QUERIES[1], card("a"), "p")
+    assert "1.6 km from the query's location" in text
+    assert "km from" not in render_card(QUERIES[0], card("a"), "p")

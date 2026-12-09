@@ -7,6 +7,7 @@ rank. Keys: 0-3 grade (saved at once), s skip, b back, q quit (Ctrl-C too).
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from pathlib import Path
 from engine.eval.places import PlaceCard
 from engine.eval.qrels import append_label
 from engine.eval.queries import Query
+from engine.gazetteer import km_between
 
 GRADE_KEYS = {"0": 0, "1": 1, "2": 2, "3": 3}
 HELP = "0 not relevant · 1 marginal · 2 relevant · 3 ideal · s skip · b back · q quit"
@@ -56,6 +58,9 @@ def render_card(query: Query, card: PlaceCard, progress: str) -> str:
         f"  {', '.join(card.categories) or 'no category'}"
         + (f" · {card.address}" if card.address else ""),
     ]
+    if query.user_location:
+        km = km_between(*query.user_location, card.lat, card.lon)
+        lines.append(f"  {km:.1f} km from the query's location")
     if card.attributes:
         lines.append(f"  attributes: {', '.join(a.replace('_', ' ') for a in card.attributes)}")
     if card.snippet:
@@ -110,6 +115,15 @@ def run_session(
     return stats
 
 
+def decode_key(raw: bytes) -> str:
+    """One key press from one raw read. A function, arrow or Delete key arrives as a
+    multi-byte escape sequence in a single read; it (and a paste) is ignored whole, so
+    no byte of it can count as a grade."""
+    if len(raw) != 1 or raw == b"\x1b":
+        return ""
+    return raw.decode("ascii", errors="ignore")
+
+
 def terminal_key_reader() -> Callable[[], str]:
     """One key at a time on a terminal (no Enter needed); one line at a time otherwise."""
     if not sys.stdin.isatty():
@@ -130,7 +144,10 @@ def terminal_key_reader() -> Callable[[], str]:
         old = termios.tcgetattr(fd)
         try:
             tty.setcbreak(fd)
-            return sys.stdin.read(1)
+            raw = os.read(fd, 32)
+            if not raw:
+                raise EOFError
+            return decode_key(raw)
         finally:
             termios.tcsetattr(fd, termios.TCSADRAIN, old)
 

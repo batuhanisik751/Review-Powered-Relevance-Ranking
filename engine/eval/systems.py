@@ -145,9 +145,20 @@ def run_api(
         if status != 200:
             detail = body.get("detail") or body.get("error") or ""
             raise EvalRunError(f"{mode}: query {q.id} got HTTP {status} {detail}".rstrip())
+        answered = int(body["indexVersion"])
+        if index_version is not None and answered != index_version:
+            raise EvalRunError(
+                f"{mode}: asked for index version {index_version}, the server answered with "
+                f"{answered}; it may be an old build (drop --skip-build) or not in EVAL_MODE"
+            )
+        if mode != "lexical" and "lexical_only" in body.get("notices", []):
+            raise EvalRunError(
+                f"{mode}: query {q.id} fell back to keyword search (lexical_only), so this "
+                f"would not measure {mode}; check web/models and the index's embedding model"
+            )
         results[q.id] = list(dict.fromkeys(r["key"] for r in body.get("results", [])))
         latency[q.id] = round(elapsed, 2)
-        versions.add(int(body["indexVersion"]))
+        versions.add(answered)
     if len(versions) > 1:
         raise EvalRunError(f"{mode}: the index version changed during the run ({versions})")
     return Run(
@@ -226,9 +237,25 @@ def run_systems(
     return runs
 
 
-def save_run(run: Run, directory: Path) -> Path:
+def check_versions(runs: list[Run], live_version: int) -> None:
+    """Runs must come from the version the labels are mapped with."""
+    for run in runs:
+        if run.index_version != live_version:
+            raise EvalRunError(
+                f"{run.system} ran on index version {run.index_version}, but the live version "
+                f"is {live_version} (a refresh during the run?); run again"
+            )
+
+
+def run_stamp(run: Run) -> str:
+    """<YYYY-MM-DD>-<HHMMSS> of the run, local time, for file names."""
+    return f"{run.created_at[:10]}-{run.created_at[11:19].replace(':', '')}"
+
+
+def save_run(run: Run, directory: Path, tag: str = "") -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{run.system}-{run.created_at[:10]}-{run.split}.json"
+    name = run.system + (f"-{tag}" if tag else "")
+    path = directory / f"{name}-{run_stamp(run)}-{run.split}.json"
     path.write_text(json.dumps(asdict(run), indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return path
 
