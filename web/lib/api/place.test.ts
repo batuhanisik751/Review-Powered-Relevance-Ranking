@@ -1,0 +1,128 @@
+import { NextRequest } from "next/server";
+import type { Pool } from "pg";
+import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
+
+import { createPool } from "@/lib/db";
+
+import { GET } from "@/app/api/v1/places/[...key]/route";
+
+import { CDN_HOUR, NO_STORE } from "./cache";
+import { place, placePath } from "./place";
+
+// undefined: the seeded database; null: DATABASE_URL unset.
+const state = vi.hoisted(() => ({ db: undefined as Pool | null | undefined }));
+vi.mock("@/lib/db", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/db")>();
+  return {
+    ...real,
+    getPool: () => {
+      if (state.db === null) throw new real.DbUnavailable("DATABASE_URL is not set");
+      return state.db ?? seeded;
+    },
+  };
+});
+
+let seeded: Pool;
+let empty: Pool;
+
+beforeAll(() => {
+  seeded = createPool(inject("databaseUrl"));
+  empty = createPool(inject("emptyDatabaseUrl"));
+});
+
+afterEach(() => {
+  state.db = undefined;
+  vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+  await Promise.all([seeded.end(), empty.end()]);
+});
+
+/** GET the place route for a path below /api/v1/places/, as a client sends it (encoded). */
+async function getPath(encoded: string) {
+  const res = await GET(new NextRequest(`http://localhost/api/v1/places/${encoded}`));
+  const body = res.status === 308 ? null : await res.json();
+  return { status: res.status, cache: res.headers.get("cache-control"), location: res.headers.get("location"), body };
+}
+
+describe("place", () => {
+  it("a place by its key", async () => {
+    const view = await place(seeded, "overture:seed-pizza");
+    expect(view).toMatchObject({
+      key: "overture:seed-pizza",
+      name: "Slice Theory Pizza",
+      lat: 42.358834,
+      lon: -71.082144,
+      dataAsOf: "2026-12-08",
+    });
+    if (!view || "redirectTo" in view) throw new Error("expected a place");
+    expect(view.sources.map((s) => s.id)).toEqual(["overture"]);
+    expect(view.sources[0]).toHaveProperty("license");
+    expect(view.evidence.length).toBeGreaterThan(0);
+    expect(view.evidence.every((e) => typeof e.text === "string" && e.kind)).toBe(true);
+
+    const a = await getPath("overture:seed-pizza");
+    expect(a.status).toBe(200);
+    expect(a.cache).toBe(CDN_HOUR);
+    expect(a.body).toEqual(JSON.parse(JSON.stringify(view)));
+  });
+
+  it("a key with a slash, a space and a #", async () => {
+    const key = "wikivoyage:Test/Page#Lantern Room";
+    expect(placePath(key)).toBe("/api/v1/places/wikivoyage:Test/Page%23Lantern%20Room");
+    const a = await getPath("wikivoyage:Test/Page%23Lantern%20Room");
+    expect(a.status).toBe(200);
+    expect(a.body.key).toBe(key);
+    expect(a.body.name).toBe("Lantern Room");
+    expect(a.body.evidence.some((e: { attribution: unknown }) => e.attribution !== null)).toBe(true);
+  });
+
+  it("an unknown key is 404", async () => {
+    for (const path of ["overture:nope", "nope", "osm:node/1"]) {
+      const a = await getPath(path);
+      expect(a.status, path).toBe(404);
+      expect(a.cache, path).toBe(NO_STORE);
+      expect(a.body.error.code, path).toBe("not_found");
+    }
+  });
+
+  it("a merged key redirects to its place", async () => {
+    const { rows } = await seeded.query(
+      "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
+        "and v.status = 'live' where p.key = 'overture:seed-pizza'",
+    );
+    await seeded.query(
+      "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', 'node/42')",
+      [rows[0].id, rows[0].index_version],
+    );
+    try {
+      expect(await place(seeded, "osm:node/42")).toEqual({ redirectTo: "/api/v1/places/overture:seed-pizza" });
+      const a = await getPath("osm:node/42");
+      expect(a.status).toBe(308);
+      expect(a.location).toBe("/api/v1/places/overture:seed-pizza");
+    } finally {
+      await seeded.query("delete from place_source where source_id = 'osm' and source_place_id = 'node/42'");
+    }
+  });
+
+  it("a bad key is refused, never a 500", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const path of ["x".repeat(2048), "overture:%00seed", "%E0%A4", "overture:%ZZ"]) {
+      const a = await getPath(path);
+      expect([400, 422], path.slice(0, 20)).toContain(a.status);
+      expect(a.cache).toBe(NO_STORE);
+      expect(Object.keys(a.body)).toEqual(["error"]);
+    }
+  });
+
+  it("place pages need a live version and a database", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    state.db = empty;
+    expect((await getPath("overture:seed-pizza")).body.error.code).toBe("index_not_ready");
+    state.db = null;
+    const a = await getPath("overture:seed-pizza");
+    expect(a.status).toBe(503);
+    expect(a.body.error.code).toBe("db_unavailable");
+  });
+});

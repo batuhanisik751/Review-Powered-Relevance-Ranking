@@ -23,28 +23,45 @@ QUERIES = [
 ]
 
 
+NOT_READY = (503, {"error": {"code": "index_not_ready", "message": "the index is being built"}})
+
+
 class Stub:
-    """A local stand-in for GET /api/v1/search that records what it was sent."""
+    """A local stand-in for /api/v1/search (GET, or POST with a JSON body) that records
+    what it was sent: requests holds the query parameters or the body, calls the method
+    and path of each."""
 
     def __init__(
         self,
         eval_mode: bool = True,
         fail_on: str | None = None,
+        fail_answer: tuple[int, dict] = NOT_READY,
         version: int | None = None,
-        notices: tuple[str, ...] = (),
+        hints: tuple[str, ...] = (),
         model: str = "minilm",
     ):
-        self.requests: list[dict[str, str]] = []
+        self.requests: list[dict] = []
+        self.calls: list[tuple[str, str]] = []
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
-                params = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                stub.calls.append(("GET", self.path))
+                self._answer({k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()})
+
+            def do_POST(self):
+                stub.calls.append(("POST", self.path))
+                length = int(self.headers.get("Content-Length", 0))
+                assert self.headers.get("Content-Type") == "application/json"
+                self._answer(json.loads(self.rfile.read(length)))
+
+            def _answer(self, params):
                 stub.requests.append(params)
                 if eval_mode and params.get("mode") == "bogus":
-                    return self._send(400, {"error": "bad_request", "detail": "mode"})
+                    error = {"code": "validation_failed", "message": "mode must be one of x"}
+                    return self._send(422, {"error": error})
                 if params.get("q") == fail_on:
-                    return self._send(503, {"error": "index_not_ready"})
+                    return self._send(*fail_answer)
                 keys = [f"{params['q']}:{i}" for i in range(3)] + [f"{params['q']}:0"]
                 answered = version or int(params.get("indexVersion", 7))
                 self._send(
@@ -53,7 +70,7 @@ class Stub:
                         "results": [{"key": k} for k in keys],
                         "indexVersion": answered,
                         "embedModel": model,
-                        "notices": list(notices),
+                        "hints": list(hints),
                     },
                 )
 
@@ -111,7 +128,18 @@ def test_run_api_against_a_stub(stub):
         "mode": "dense",
         "indexVersion": "9",
     }
-    assert sent[1]["lat"] == "42.35" and sent[1]["lon"] == "-71.07"
+    # The query with a location is posted: its location is never in a URL (decision 6.3).
+    assert sent[1] == {
+        "q": "ramen near me",
+        "city": "boston",
+        "limit": 20,
+        "mode": "dense",
+        "indexVersion": 9,
+        "lat": 42.35,
+        "lon": -71.07,
+    }
+    assert [method for method, _ in stub.calls] == ["GET", "GET", "POST"]
+    assert stub.calls[2][1] == "/api/v1/search"
     assert run.system == "dense" and run.split == "dev" and run.index_version == 9
     # Order kept, repeated keys dropped.
     assert run.results["a1"] == ["tacos:0", "tacos:1", "tacos:2"]
@@ -139,11 +167,34 @@ def test_run_api_refuses_another_version():
 
 
 def test_hybrid_that_fell_back_to_lexical_is_refused():
-    s = Stub(notices=("lexical_only",))
+    s = Stub(hints=("lexical_only",))
     try:
         with pytest.raises(EvalRunError, match="lexical_only"):
             run_api(s.url, "hybrid", QUERIES)
         assert run_api(s.url, "lexical", QUERIES).results["a1"]
+    finally:
+        s.close()
+
+
+def test_location_queries_are_posted():
+    s = Stub(hints=("lexical_only",))
+    try:
+        located = [QUERIES[1]]
+        with pytest.raises(EvalRunError, match="lexical_only"):
+            run_api(s.url, "hybrid", located, weights={"rel": 2})
+        assert all(method == "POST" and "?" not in path for method, path in s.calls)
+        assert all("42.35" not in path for _, path in s.calls)
+        assert s.requests[0]["weights"] == {"rel": 2}  # an object in a body, not JSON text
+    finally:
+        s.close()
+
+
+def test_error_message_is_read_from_the_new_shape():
+    error = {"code": "validation_failed", "message": "limit too big"}
+    s = Stub(fail_on="tacos", fail_answer=(422, {"error": error}))
+    try:
+        with pytest.raises(EvalRunError, match="a1 got HTTP 422 limit too big"):
+            run_api(s.url, "hybrid", QUERIES[1:] + QUERIES[:1])
     finally:
         s.close()
 

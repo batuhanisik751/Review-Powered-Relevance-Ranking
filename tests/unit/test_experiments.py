@@ -135,7 +135,9 @@ def test_variant_must_run_on_its_model():
 def test_run_api_sends_the_weights(stub):
     weights = {"rrfK": 10, "area": {"dist": 1}}
     run = run_api(stub.url, "hybrid", QUERIES, weights=weights)
-    assert json.loads(stub.requests[-1]["weights"]) == weights
+    # JSON text in a GET's query string; an object in a POST's body (a query with a location).
+    assert json.loads(stub.requests[1]["weights"]) == weights
+    assert stub.requests[-1]["weights"] == weights
     effective = run.config["weights"]
     assert effective["rrfK"] == 10 and effective["area"]["dist"] == 1
     assert effective["area"]["marginKm"] == 1.0 and effective["rel"] == 1.0

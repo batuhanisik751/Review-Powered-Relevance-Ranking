@@ -82,8 +82,14 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def _get(url: str) -> tuple[int, dict]:
-    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+def _send(url: str, body: dict | None = None) -> tuple[int, dict]:
+    """GET url, or POST body to it as JSON; the status and the JSON answer."""
+    headers = {"Accept": "application/json"}
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode()
+    request = urllib.request.Request(url, data=data, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
             return response.status, json.loads(response.read() or b"{}")
@@ -97,14 +103,37 @@ def _get(url: str) -> tuple[int, dict]:
         raise EvalSetupError(f"no answer from {url.split('?')[0]}: {exc}") from None
 
 
-def _search_url(base_url: str, params: dict[str, str]) -> str:
-    return f"{base_url.rstrip('/')}/api/v1/search?{urllib.parse.urlencode(params)}"
+def _search_url(base_url: str, params: dict[str, str] | None = None) -> str:
+    url = f"{base_url.rstrip('/')}/api/v1/search"
+    return f"{url}?{urllib.parse.urlencode(params)}" if params else url
+
+
+def search(
+    base_url: str, params: dict, location: tuple[float, float] | None = None
+) -> tuple[int, dict]:
+    """One search, as the site sends it: GET without a location; with one, POST with the
+    location in a JSON body, so it never sits in a URL (decision 6.3)."""
+    if location is None:
+        as_text = {
+            k: json.dumps(v, sort_keys=True) if isinstance(v, dict) else str(v)
+            for k, v in params.items()
+        }
+        return _send(_search_url(base_url, as_text))
+    return _send(_search_url(base_url), {**params, "lat": location[0], "lon": location[1]})
+
+
+def error_text(body: dict) -> str:
+    """The message of an API error answer, {"error": {"code", "message"}}."""
+    error = body.get("error")
+    if isinstance(error, dict):
+        return str(error.get("message") or error.get("code") or "")
+    return str(error or "")
 
 
 def check_eval_mode(base_url: str) -> None:
     """A server with EVAL_MODE=1 rejects an unknown mode; one without ignores it."""
-    status, _ = _get(_search_url(base_url, {"q": "eval mode check", "mode": "bogus"}))
-    if status == 400:
+    status, _ = search(base_url, {"q": "eval mode check", "mode": "bogus"})
+    if status == 422:
         return
     if status == 200:
         raise EvalSetupError(
@@ -116,16 +145,13 @@ def check_eval_mode(base_url: str) -> None:
 
 def _params(
     q: Query, mode: str, k: int, index_version: int | None, weights: dict | None = None
-) -> dict[str, str]:
-    params = {"q": q.text, "city": q.city}
-    if q.user_location:
-        params["lat"], params["lon"] = (str(v) for v in q.user_location)
-    params["limit"] = str(k)
-    params["mode"] = mode
+) -> dict:
+    """The search's fields, without the location (search() sends that)."""
+    params: dict = {"q": q.text, "city": q.city, "limit": k, "mode": mode}
     if index_version is not None:
-        params["indexVersion"] = str(index_version)
+        params["indexVersion"] = index_version
     if weights:
-        params["weights"] = json.dumps(weights, sort_keys=True)
+        params["weights"] = weights
     return params
 
 
@@ -165,14 +191,18 @@ def run_api(
     versions: set[int] = set()
     models: set[str] = set()
     if queries:
-        _get(_search_url(base_url, _params(queries[0], mode, k, index_version, weights)))
+        first = queries[0]
+        search(base_url, _params(first, mode, k, index_version, weights), first.user_location)
     for q in queries:
         start = time.perf_counter()
-        status, body = _get(_search_url(base_url, _params(q, mode, k, index_version, weights)))
+        status, body = search(
+            base_url, _params(q, mode, k, index_version, weights), q.user_location
+        )
         elapsed = (time.perf_counter() - start) * 1000
         if status != 200:
-            detail = body.get("detail") or body.get("error") or ""
-            raise EvalRunError(f"{mode}: query {q.id} got HTTP {status} {detail}".rstrip())
+            raise EvalRunError(
+                f"{mode}: query {q.id} got HTTP {status} {error_text(body)}".rstrip()
+            )
         answered = int(body["indexVersion"])
         if index_version is not None and answered != index_version:
             raise EvalRunError(
@@ -185,7 +215,7 @@ def run_api(
                 f"{mode}: index version {answered} answered with model {answered_model}, "
                 f"expected {model}; it may be an old build (drop --skip-build)"
             )
-        if mode != "lexical" and "lexical_only" in body.get("notices", []):
+        if mode != "lexical" and "lexical_only" in body.get("hints", []):
             raise EvalRunError(
                 f"{mode}: query {q.id} fell back to keyword search (lexical_only), so this "
                 f"would not measure {mode}; check web/models and the index's embedding model"

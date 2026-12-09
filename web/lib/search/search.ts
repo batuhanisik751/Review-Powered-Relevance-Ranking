@@ -1,37 +1,37 @@
 import type { Pool } from "pg";
 
-import sourcesJson from "../../../config/sources.json";
 import { getPool, liveVersion, versionInfo } from "../db";
+import { attributionFor } from "./attribution";
 import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
 import { DEFAULT_K, denseCandidates, lexicalCandidates } from "./candidates";
 import { CITIES, DEFAULT_CITY, WEIGHTS } from "./config";
 import { IndexNotReady, SearchInputError } from "./errors";
-import { inBox, widenedBox } from "./geo";
+import { haversineKm, inBox, widenedBox } from "./geo";
+import { DEFAULT_LIMIT, MAX_LIMIT, MAX_WINDOW, RADIUS_KM } from "./limits";
 import { parseQuery } from "./parse";
 import { rerank, type RankedPlace } from "./rank";
 import { highlightSnippet } from "./snippets";
 import { STOPWORDS } from "./stopwords";
 import type {
-  Attribution,
   Candidate,
   City,
+  Hint,
   LatLon,
-  Notice,
   ResultView,
   SearchMode,
   SearchRequest,
+  SearchNotice,
   SearchResponse,
   WeightOverrides,
   Weights,
 } from "./types";
 
-export const DEFAULT_LIMIT = 10;
-export const MAX_LIMIT = 50;
+export { attributionFor } from "./attribution";
+export { DEFAULT_LIMIT, MAX_LIMIT } from "./limits";
 const SNIPPETS_PER_RESULT = 2;
 const MODES: SearchMode[] = ["lexical", "dense", "hybrid"];
 const CHUNK_AGGREGATIONS = ["best", "mean3"];
 const DECAY_SHAPES = ["exp", "linear", "gauss"];
-const WIKIVOYAGE_ARTICLE = "https://en.wikivoyage.org/wiki/";
 
 export { IndexNotReady, SearchInputError } from "./errors";
 
@@ -44,6 +44,8 @@ export type SearchDeps = {
 function checkRequest(req: SearchRequest): {
   user: LatLon | null;
   limit: number;
+  offset: number;
+  radiusKm: number | undefined;
   citySlug: string | undefined;
 } {
   if (typeof req.q !== "string") throw new SearchInputError("q must be a string");
@@ -65,6 +67,20 @@ function checkRequest(req: SearchRequest): {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
     throw new SearchInputError(`limit must be a whole number from 1 to ${MAX_LIMIT}`);
   }
+  const offset = req.offset ?? 0;
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw new SearchInputError("offset must be a whole number, 0 or more");
+  }
+  if (offset + limit > MAX_WINDOW) {
+    throw new SearchInputError(`offset + limit must be at most ${MAX_WINDOW}`);
+  }
+  const { radiusKm } = req;
+  if (radiusKm !== undefined) {
+    if (!user) throw new SearchInputError("radius_km needs lat and lon");
+    if (!Number.isFinite(radiusKm) || radiusKm < RADIUS_KM.min || radiusKm > RADIUS_KM.max) {
+      throw new SearchInputError(`radius_km must be from ${RADIUS_KM.min} to ${RADIUS_KM.max}`);
+    }
+  }
   if (req.mode !== undefined && !MODES.includes(req.mode)) {
     throw new SearchInputError(`mode must be one of ${MODES.join(", ")}`);
   }
@@ -73,7 +89,7 @@ function checkRequest(req: SearchRequest): {
     throw new SearchInputError(`unknown city; supported: ${CITIES.map((c) => c.slug).join(", ")}`);
   }
   checkWeights(req.weights);
-  return { user, limit, citySlug };
+  return { user, limit, offset, radiusKm, citySlug };
 }
 
 const nonNegative = (value: unknown) => Number.isFinite(value) && (value as number) >= 0;
@@ -110,42 +126,22 @@ function checkWeights(weights: WeightOverrides | undefined): void {
 
 /**
  * Which city to search: the explicit city, then the query's, then the one around the
- * user, then the default (with a notice when the user is somewhere else).
+ * user, then the default (with a hint when the user is somewhere else).
  */
 function resolveCity(
   explicit: string | undefined,
   fromQuery: City | null,
   user: LatLon | null,
   w: Weights,
-): { city: City; notices: Notice[] } {
+): { city: City; hints: Hint[] } {
   const named = explicit ? CITIES.find((c) => c.slug === explicit) : fromQuery;
-  if (named) return { city: named, notices: [] };
+  if (named) return { city: named, hints: [] };
   if (user) {
     const around = CITIES.find((c) => inBox(user, widenedBox(c, w.freeRadiusKm)));
-    if (around) return { city: around, notices: [] };
-    return { city: DEFAULT_CITY, notices: ["location_outside_city"] };
+    if (around) return { city: around, hints: [] };
+    return { city: DEFAULT_CITY, hints: ["location_outside_city"] };
   }
-  return { city: DEFAULT_CITY, notices: [] };
-}
-
-function articleUrl(title: string): string {
-  // As engine/sources/wikivoyage.py article_url: quote(title with _, safe="/(),-").
-  const quoted = encodeURIComponent(title.replaceAll(" ", "_"))
-    .replace(/%2F/g, "/")
-    .replace(/%2C/g, ",")
-    .replace(/[!'*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return WIKIVOYAGE_ARTICLE + quoted;
-}
-
-export function attributionFor(sourceId: string | null, sourceRef: string | null): Attribution | null {
-  if (!sourceId) return null;
-  const source = sourcesJson.sources.find((s) => s.id === sourceId);
-  if (!source) return null;
-  if (sourceId === "wikivoyage" && sourceRef) {
-    const url = articleUrl(sourceRef.split("#")[0]);
-    return { sourceId, url, license: source.license, licenseUrl: source.url };
-  }
-  return { sourceId, url: source.url, license: source.license, licenseUrl: source.url };
+  return { city: DEFAULT_CITY, hints: [] };
 }
 
 async function views(
@@ -188,7 +184,7 @@ async function views(
       placeId: r.placeId,
       score: r.score,
       scoreParts: r.scoreParts,
-      distanceKm: r.distanceKm,
+      ...(r.distanceKm === null ? {} : { distanceKm: r.distanceKm }),
       evidence,
       key: place.key,
       name: place.name,
@@ -203,7 +199,7 @@ async function views(
 }
 
 export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise<SearchResponse> {
-  const { user, limit, citySlug } = checkRequest(req);
+  const { user, limit, offset, radiusKm, citySlug } = checkRequest(req);
   const db = deps.db ?? getPool();
   const embed = deps.embed ?? embedQuery;
   const { indexVersion } = req;
@@ -224,8 +220,9 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     ...req.weights,
     area: { ...WEIGHTS.area, ...req.weights?.area },
   };
-  const answer = (city: string | null, notices: Notice[] = []) => ({
-    query: {
+  const answer = (city: string | null, hints: Hint[] = [], notice?: SearchNotice) => ({
+    query: req.q,
+    parsed: {
       matchText: parsed.matchText,
       city,
       area: parsed.area?.name ?? null,
@@ -233,7 +230,9 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       nearMe: parsed.nearMe,
     },
     results: [] as ResultView[],
-    notices,
+    total: 0,
+    ...(notice ? { notice } : {}),
+    hints,
     indexVersion: live.id,
     embedModel: live.embedModel,
     dataAsOf: live.dataAsOf,
@@ -241,28 +240,31 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   });
 
   if (parsed.unsupportedPlace) {
-    return {
-      ...answer(null),
-      reason: "unsupported_place",
-      unsupportedPlace: parsed.unsupportedPlace,
-    };
+    const covered = CITIES.map((c) => c.name).join(", ");
+    return answer(null, [], {
+      code: "city_not_covered",
+      message: `"${parsed.unsupportedPlace}" isn't covered yet. Search covers ${covered}.`,
+    });
   }
-  const { city, notices } = resolveCity(citySlug, parsed.city, user, w);
+  const { city, hints } = resolveCity(citySlug, parsed.city, user, w);
   const pq = { ...parsed, city };
-  if (parsed.nearMe && !user && !parsed.area) notices.push("location_needed");
+  if (parsed.nearMe && !user && !parsed.area) hints.push("location_needed");
   if (!pq.matchText.split(" ").some((t) => t && !STOPWORDS.has(t))) {
-    return { ...answer(city.slug, notices), reason: "empty_query" };
+    return answer(city.slug, hints, {
+      code: "empty_query",
+      message: "Add a word about what you're looking for.",
+    });
   }
 
   const mode = req.mode ?? "hybrid";
-  const k = DEFAULT_K; // candidates per list, more than MAX_LIMIT
+  const k = DEFAULT_K; // candidates per list, at least MAX_WINDOW
   const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w);
   let dense: Promise<Candidate[] | null> = Promise.resolve(null);
   if (mode !== "lexical") {
     if (!modelSpec(live.embedModel)) {
       // The index was built with a model this app doesn't know: no query vector compares.
       if (mode === "dense") throw new IndexNotReady(`index uses ${live.embedModel}`);
-      notices.push("lexical_only");
+      hints.push("lexical_only");
     } else {
       // The query is embedded with the version's own model, so its vectors compare.
       dense = (async () =>
@@ -276,18 +278,25 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       if (mode === "hybrid") {
         dense = dense.catch((err) => {
           console.error("dense search failed, using full-text only:", (err as Error).message);
-          notices.push("lexical_only");
+          hints.push("lexical_only");
           return null;
         });
       }
     }
   }
-  const lists = (await Promise.all([lexical, dense])).filter((l): l is Candidate[] => l !== null);
-  const ranked = rerank(lists, pq, user, w).slice(0, limit);
-  const results = await views(db, ranked, pq.matchText);
-  return {
-    ...answer(city.slug, notices),
-    results,
-    ...(results.length === 0 ? { reason: "no_matches" as const } : {}),
-  };
+  let lists = (await Promise.all([lexical, dense])).filter((l): l is Candidate[] => l !== null);
+  if (radiusKm !== undefined) {
+    // Dropping candidates keeps each one's rank in its list, so scores don't change.
+    const within = (c: Candidate) => haversineKm(user!, c.place) <= radiusKm;
+    lists = lists.map((list) => list.filter(within));
+  }
+  const ranked = rerank(lists, pq, user, w);
+  const total = Math.min(ranked.length, MAX_WINDOW);
+  const results = await views(db, ranked.slice(offset, offset + limit), pq.matchText);
+  if (total === 0) {
+    const where = radiusKm === undefined ? "" : ` within ${radiusKm} km`;
+    const advice = radiusKm === undefined ? "Try other words." : "Try a wider radius or other words.";
+    return answer(city.slug, hints, { code: "no_matches", message: `Nothing matched${where}. ${advice}` });
+  }
+  return { ...answer(city.slug, hints), results, total };
 }

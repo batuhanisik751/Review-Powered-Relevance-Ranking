@@ -73,7 +73,9 @@ export type Result = {
   evidence: Snippet[];
 };
 
-export type ResultView = Result & {
+/** A result as the API sends it: distanceKm only when there is a place to measure from. */
+export type ResultView = Omit<Result, "distanceKm"> & {
+  distanceKm?: number;
   key: string;
   name: string;
   categories: string[];
@@ -118,17 +120,22 @@ export type SearchRequest = {
   lat?: number;
   lon?: number;
   limit?: number;
+  offset?: number; // into the ranked places; offset + limit <= MAX_WINDOW
+  radiusKm?: number; // drop places farther than this from lat, lon
   mode?: SearchMode; // eval mode only
   weights?: WeightOverrides; // eval mode only
   indexVersion?: number; // eval mode only: a live, building or experiment version
 };
 
-export type Reason = "empty_query" | "unsupported_place" | "no_matches";
-export type Notice =
-  "lexical_only" | "location_needed" | "location_outside_city";
+/** Why a search has no results, in words the page can show. */
+export type NoticeCode = "city_not_covered" | "empty_query" | "no_matches";
+export type SearchNotice = { code: NoticeCode; message: string };
+/** How the answer was made, when that matters to show. */
+export type Hint = "lexical_only" | "location_needed" | "location_outside_city";
 
 export type SearchResponse = {
-  query: {
+  query: string; // as asked
+  parsed: {
     matchText: string;
     city: string | null;
     area: string | null;
@@ -136,9 +143,9 @@ export type SearchResponse = {
     nearMe: boolean;
   };
   results: ResultView[];
-  reason?: Reason;
-  unsupportedPlace?: string;
-  notices: Notice[];
+  total: number; // ranked places, at most MAX_WINDOW; results is the page of them asked for
+  notice?: SearchNotice;
+  hints: Hint[];
   indexVersion: number;
   embedModel: string; // the version's model (config/models.json key)
   dataAsOf: Record<string, string>;

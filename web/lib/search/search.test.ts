@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createPool } from "../db";
 import { CITIES } from "./config";
+import { DEFAULT_K } from "./candidates";
+import { MAX_WINDOW } from "./limits";
 import { IndexNotReady, search, SearchInputError } from "./search";
 import type { SearchMode, SearchRequest } from "./types";
 
@@ -56,13 +58,13 @@ async function rankingNow(): Promise<RankingCase[]> {
       const res = await search(request, { db });
       out.push({
         request,
-        reason: res.reason ?? null,
-        notices: res.notices,
+        reason: res.notice?.code ?? null, // the fixture's names: notice.code and hints
+        notices: res.hints,
         results: res.results.map((r) => ({
           key: r.key,
           score: r.score,
           scoreParts: r.scoreParts,
-          distanceKm: r.distanceKm,
+          distanceKm: r.distanceKm ?? null,
         })),
       });
     }
@@ -104,7 +106,7 @@ describe("search", () => {
   it("search rejects empty query", async () => {
     for (const q of ["", "   ", "!!!", "the", "near me"]) {
       const res = await search({ q }, { db });
-      expect(res.reason, q).toBe("empty_query");
+      expect(res.notice?.code, q).toBe("empty_query");
       expect(res.results).toEqual([]);
     }
   });
@@ -118,8 +120,8 @@ describe("search", () => {
     const repair = names.indexOf("Quick Fix Auto Repair");
     if (repair !== -1) expect(repair).toBeGreaterThan(0);
     expect(names).not.toContain("Far Field Vegan Burger"); // 30 km out
-    expect(res.notices).toEqual([]);
-    expect(res.query).toEqual({
+    expect(res.hints).toEqual([]);
+    expect(res.parsed).toEqual({
       matchText: "vegan burger",
       city: "boston",
       area: null,
@@ -132,14 +134,14 @@ describe("search", () => {
     // Green Patty is in Charlestown, 3 km north of downtown. The user is elsewhere.
     const elsewhere = { lat: 42.25, lon: -71.15 };
     const res = await search({ q: "vegan burger in Charlestown", ...elsewhere }, { db });
-    expect(res.query.area).toBe("charlestown");
-    expect(res.query.matchText).toBe("vegan burger");
-    expect(res.notices).toEqual([]);
+    expect(res.parsed.area).toBe("charlestown");
+    expect(res.parsed.matchText).toBe("vegan burger");
+    expect(res.hints).toEqual([]);
     expect(res.results[0].name).toBe("Green Patty Burger Bar");
     expect(res.results[0].distanceKm).toBeLessThan(1); // from Charlestown, not the user
     expect(res.results[0].scoreParts.distance).toBe(1);
     const downtown = await search({ q: "vegan burger in downtown" }, { db });
-    expect(downtown.query.area).toBe("downtown");
+    expect(downtown.parsed.area).toBe("downtown");
     const names = downtown.results.map((r) => r.name);
     expect(names).not.toContain("Green Patty Burger Bar"); // outside downtown's box
     expect(names).toContain("Corner Byte Cafe"); // inside it, though not a burger place
@@ -147,23 +149,23 @@ describe("search", () => {
 
   it("the city parameter ignores case", async () => {
     const res = await search({ q: "pizza", city: "BOSTON" }, { db });
-    expect(res.query.city).toBe("boston");
+    expect(res.parsed.city).toBe("boston");
     expect(res.results[0].name).toBe("Slice Theory Pizza");
   }, 30_000);
 
   it("search returns empty with reason", async () => {
     const res = await search({ q: "pizza in san francisco" }, { db });
-    expect(res.reason).toBe("unsupported_place");
-    expect(res.unsupportedPlace).toBe("san francisco");
+    expect(res.notice?.code).toBe("city_not_covered");
+    expect(res.notice?.message).toContain("san francisco");
     expect(res.results).toEqual([]);
-    expect(res.query.city).toBeNull();
+    expect(res.parsed.city).toBeNull();
     expect(res.supportedCities).toEqual([{ slug: "boston", name: "Boston" }]);
   });
 
   it("far location falls back to the default city", async () => {
     const res = await search({ q: "pizza", lat: 0, lon: 0 }, { db });
-    expect(res.query.city).toBe("boston");
-    expect(res.notices).toContain("location_outside_city");
+    expect(res.parsed.city).toBe("boston");
+    expect(res.hints).toContain("location_outside_city");
     expect(res.results[0].name).toBe("Slice Theory Pizza");
   }, 30_000);
 
@@ -198,7 +200,7 @@ describe("search", () => {
         search({ q: "slice pizza", mode: "dense", indexVersion: unknown }, { db, embed }),
       ).rejects.toBeInstanceOf(IndexNotReady);
       const hybrid = await search({ q: "slice pizza", indexVersion: unknown }, { db, embed });
-      expect(hybrid.notices).toContain("lexical_only");
+      expect(hybrid.hints).toContain("lexical_only");
       expect(calls.length).toBe(1);
       // The live version's answer names its model too.
       const live = await db.query("select embed_model from index_version where status = 'live'");
@@ -212,7 +214,7 @@ describe("search", () => {
   it("embedding failure falls back to lexical", async () => {
     const embed = () => Promise.reject(new Error("model files missing"));
     const res = await search({ q: "slice pizza" }, { db, embed });
-    expect(res.notices).toContain("lexical_only");
+    expect(res.hints).toContain("lexical_only");
     expect(res.results[0].name).toBe("Slice Theory Pizza");
   });
 
@@ -235,10 +237,14 @@ describe("search", () => {
 
   it("near me without a location asks for one", async () => {
     const res = await search({ q: "pizza near me" }, { db });
-    expect(res.query.nearMe).toBe(true);
-    expect(res.notices).toContain("location_needed");
+    expect(res.parsed.nearMe).toBe(true);
+    expect(res.hints).toContain("location_needed");
     expect(res.results.length).toBeGreaterThan(0);
   }, 30_000);
+
+  it("the paging window fits in the candidates gathered", () => {
+    expect(DEFAULT_K).toBeGreaterThanOrEqual(MAX_WINDOW);
+  });
 
   it("bad parameters are input errors", async () => {
     const bad = [
@@ -250,6 +256,12 @@ describe("search", () => {
       { q: "pizza", limit: 2.5 },
       { q: "pizza", city: "atlantis" },
       { q: "pizza", weights: { rel: -1 } },
+      { q: "pizza", offset: -1 },
+      { q: "pizza", offset: 1.5 },
+      { q: "pizza", limit: 50, offset: 51 },
+      { q: "pizza", radiusKm: 2 },
+      { q: "pizza", lat: 42.3, lon: -71, radiusKm: 0.4 },
+      { q: "pizza", lat: 42.3, lon: -71, radiusKm: 51 },
     ];
     for (const req of bad) {
       await expect(search(req, { db }), JSON.stringify(req)).rejects.toBeInstanceOf(SearchInputError);

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from engine.eval.queries import Query
-from engine.eval.systems import EvalRunError, _get, _search_url
+from engine.eval.systems import EvalRunError, error_text, search
 
 REQUESTS = 200
 BUDGET_MS = 500.0
@@ -41,21 +41,14 @@ def latency_requests(queries: list[Query], n: int = REQUESTS, seed: int = 0) -> 
     return [order[i % len(order)] for i in range(n)]
 
 
-def _params(q: Query) -> dict[str, str]:
-    params = {"q": q.text, "city": q.city, "mode": "hybrid"}
-    if q.user_location:
-        params["lat"], params["lon"] = (str(v) for v in q.user_location)
-    return params
-
-
 def _request(base_url: str, q: Query) -> float:
     start = time.perf_counter()
-    status, body = _get(_search_url(base_url, _params(q)))
+    params = {"q": q.text, "city": q.city, "mode": "hybrid"}
+    status, body = search(base_url, params, q.user_location)
     elapsed = (time.perf_counter() - start) * 1000
     if status != 200:
-        detail = body.get("detail") or body.get("error") or ""
-        raise EvalRunError(f"latency: query {q.id} got HTTP {status} {detail}".rstrip())
-    if "lexical_only" in body.get("notices", []):
+        raise EvalRunError(f"latency: query {q.id} got HTTP {status} {error_text(body)}".rstrip())
+    if "lexical_only" in body.get("hints", []):
         raise EvalRunError(
             f"latency: query {q.id} fell back to keyword search (lexical_only), so this would "
             "not time hybrid search; check the model files where the server runs"

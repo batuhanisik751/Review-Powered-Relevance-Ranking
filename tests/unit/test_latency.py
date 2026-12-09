@@ -2,6 +2,7 @@ import json
 import threading
 import time
 from collections import Counter
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -23,17 +24,24 @@ TEST = [_q(i, "test") for i in range(4, 6)]
 class SlowStub:
     """Answers GET /api/v1/search after sleeping, and records what it was sent."""
 
-    def __init__(self, sleep_s: float, notices: tuple[str, ...] = ()):
-        self.requests: list[dict[str, str]] = []
+    def __init__(self, sleep_s: float, hints: tuple[str, ...] = ()):
+        self.requests: list[dict] = []
+        self.calls: list[tuple[str, str]] = []
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
-                stub.requests.append(
-                    {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
-                )
+                stub.calls.append(("GET", self.path))
+                self._answer({k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()})
+
+            def do_POST(self):
+                stub.calls.append(("POST", self.path))
+                self._answer(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+
+            def _answer(self, params):
+                stub.requests.append(params)
                 time.sleep(sleep_s)
-                body = {"results": [], "indexVersion": 3, "notices": list(notices)}
+                body = {"results": [], "indexVersion": 3, "hints": list(hints)}
                 data = json.dumps(body).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -107,9 +115,23 @@ def test_over_budget_exit_code(slow, tmp_path, capsys):
 def test_keyword_fallback_refused():
     from engine.eval.systems import EvalRunError
 
-    stub = SlowStub(0, notices=("lexical_only",))
+    stub = SlowStub(0, hints=("lexical_only",))
     try:
         with pytest.raises(EvalRunError, match="lexical_only"):
             measure(stub.url, latency_requests(DEV, n=3), budget_ms=500)
+    finally:
+        stub.close()
+
+
+def test_location_queries_are_posted_for_timing():
+    stub = SlowStub(0)
+    try:
+        located = [replace(q, user_location=(42.35, -71.07)) for q in DEV[:1]]
+        measure(stub.url, latency_requests(located + DEV[1:], n=4), budget_ms=500)
+        posted = [
+            r for (method, _), r in zip(stub.calls, stub.requests, strict=True) if method == "POST"
+        ]
+        assert posted and all(r["lat"] == 42.35 and r["lon"] == -71.07 for r in posted)
+        assert all("lat" not in path for _, path in stub.calls)
     finally:
         stub.close()
