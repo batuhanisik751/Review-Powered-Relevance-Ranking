@@ -31,6 +31,14 @@ This page records how the search is measured and what the numbers are. The numbe
 
 None yet; see Status.
 
+## Experiment log
+
+One line per Phase 5 experiment (`engine eval experiment`), dev split only, newest result per experiment. nDCG@10 is shown with its 95% bootstrap interval; each variant's Δ is paired against the control.
+
+<!-- experiments:start -->
+_None yet._
+<!-- experiments:end -->
+
 ## Limits
 
 - One labeler, so the grades reflect one person's judgment. There is no inter-annotator agreement.

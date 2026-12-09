@@ -1,0 +1,11 @@
+# Task 5.3: fusion. Reciprocal rank fusion's k, against each list alone.
+# If 5.1 picks arctic-s, set model: arctic-s on every variant before running this.
+id: 5.3-fusion
+task: "5.3"
+question: Which RRF k works best, and does fusion beat either list alone?
+variants:
+  - {name: k60, mode: hybrid}
+  - {name: k30, mode: hybrid, weights: {rrfK: 30}}
+  - {name: k10, mode: hybrid, weights: {rrfK: 10}}
+  - {name: lexical-only, mode: lexical}
+  - {name: dense-only, mode: dense}

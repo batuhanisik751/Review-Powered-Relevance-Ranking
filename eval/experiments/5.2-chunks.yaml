@@ -1,0 +1,9 @@
+# Task 5.2: how a place's chunks make its dense score. Few Boston places have more than one
+# chunk (245 of 8,013, with 8,258 chunks; local index, 2026-12-09), so expect little difference.
+# If 5.1 picks arctic-s, set model: arctic-s on both variants before running this.
+id: 5.2-chunks
+task: "5.2"
+question: Does the mean of a place's best three chunks beat its best chunk alone?
+variants:
+  - {name: best, mode: dense, weights: {chunkAggregation: best}}
+  - {name: mean3, mode: dense, weights: {chunkAggregation: mean3}}

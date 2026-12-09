@@ -10,6 +10,17 @@ from pathlib import Path
 
 import numpy as np
 
+from engine.eval.experiments import (
+    EVAL_MD,
+    EXPERIMENT_RUNS_DIR,
+    ExperimentFileError,
+    finalist_pairs,
+    format_table,
+    load_experiment,
+    log_line,
+    run_experiment,
+    update_log,
+)
 from engine.eval.gate import MAX_DROP, index_versions, run_gate
 from engine.eval.label import order_items, run_session, terminal_key_reader, terminal_show
 from engine.eval.places import PlaceCard, alias_map, place_cards, place_names
@@ -116,6 +127,20 @@ def add_parser(commands) -> None:
     gate.add_argument("--skip-build", action="store_true", help="reuse the last npm run build")
     gate.add_argument("--lock", type=Path, default=LOCK_PATH, help=argparse.SUPPRESS)
     gate.add_argument("--qrels", type=Path, default=QRELS_PATH, help=argparse.SUPPRESS)
+    experiment = ev_commands.add_parser(
+        "experiment", help="run an experiment file's variants on dev, compare, log the result"
+    )
+    experiment.add_argument("file", type=Path, help="an eval/experiments/*.yaml file")
+    experiment.add_argument(
+        "--pool-finalists",
+        action="store_true",
+        help="add the top 10s of finalists with judged@10 under 0.9 to eval/pool.tsv",
+    )
+    experiment.add_argument("--base-url", help="use a running server started with EVAL_MODE=1")
+    experiment.add_argument("--skip-build", action="store_true", help="reuse the last npm build")
+    # Smoke tests: another query file writes runs, the pool and no log to a temp folder.
+    experiment.add_argument("--queries", type=Path, default=QUERIES_PATH, help=argparse.SUPPRESS)
+    experiment.add_argument("--qrels", type=Path, default=QRELS_PATH, help=argparse.SUPPRESS)
 
 
 def _print_counts(queries) -> None:
@@ -345,6 +370,48 @@ def _eval_gate(args) -> int:
     return 0 if result.passed else 1
 
 
+def _eval_experiment(args) -> int:
+    exp = load_experiment(args.file)
+    queries = eval_queries(args.queries, "dev")
+    if not queries:
+        raise QuerySetError(f"no dev queries in {args.queries}")
+    labels = load_qrels(args.qrels)
+    real = args.queries.resolve() == QUERIES_PATH.resolve()
+    if real and not any(labels.get(q.id) for q in queries):
+        raise QuerySetError("no labels for the dev queries yet; grade them first (make label)")
+    smoke = None if real else Path(tempfile.mkdtemp(prefix="rprr-eval-smoke-"))
+    runs_dir = EXPERIMENT_RUNS_DIR if smoke is None else smoke / "runs"
+    with _connect() as conn, server_for(args.base_url, args.skip_build) as url:
+        check_eval_mode(url)
+        result = run_experiment(conn, url, exp, queries, labels, runs_dir)
+    print(f"{exp.id}: {exp.question}\n")
+    print(format_table(result))
+    print(f"\nruns: {runs_dir / exp.id}")
+    line = log_line(result)
+    if smoke is None:
+        update_log(EVAL_MD, line, exp.id)
+        print(f"logged in {EVAL_MD}")
+    else:
+        print(f"log line (a smoke run writes no log):\n{line}")
+    print(f"finalists: {', '.join(result.finalists)}")
+    if not result.needs_labels:
+        return 0
+    needs = ", ".join(result.needs_labels)
+    if args.pool_finalists:
+        pool = POOL_PATH if smoke is None else smoke / "pool.tsv"
+        added = update_pool(pool, finalist_pairs(result))
+        print(
+            f"added {added} new (query, place) pairs from {needs} to {pool}; grade them "
+            "(make label), then run this experiment again"
+        )
+    else:
+        print(
+            f"judged@10 under 0.9 for {needs}: their unlabeled places count as not relevant. "
+            "Run again with --pool-finalists, grade them (make label), then run it once more."
+        )
+    return 0
+
+
 def _fmt(value: float | None) -> str:
     return "—" if value is None else f"{value:.3f}"
 
@@ -355,6 +422,8 @@ def run(args) -> int:
             return _eval_gate(args)
         if args.eval_command == "run":
             return _eval_run(args)
+        if args.eval_command == "experiment":
+            return _eval_experiment(args)
         if args.eval_command == "pool":
             return _eval_pool(args)
         if args.eval_command == "label":
@@ -370,7 +439,7 @@ def run(args) -> int:
             _print_counts(queries)
             print(f"frozen: sha256 {digest[:12]}… written to {args.lock}")
             return 0
-    except (QuerySetError, EvalSetupError, EvalRunError) as exc:
+    except (QuerySetError, EvalSetupError, EvalRunError, ExperimentFileError) as exc:
         print(f"engine eval: {exc}", file=sys.stderr)
         return 1
     raise ValueError(f"unknown eval command {args.eval_command}")

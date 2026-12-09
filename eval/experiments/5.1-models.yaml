@@ -1,0 +1,12 @@
+# Task 5.1: compare the embedding models on dense retrieval alone. arctic-s is the only
+# other model that fits the free function (decision 5.5). Its variant runs on an
+# experiment version built from the live version's snapshots:
+#   uv run engine index build --city boston --model arctic-s --experiment
+# and the web app needs its files: (cd web && npm run fetch-model arctic-s)
+# Run: uv run engine eval experiment eval/experiments/5.1-models.yaml
+id: 5.1-models
+task: "5.1"
+question: Does arctic-s find better places than MiniLM, dense retrieval only?
+variants:
+  - {name: minilm, mode: dense, model: minilm}
+  - {name: arctic-s, mode: dense, model: arctic-s}

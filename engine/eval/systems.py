@@ -114,7 +114,9 @@ def check_eval_mode(base_url: str) -> None:
     raise EvalSetupError(f"{base_url} answered the eval-mode check with HTTP {status}")
 
 
-def _params(q: Query, mode: str, k: int, index_version: int | None) -> dict[str, str]:
+def _params(
+    q: Query, mode: str, k: int, index_version: int | None, weights: dict | None = None
+) -> dict[str, str]:
     params = {"q": q.text, "city": q.city}
     if q.user_location:
         params["lat"], params["lon"] = (str(v) for v in q.user_location)
@@ -122,7 +124,21 @@ def _params(q: Query, mode: str, k: int, index_version: int | None) -> dict[str,
     params["mode"] = mode
     if index_version is not None:
         params["indexVersion"] = str(index_version)
+    if weights:
+        params["weights"] = json.dumps(weights, sort_keys=True)
     return params
+
+
+def effective_weights(overrides: dict | None = None) -> dict:
+    """config/weights.json with the overrides applied (the area's keys one by one), as the
+    search API applies them."""
+    weights = load_json_config("weights")
+    for key, value in (overrides or {}).items():
+        if key == "area" and isinstance(value, dict):
+            weights["area"] = {**weights["area"], **value}
+        else:
+            weights[key] = value
+    return weights
 
 
 def run_api(
@@ -131,16 +147,23 @@ def run_api(
     queries: list[Query],
     k: int = RUN_K,
     index_version: int | None = None,
+    weights: dict | None = None,
+    model: str | None = None,
 ) -> Run:
-    """One request per query, after one unrecorded warm-up request."""
+    """One request per query, after one unrecorded warm-up request.
+
+    weights overrides config/weights.json for these requests (eval mode). With model, every
+    answer must come from an index version built with that model (config/models.json key).
+    """
     results: dict[str, list[str]] = {}
     latency: dict[str, float] = {}
     versions: set[int] = set()
+    models: set[str] = set()
     if queries:
-        _get(_search_url(base_url, _params(queries[0], mode, k, index_version)))
+        _get(_search_url(base_url, _params(queries[0], mode, k, index_version, weights)))
     for q in queries:
         start = time.perf_counter()
-        status, body = _get(_search_url(base_url, _params(q, mode, k, index_version)))
+        status, body = _get(_search_url(base_url, _params(q, mode, k, index_version, weights)))
         elapsed = (time.perf_counter() - start) * 1000
         if status != 200:
             detail = body.get("detail") or body.get("error") or ""
@@ -151,6 +174,12 @@ def run_api(
                 f"{mode}: asked for index version {index_version}, the server answered with "
                 f"{answered}; it may be an old build (drop --skip-build) or not in EVAL_MODE"
             )
+        answered_model = body.get("embedModel")
+        if model is not None and answered_model != model:
+            raise EvalRunError(
+                f"{mode}: index version {answered} answered with model {answered_model}, "
+                f"expected {model}; it may be an old build (drop --skip-build)"
+            )
         if mode != "lexical" and "lexical_only" in body.get("notices", []):
             raise EvalRunError(
                 f"{mode}: query {q.id} fell back to keyword search (lexical_only), so this "
@@ -159,6 +188,8 @@ def run_api(
         results[q.id] = list(dict.fromkeys(r["key"] for r in body.get("results", [])))
         latency[q.id] = round(elapsed, 2)
         versions.add(answered)
+        if answered_model is not None:
+            models.add(answered_model)
     if len(versions) > 1:
         raise EvalRunError(f"{mode}: the index version changed during the run ({versions})")
     return Run(
@@ -167,7 +198,12 @@ def run_api(
         created_at=_now(),
         index_version=versions.pop() if versions else (index_version or 0),
         git_sha=git_sha(),
-        config={"mode": mode, "k": k, "weights": load_json_config("weights")},
+        config={
+            "mode": mode,
+            "k": k,
+            "weights": effective_weights(weights),
+            "embed_model": models.pop() if len(models) == 1 else None,
+        },
         results=results,
         latency_ms=latency,
     )

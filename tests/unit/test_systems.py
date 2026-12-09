@@ -32,6 +32,7 @@ class Stub:
         fail_on: str | None = None,
         version: int | None = None,
         notices: tuple[str, ...] = (),
+        model: str = "minilm",
     ):
         self.requests: list[dict[str, str]] = []
         stub = self
@@ -51,6 +52,7 @@ class Stub:
                     {
                         "results": [{"key": k} for k in keys],
                         "indexVersion": answered,
+                        "embedModel": model,
                         "notices": list(notices),
                     },
                 )
