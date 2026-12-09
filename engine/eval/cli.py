@@ -224,9 +224,12 @@ def output_dirs(args) -> tuple[Path, Path]:
 
 
 def metrics_path_for(args) -> Path | None:
-    """Where the site's metrics go: web/data/metrics.json for the real query set; nowhere
-    for a smoke run."""
-    return METRICS_PATH if args.queries.resolve() == QUERIES_PATH.resolve() else None
+    """Where the site's metrics go: web/data/metrics.json for a run of every system on the
+    real query set; nowhere for a smoke run or a run of some systems, which would leave the
+    site's table without the baseline it names."""
+    if args.queries.resolve() != QUERIES_PATH.resolve():
+        return None
+    return METRICS_PATH if set(parse_systems(args.systems)) == set(SYSTEMS) else None
 
 
 def write_metrics(path: Path, summary: dict) -> None:

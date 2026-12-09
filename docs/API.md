@@ -21,7 +21,7 @@ The site's JSON API, under `/api/v1`. Locally, `make web` serves it at `http://l
 | `q` | Required. 1 to 200 characters after trimming; control characters count as spaces. A trailing "in/near/around/at &lt;place&gt;" picks the city, or searches around a neighborhood or square ("pizza in the north end"); "near me" asks for a location; words like vegan, wifi or patio count as wanted attributes. Full-text matching uses the first 16 distinct words that aren't stopwords. |
 | `city` | Optional. A city slug from `GET /cities` (now only `boston`), in any case. |
 | `lat`, `lon` | POST only, optional, together. Decimal degrees, -90 to 90 and -180 to 180. Places past 5 km rank lower. A neighborhood named in `q` takes the location's place for ranking. |
-| `radius_km` | POST only, optional, needs `lat` and `lon`. 0.5 to 50: places farther from the location are left out. |
+| `radius_km` | POST only, optional, needs `lat` and `lon`. 0.5 to 50: only places within this distance of the location are searched, measured from the location even when `q` names an area. |
 | `limit` | Optional. 1 to 50 results, default 20. |
 | `offset` | Optional. Results to skip, 0 or more; `offset + limit` is at most 100. |
 
@@ -94,25 +94,25 @@ The answer has the place's `key`, `name`, `categories`, `address`, `city`, `regi
 
 ## Feedback
 
-`POST /api/v1/feedback` with `{"q": "<the search>", "place": "<place key>", "vote": "up" | "down"}` answers 204. Only the query, the place key, the vote and the time are stored: no location, IP address or cookie, and other fields are ignored. A key that isn't a place of the live index gets 422 `unknown_place`. Once 50,000 votes are stored, more get 503 `feedback_full`, so the free database can't fill up. Votes are raw material for future labels; the owner still grades every label.
+`POST /api/v1/feedback` with `{"q": "<the search>", "place": "<place key>", "vote": "up" | "down"}` answers 204. Only the query, the place key, the vote and the time are stored: no location, IP address or cookie, and other fields are ignored. A key that isn't a place of the live index gets 422 `unknown_place`. Once 500 votes have come in during the last 24 hours, or 50,000 are stored, more get 503 `feedback_full`: a burst costs a day of feedback, and the free database can't fill up. The owner can delete votes with SQL to make room. Votes are raw material for future labels; the owner still grades every label. A stored query is visitor text: escape it wherever it is shown.
 
 ## Errors
 
-Every error the app sends is `{"error": {"code": "...", "message": "..."}}` with `Cache-Control: no-store`. The message is written to be shown; it never quotes a location.
+Every error the API's handlers send is `{"error": {"code": "...", "message": "..."}}` with `Cache-Control: no-store`. The message is written to be shown; it never quotes a location. Next.js answers a path with no handler (404, an HTML page) and a method a handler doesn't take (405, no body) itself.
 
 | Status | Code | When |
 |---|---|---|
 | 400 | `bad_request` | A POST body that isn't JSON, is over 4,096 bytes, or isn't sent as `application/json`; a place key that isn't valid URL encoding |
 | 404 | `not_found` | No place has that key |
 | 422 | `validation_failed` | A field is missing, of the wrong type or out of range; the message names it (`limit: ...`, `lat and lon go together`) |
-| 422 | `location_in_url` | A `GET /search` with `lat`, `lon` or `radius_km` |
+| 422 | `location_in_url` | A `GET /search` with a non-blank `lat`, `lon` or `radius_km` (any of its values) |
 | 422 | `unknown_place` | Feedback on a key that isn't a place of the live index |
 | 500 | `internal` | Anything unexpected; details go to the server log only |
 | 503 | `db_unavailable` | The database can't be reached or is too busy (the free tier sleeps); comes with `Retry-After: 30` |
 | 503 | `index_not_ready` | No index version is live yet |
-| 503 | `feedback_full` | The feedback table is at its cap |
+| 503 | `feedback_full` | 500 votes came in during the last 24 hours, or the table holds 50,000 |
 
-A 429 comes from Vercel's firewall rate limit (one rule, set up at deploy in Phase 8; decision 6.4), with Vercel's own body rather than this shape.
+A 429 comes from Vercel's firewall rate limit (one rule, set up at deploy in Phase 8 to cover `/search` and `/feedback`; decision 6.4), with Vercel's own body rather than this shape.
 
 ## Caching
 
@@ -120,8 +120,8 @@ Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /sea
 
 ## Privacy
 
-- A location is used for its one request. It only ever arrives in a POST body. It is never put in a URL, a redirect, a log line, a cache or the database.
-- The API logs nothing about a search. A 500 or a `db_unavailable` logs its code and the error's message (for a database error, its SQLSTATE only, since the message could quote a value); a failed query embedding logs why it failed.
+- A location is used for its one request. It only ever arrives in a POST body. It is never put in a URL, a redirect, a log line, a cache or the database. Distances are worked out in the app; a radius search asks the database for places in a box rounded out to 0.01° (about 1 km), never the exact point, and stores nothing.
+- The API logs nothing about a search. A 500, a `db_unavailable` or a search that fell back to keywords (`lexical_only`) logs one line: the error's name and message, or for a database error its SQLSTATE only, since the message could quote a value.
 - Vercel keeps its own request log for an hour on the free plan, with each request's path, its search parameters and the browser name (decision 6.2). So a search's words are there for an hour; a location is not, unless a client puts one in a URL, which the API refuses.
 - Nothing about searches is stored in the database, except the feedback a visitor chooses to send.
 

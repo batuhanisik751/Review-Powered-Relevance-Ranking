@@ -166,6 +166,23 @@ describe("candidates", () => {
     }
   });
 
+  it("searchBox with a radius is cut to it, on a 0.01 degree grid", () => {
+    const point = { lat: 42.351234, lon: -71.061234 };
+    const pq = parseQuery("coffee", CITIES);
+    const box = searchBox(pq, WEIGHTS, { point, radiusKm: 0.5 });
+    // Snapped outward, so the SQL never carries the exact location.
+    for (const edge of box) expect(Number(edge.toFixed(2))).toBe(edge);
+    const exact = boxAround(point, 0.5);
+    expect(box[0]).toBeLessThanOrEqual(exact[0]);
+    expect(box[1]).toBeLessThanOrEqual(exact[1]);
+    expect(box[2]).toBeGreaterThanOrEqual(exact[2]);
+    expect(box[3]).toBeGreaterThanOrEqual(exact[3]);
+    expect(box[3] - box[1]).toBeLessThan(exact[3] - exact[1] + 0.0201);
+    // A radius that doesn't reach the city leaves nothing to search.
+    const away = searchBox(pq, WEIGHTS, { point: { lat: 40.7, lon: -74 }, radiusKm: 1 });
+    expect(away[0] > away[2] || away[1] > away[3]).toBe(true);
+  });
+
   it("searchBox widens the city by the request's free radius", () => {
     const pq = parseQuery("pizza", CITIES);
     expect(searchBox(pq)).toEqual(widenedBox(DEFAULT_CITY, WEIGHTS.freeRadiusKm));

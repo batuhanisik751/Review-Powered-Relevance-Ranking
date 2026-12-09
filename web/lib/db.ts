@@ -18,6 +18,17 @@ const NETWORK_CODES = new Set([
 // 57P03 cannot_connect_now, and 57014 query_canceled (what statement_timeout raises).
 const UNAVAILABLE_SQLSTATES = new Set(["53300", "57P01", "57P02", "57P03", "57014"]);
 
+/**
+ * What gets logged for an error. A database error is logged by its SQLSTATE only: its
+ * message can quote a value from the request.
+ */
+export function errorLogLine(err: unknown): string {
+  if (!(err instanceof Error)) return typeof err;
+  const code = (err as { code?: unknown }).code;
+  if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return `database error ${code}`;
+  return `${err.name}: ${err.message}`;
+}
+
 /** The error means the database is unreachable or too busy (the API answers 503). */
 export function isUnavailable(err: unknown): boolean {
   if (err instanceof DbUnavailable) return true;

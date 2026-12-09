@@ -304,13 +304,20 @@ def test_eval_run_writes_metrics_json(tmp_path):
     from engine.eval.cli import METRICS_PATH, metrics_path_for, write_metrics
 
     assert METRICS_PATH.relative_to(METRICS_PATH.parents[2]).as_posix() == "web/data/metrics.json"
+    from engine.eval.systems import SYSTEMS
+
     parser = build_parser()
-    real = parser.parse_args(["eval", "run", "--systems", "hybrid", "--split", "dev"])
+    every = ",".join(SYSTEMS)
+    real = parser.parse_args(["eval", "run", "--systems", every, "--split", "dev"])
     assert metrics_path_for(real) == METRICS_PATH
     smoke = parser.parse_args(
-        ["eval", "run", "--systems", "hybrid", "--split", "dev", "--queries", "x.yaml"]
+        ["eval", "run", "--systems", every, "--split", "dev", "--queries", "x.yaml"]
     )
     assert metrics_path_for(smoke) is None  # a smoke run leaves the site's file alone
+    # Review finding: a run of some systems replaced the split with only those, without
+    # the baseline the summary names. Only a run of every system updates the site.
+    some = parser.parse_args(["eval", "run", "--systems", "hybrid", "--split", "dev"])
+    assert metrics_path_for(some) is None
 
     path = tmp_path / "metrics.json"
     path.write_text('{"status": "pending"}\n')

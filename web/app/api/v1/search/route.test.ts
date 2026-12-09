@@ -341,6 +341,15 @@ describe("POST /api/v1/search", () => {
     expect(none.body.notice).toEqual({ code: "no_matches", message: expect.stringContaining("0.5 km") });
   }, 30_000);
 
+  it("a location sent twice in the URL is still refused", async () => {
+    // Review finding: only the first value was read, so a blank first value hid the second.
+    for (const where of ["lat=&lat=42.36&lon=&lon=-71.05", "radius_km=&radius_km=2"]) {
+      const a = await get(`q=pizza&${where}`);
+      expect(a.status, where).toBe(422);
+      expect(a.body.error.code).toBe("location_in_url");
+    }
+  });
+
   it("radius_km without a location gives 422", async () => {
     const a = await post({ q: "pizza", radius_km: 2 });
     expectError(a, 422, "validation_failed");

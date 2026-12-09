@@ -22,6 +22,29 @@ export function boxAround(p: LatLon, km: number): Box {
   return [p.lon - dLon, p.lat - dLat, p.lon + dLon, p.lat + dLat];
 }
 
+/** Degrees a radius box is snapped out to (about 1.1 km of latitude). */
+export const RADIUS_GRID_DEG = 0.01;
+
+/**
+ * The box reaching km from p, snapped outward to the RADIUS_GRID_DEG grid. Candidate
+ * queries carry this box, never the exact location; the exact distance is checked after.
+ */
+export function radiusBox(p: LatLon, km: number): Box {
+  const steps = 1 / RADIUS_GRID_DEG;
+  const [minLon, minLat, maxLon, maxLat] = boxAround(p, km);
+  return [
+    Math.floor(minLon * steps) / steps,
+    Math.floor(minLat * steps) / steps,
+    Math.ceil(maxLon * steps) / steps,
+    Math.ceil(maxLat * steps) / steps,
+  ];
+}
+
+/** The part of a inside b (min above max when they don't overlap: nothing is inside). */
+export function intersectBoxes(a: Box, b: Box): Box {
+  return [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+}
+
 export function inBox(p: LatLon, box: Box): boolean {
   return p.lon >= box[0] && p.lon <= box[2] && p.lat >= box[1] && p.lat <= box[3];
 }

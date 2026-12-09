@@ -1,9 +1,12 @@
 import type { Pool } from "pg";
 
 import { DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
-import { boxAround, widenedBox, type Box } from "./geo";
+import { boxAround, intersectBoxes, radiusBox, widenedBox, type Box } from "./geo";
 import { STOPWORDS } from "./stopwords";
-import type { Candidate, ParsedQuery, Weights } from "./types";
+import type { Candidate, LatLon, ParsedQuery, Weights } from "./types";
+
+/** A radius search: only places within radiusKm of point are wanted. */
+export type Near = { point: LatLon; radiusKm: number };
 
 // First-stage retrieval: full-text and vector candidates, each with the place's best
 // chunk. Both take the index version from the caller (one liveVersion() per search), so
@@ -28,15 +31,18 @@ type Row = {
 };
 
 /** The named area's box (its radius plus a margin), else the box of the query's city,
- * or of the default city, widened by the free radius. */
+ * or of the default city, widened by the free radius. With a radius, only the part of it
+ * within the radius's box: candidates are then the best inside the radius, not the best
+ * city-wide that happen to be near. */
 export function searchBox(
   pq: ParsedQuery,
   w: Pick<Weights, "freeRadiusKm" | "area"> = WEIGHTS,
+  near?: Near,
 ): Box {
-  if (pq.area) {
-    return boxAround(pq.area, areaRadiusKm(pq.area, w.area.pointRadiusKm) + w.area.marginKm);
-  }
-  return widenedBox(pq.city ?? DEFAULT_CITY, w.freeRadiusKm);
+  const box = pq.area
+    ? boxAround(pq.area, areaRadiusKm(pq.area, w.area.pointRadiusKm) + w.area.marginKm)
+    : widenedBox(pq.city ?? DEFAULT_CITY, w.freeRadiusKm);
+  return near ? intersectBoxes(box, radiusBox(near.point, near.radiusKm)) : box;
 }
 
 function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
@@ -73,10 +79,11 @@ export async function lexicalCandidates(
   version: number,
   k = DEFAULT_K,
   w: Pick<Weights, "freeRadiusKm" | "area"> = WEIGHTS,
+  near?: Near,
 ): Promise<Candidate[]> {
   const keywords = keywordText(pq.matchText);
   if (!keywords) return [];
-  const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w);
+  const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w, near);
   const { rows } = await db.query<Row>(
     `with q as (
        select replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery as query
@@ -129,8 +136,9 @@ export async function denseCandidates(
   version: number,
   k = DEFAULT_K,
   w: Pick<Weights, "freeRadiusKm" | "area" | "chunkAggregation"> = WEIGHTS,
+  near?: Near,
 ): Promise<Candidate[]> {
-  const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w);
+  const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w, near);
   const vector = `[${Array.from(vec).join(",")}]`;
   const client = await db.connect();
   try {

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import type { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { createPool } from "../db";
 import { CITIES } from "./config";
@@ -208,6 +208,77 @@ describe("search", () => {
       expect(lexical.embedModel).toBe(live.rows[0].embed_model);
     } finally {
       await db.query("delete from index_version where id = any($1::bigint[])", [[arctic, unknown]]);
+    }
+  });
+
+  it("radius_km finds nearby places past the city-wide top K", async () => {
+    // Review finding: the radius filter ran on the city-wide top K, so nearby matches
+    // ranked past K were never seen. Far places here outrank the near ones in every list.
+    const point = { lat: 42.33, lon: -71.09 }; // about 4 km from the far places
+    const far = DEFAULT_K + 20;
+    const made = await db.query(
+      "insert into index_version (embed_model, dim, status) values ('minilm', 384, 'experiment') returning id",
+    );
+    const v = Number(made.rows[0].id);
+    const unit = (a: number, b: number) => `[${[a, b, ...new Array(382).fill(0)].join(",")}]`;
+    try {
+      await db.query(
+        `insert into place (id, index_version, source_id, source_place_id, name, lat, lon, data_as_of, key)
+         overriding system value
+         select 9000000 + i, $1::bigint, 'overture', 'radius-far-' || i, 'Far Coffee ' || i,
+                $2::float8 + i * 0.0001, $3::float8, current_date, 'overture:radius-far-' || i
+         from generate_series(1, $4::int) i
+         union all
+         select 9100000 + j, $1::bigint, 'overture', 'radius-near-' || j, 'Near Coffee ' || j,
+                $5::float8 + j * 0.001, $6::float8, current_date, 'overture:radius-near-' || j
+         from generate_series(1, 3) j`,
+        [v, center.lat, center.lon, far, point.lat, point.lon],
+      );
+      // Far places: three chunks each, all "coffee" and the query's own vector. Near
+      // places: one weaker chunk each, further from the query vector.
+      await db.query(
+        `insert into chunk (id, place_id, index_version, kind, text, embedding)
+         overriding system value
+         select 9000000 + 10 * p.i + n, 9000000 + p.i, $1::bigint, 'profile', 'coffee coffee coffee', $2::vector
+         from generate_series(1, $4::int) p(i), generate_series(0, 2) n
+         union all
+         select 9100000 + j, 9100000 + j, $1::bigint, 'profile', x.t, $3::vector
+         from generate_series(1, 3) j,
+              (select 'A quiet reading room that also pours coffee'::text as t) x`,
+        [v, unit(1, 0), unit(0.6, 0.8), far],
+      );
+      const embed = async () => Float32Array.from([1, 0, ...new Array(382).fill(0)]);
+      for (const mode of ["lexical", "dense", "hybrid"] as SearchMode[]) {
+        const res = await search(
+          { q: "coffee", lat: point.lat, lon: point.lon, radiusKm: 0.5, mode, indexVersion: v, limit: 50 },
+          { db, embed },
+        );
+        expect(res.results.map((r) => r.name).sort(), mode).toEqual([
+          "Near Coffee 1",
+          "Near Coffee 2",
+          "Near Coffee 3",
+        ]);
+        expect(res.total, mode).toBe(3);
+      }
+    } finally {
+      await db.query("delete from chunk where index_version = $1", [v]);
+      await db.query("delete from place where index_version = $1", [v]);
+      await db.query("delete from index_version where id = $1", [v]);
+    }
+  }, 30_000);
+
+  it("a failed dense search logs only the database error code", async () => {
+    // The dense query carries the (coarsened) radius box, so its errors are logged the
+    // way the API logs database errors: by SQLSTATE, never by message.
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const embed = async () => new Float32Array(3).fill(1); // the wrong size: pgvector refuses it
+      const res = await search({ q: "slice pizza" }, { db, embed });
+      expect(res.hints).toContain("lexical_only");
+      const lines = spy.mock.calls.map((call) => call.join(" "));
+      expect(lines).toEqual([expect.stringContaining("database error 22000")]);
+    } finally {
+      spy.mockRestore();
     }
   });
 

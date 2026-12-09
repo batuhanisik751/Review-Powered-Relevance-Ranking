@@ -1,9 +1,9 @@
 import type { Pool } from "pg";
 
-import { getPool, liveVersion, versionInfo } from "../db";
+import { errorLogLine, getPool, liveVersion, versionInfo } from "../db";
 import { attributionFor } from "./attribution";
 import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
-import { DEFAULT_K, denseCandidates, lexicalCandidates } from "./candidates";
+import { DEFAULT_K, denseCandidates, lexicalCandidates, type Near } from "./candidates";
 import { CITIES, DEFAULT_CITY, WEIGHTS } from "./config";
 import { IndexNotReady, SearchInputError } from "./errors";
 import { haversineKm, inBox, widenedBox } from "./geo";
@@ -258,7 +258,10 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
 
   const mode = req.mode ?? "hybrid";
   const k = DEFAULT_K; // candidates per list, at least MAX_WINDOW
-  const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w);
+  // A radius search takes its candidates from inside the radius (measured from the
+  // user's location, even when the query names an area).
+  const near: Near | undefined = radiusKm === undefined ? undefined : { point: user!, radiusKm };
+  const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w, near);
   let dense: Promise<Candidate[] | null> = Promise.resolve(null);
   if (mode !== "lexical") {
     if (!modelSpec(live.embedModel)) {
@@ -268,7 +271,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     } else {
       // The query is embedded with the version's own model, so its vectors compare.
       dense = (async () =>
-        denseCandidates(db, await embed(pq.matchText, live.embedModel), pq, live.id, k, w))();
+        denseCandidates(db, await embed(pq.matchText, live.embedModel), pq, live.id, k, w, near))();
       if (mode === "dense") {
         dense = dense.catch((err) => {
           if (err instanceof EmbedUnavailable) throw new IndexNotReady(err.message);
@@ -277,7 +280,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       }
       if (mode === "hybrid") {
         dense = dense.catch((err) => {
-          console.error("dense search failed, using full-text only:", (err as Error).message);
+          console.error("dense search failed, using full-text only:", errorLogLine(err));
           hints.push("lexical_only");
           return null;
         });
@@ -286,7 +289,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   }
   let lists = (await Promise.all([lexical, dense])).filter((l): l is Candidate[] => l !== null);
   if (radiusKm !== undefined) {
-    // Dropping candidates keeps each one's rank in its list, so scores don't change.
+    // The candidate box is a square around the radius: drop its corners.
     const within = (c: Candidate) => haversineKm(user!, c.place) <= radiusKm;
     lists = lists.map((list) => list.filter(within));
   }

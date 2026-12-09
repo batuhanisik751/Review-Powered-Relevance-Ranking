@@ -99,7 +99,8 @@ function toRequest(p: Parsed): SearchRequest {
  * filled in); eval fields are read only in eval mode and ignored otherwise.
  */
 export function searchFromQuery(params: URLSearchParams, evalMode: boolean): SearchRequest {
-  if (LOCATION_PARAMS.some((name) => params.get(name)?.trim())) {
+  // Every value counts: "lat=&lat=42.36" must not slip a location past the first blank one.
+  if (LOCATION_PARAMS.some((name) => params.getAll(name).some((value) => value.trim()))) {
     throw new ApiError(
       422,
       "location_in_url",

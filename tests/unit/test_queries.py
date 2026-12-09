@@ -6,6 +6,7 @@ import yaml
 from engine.cli import main
 from engine.eval.queries import (
     INTENTS,
+    MAX_TEXT,
     QuerySetError,
     freeze,
     intent_counts,
@@ -79,7 +80,7 @@ def test_field_checks(tmp_path):
     message = str(err.value)
     for expected in [
         "unknown city 'springfield'",
-        "longer than 300",
+        "longer than 200",
         "same text as",
         "lat must be from -90 to 90",
         "unknown field 'intent'",
@@ -159,3 +160,13 @@ def test_query_check_edge_cases_are_reported_not_crashed(tmp_path):
     assert "needs a user_location" in message
     assert "id must match" in message
     assert "split must be dev or test" in message
+
+
+def test_text_limit_is_the_apis():
+    # Review finding: the API's limit fell to 200 in Phase 6 while this stayed 300, so a
+    # 201-character query passed here and then stopped an eval run with a 422.
+    import re
+
+    schemas = Path(__file__).parents[2] / "web" / "lib" / "api" / "schemas.ts"
+    api = re.search(r"export const MAX_Q_CHARS = (\d+);", schemas.read_text())
+    assert api and MAX_TEXT == int(api.group(1))

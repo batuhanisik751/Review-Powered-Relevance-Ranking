@@ -7,7 +7,7 @@ import { createPool } from "@/lib/db";
 import { POST } from "@/app/api/v1/feedback/route";
 
 import { ApiError, errorResponse } from "./errors";
-import { FEEDBACK_MAX_ROWS, recordFeedback } from "./feedback";
+import { FEEDBACK_MAX_PER_DAY, FEEDBACK_MAX_ROWS, recordFeedback } from "./feedback";
 
 const state = vi.hoisted(() => ({ db: undefined as Pool | undefined }));
 vi.mock("@/lib/db", async (importOriginal) => {
@@ -84,14 +84,29 @@ describe("feedback", () => {
   it("feedback past the cap is refused", async () => {
     expect(FEEDBACK_MAX_ROWS).toBe(50_000);
     const input = { q: "pizza", place: "overture:seed-pizza", vote: "up" as const };
-    await recordFeedback(seeded, input, 2);
-    await recordFeedback(seeded, input, 2);
-    const full = await recordFeedback(seeded, input, 2).catch((err: unknown) => err);
+    await recordFeedback(seeded, input, { total: 2 });
+    await recordFeedback(seeded, input, { total: 2 });
+    const full = await recordFeedback(seeded, input, { total: 2 }).catch((err: unknown) => err);
     expect(full).toBeInstanceOf(ApiError);
     const res = errorResponse(full);
     expect(res.status).toBe(503);
     expect((await res.json()).error.code).toBe("feedback_full");
     expect(res.headers.get("retry-after")).toBeNull(); // not a wait-and-retry
     expect((await seeded.query("select count(*)::int as n from feedback")).rows[0].n).toBe(2);
+  });
+
+  it("a burst of feedback stops for the day, not for good", async () => {
+    // Review finding: one bot could fill the table for good. A day's cap bounds a burst.
+    expect(FEEDBACK_MAX_PER_DAY).toBe(500);
+    const input = { q: "pizza", place: "overture:seed-pizza", vote: "down" as const };
+    await recordFeedback(seeded, input, { perDay: 2 });
+    await recordFeedback(seeded, input, { perDay: 2 });
+    const full = await recordFeedback(seeded, input, { perDay: 2 }).catch((err: unknown) => err);
+    expect(full).toBeInstanceOf(ApiError);
+    expect((full as ApiError).code).toBe("feedback_full");
+    expect((full as ApiError).message).toMatch(/today/);
+    await seeded.query("update feedback set created_at = now() - interval '25 hours'");
+    await recordFeedback(seeded, input, { perDay: 2 }); // a day on, votes are taken again
+    expect((await seeded.query("select count(*)::int as n from feedback")).rows[0].n).toBe(3);
   });
 });

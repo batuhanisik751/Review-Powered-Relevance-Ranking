@@ -1,6 +1,6 @@
 import { ZodError } from "zod";
 
-import { isUnavailable } from "@/lib/db";
+import { errorLogLine, isUnavailable } from "@/lib/db";
 import { IndexNotReady, SearchInputError } from "@/lib/search/errors";
 
 import { NO_STORE } from "./cache";
@@ -59,21 +59,10 @@ function toApiError(err: unknown): ApiError {
   return new ApiError(500, "internal", "Something went wrong.");
 }
 
-/**
- * What gets logged for an error. A database error is logged by its SQLSTATE only: its
- * message can quote a value from the request, such as a location.
- */
-function logLine(err: unknown): string {
-  if (!(err instanceof Error)) return typeof err;
-  const code = (err as { code?: unknown }).code;
-  if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return `database error ${code}`;
-  return `${err.name}: ${err.message}`;
-}
-
 /** The response for anything a route throws. Never logs the request. */
 export function errorResponse(err: unknown): Response {
   const e = toApiError(err);
-  if (e.status === 500 || e.code === "db_unavailable") console.error("api:", e.code, logLine(err));
+  if (e.status === 500 || e.code === "db_unavailable") console.error("api:", e.code, errorLogLine(err));
   const headers: Record<string, string> =
     e.code === "db_unavailable" ? { "Retry-After": String(RETRY_AFTER_S) } : {};
   return apiJson({ error: { code: e.code, message: e.message } }, { status: e.status, headers });
