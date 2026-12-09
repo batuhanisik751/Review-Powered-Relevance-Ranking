@@ -27,6 +27,7 @@ from engine.eval.experiments import (
 )
 from engine.eval.gate import MAX_DROP, index_versions, run_gate
 from engine.eval.label import order_items, run_session, terminal_key_reader, terminal_show
+from engine.eval.latency import BUDGET_MS, REQUESTS, latency_requests, measure
 from engine.eval.metrics import paired_bootstrap, per_query
 from engine.eval.places import PlaceCard, alias_map, place_cards, place_names
 from engine.eval.pool import (
@@ -153,6 +154,16 @@ def add_parser(commands) -> None:
     # Smoke tests: another query file writes runs, the pool and no log to a temp folder.
     experiment.add_argument("--queries", type=Path, default=QUERIES_PATH, help=argparse.SUPPRESS)
     experiment.add_argument("--qrels", type=Path, default=QRELS_PATH, help=argparse.SUPPRESS)
+    latency = ev_commands.add_parser(
+        "latency", help="time warm hybrid searches on the dev queries (Task 5.7)"
+    )
+    latency.add_argument("--requests", type=int, default=REQUESTS, help="timed requests (200)")
+    latency.add_argument(
+        "--budget-ms", type=float, default=BUDGET_MS, help="the p95 budget in ms (500)"
+    )
+    latency.add_argument("--base-url", help="time a running server instead of a local build")
+    latency.add_argument("--skip-build", action="store_true", help="reuse the last npm build")
+    latency.add_argument("--queries", type=Path, default=QUERIES_PATH, help=argparse.SUPPRESS)
     tune = ev_commands.add_parser(
         "tune", help="search the weights on dev, one setting at a time (Task 5.4)"
     )
@@ -464,6 +475,25 @@ def _eval_experiment(args) -> int:
     return 0
 
 
+def _eval_latency(args) -> int:
+    if args.requests < 1:
+        print("engine eval: --requests must be 1 or more", file=sys.stderr)
+        return 2
+    queries = eval_queries(args.queries, "dev")
+    if not queries:
+        raise QuerySetError(f"no dev queries in {args.queries}")
+    requests = latency_requests(queries, args.requests)
+    with server_for(args.base_url, args.skip_build) as url:
+        result = measure(url, requests, args.budget_ms)
+    verdict = "over" if result.over_budget else "within"
+    print(
+        f"warm hybrid latency over {result.n} requests ({len({q.id for q in requests})} dev "
+        f"queries, after one warm-up pass): p50 {result.p50:.0f} ms, p95 {result.p95:.0f} ms, "
+        f"p99 {result.p99:.0f} ms; p95 is {verdict} the {args.budget_ms:g} ms budget"
+    )
+    return 1 if result.over_budget else 0
+
+
 def _eval_tune(args) -> int:
     spec = load_tune(args.file)
     queries, labels, smoke = _dev_set(args)
@@ -550,6 +580,8 @@ def run(args) -> int:
             return _eval_run(args)
         if args.eval_command == "experiment":
             return _eval_experiment(args)
+        if args.eval_command == "latency":
+            return _eval_latency(args)
         if args.eval_command == "tune":
             return _eval_tune(args)
         if args.eval_command == "pool":
