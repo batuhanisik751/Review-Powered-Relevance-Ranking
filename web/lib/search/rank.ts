@@ -1,11 +1,15 @@
 import { AREA, areaRadiusKm } from "./config";
 import { haversineKm } from "./geo";
+import { normalize } from "./normalize";
 import type { Candidate, LatLon, ParsedQuery, Result, ScoreParts, Weights } from "./types";
 
 // Second stage: fuse the candidate lists, then score each place on relevance, distance,
 // rating and attributes with the weights in config/weights.json.
 
 export const RRF_K = 60;
+/** Two results with the same name this close are one place listed twice by one source
+ * (decision 2.17); the merge joins only different sources, within the same 50 m. */
+export const DUPLICATE_KM = 0.05;
 
 /**
  * Reciprocal rank fusion: Σ 1/(k + rank) over the lists a place is in, divided by
@@ -69,7 +73,7 @@ export function rerank(
       seen.set(c.placeId, entry);
     }
   }
-  const ranked: RankedPlace[] = [];
+  const ranked: (RankedPlace & { facts: Candidate["place"] })[] = [];
   for (const [placeId, { facts, picks }] of seen) {
     const distanceKm = origin ? haversineKm(origin, facts) : null;
     const scoreParts: ScoreParts = {
@@ -85,7 +89,27 @@ export function rerank(
       w.attr * scoreParts.attributes;
     picks.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const chunkIds = [...new Set(picks.map(([, id]) => id))];
-    ranked.push({ placeId, score, scoreParts, distanceKm, chunkIds });
+    ranked.push({ placeId, score, scoreParts, distanceKm, chunkIds, facts });
   }
-  return ranked.sort((a, b) => b.score - a.score || a.placeId - b.placeId);
+  ranked.sort((a, b) => b.score - a.score || a.placeId - b.placeId);
+  return withoutDuplicates(ranked).map(({ placeId, score, scoreParts, distanceKm, chunkIds }) => ({
+    placeId,
+    score,
+    scoreParts,
+    distanceKm,
+    chunkIds,
+  }));
+}
+
+/** Drop a result when a better one has the same normalized name within DUPLICATE_KM. */
+function withoutDuplicates<T extends { facts: Candidate["place"] }>(ranked: T[]): T[] {
+  const kept: { name: string; at: Candidate["place"] }[] = [];
+  return ranked.filter(({ facts }) => {
+    const name = normalize(facts.name);
+    if (kept.some((k) => k.name === name && haversineKm(k.at, facts) <= DUPLICATE_KM)) {
+      return false;
+    }
+    kept.push({ name, at: facts });
+    return true;
+  });
 }

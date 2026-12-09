@@ -28,6 +28,7 @@ export type ParsedQuery = {
 };
 
 export type PlaceFacts = {
+  name: string;
   lat: number;
   lon: number;
   attributes: Record<string, string | boolean>;

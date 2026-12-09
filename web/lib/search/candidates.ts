@@ -16,6 +16,7 @@ type Row = {
   place_id: string;
   chunk_id: string;
   score: number;
+  name: string;
   lat: number;
   lon: number;
   attributes: Record<string, string | boolean>;
@@ -37,6 +38,7 @@ function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
     score: Number(row.score),
     bestChunkId: Number(row.chunk_id),
     place: {
+      name: row.name,
       lat: row.lat,
       lon: row.lon,
       attributes: row.attributes ?? {},
@@ -63,7 +65,8 @@ export async function lexicalCandidates(
        select replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery as query
      ), best as (
        select distinct on (c.place_id) c.place_id, c.id as chunk_id,
-              ts_rank_cd(c.tsv, q.query) as score, p.lat, p.lon, p.attributes, p.rating
+              ts_rank_cd(c.tsv, q.query) as score, p.name, p.lat, p.lon, p.attributes,
+              p.rating
        from q, chunk c
        join place p on p.id = c.place_id
        where c.index_version = $2 and c.tsv @@ q.query
@@ -99,7 +102,7 @@ export async function denseCandidates(
     const { rows } = await client.query<Row>(
       `with nearest as materialized (
          select c.id, c.place_id, c.embedding <=> $1::vector as distance,
-                p.lat, p.lon, p.attributes, p.rating
+                p.name, p.lat, p.lon, p.attributes, p.rating
          from chunk c
          join place p on p.id = c.place_id
          where c.index_version = $2
@@ -108,11 +111,11 @@ export async function denseCandidates(
          limit $7
        ), best as (
          select distinct on (place_id) place_id, id as chunk_id, distance,
-                lat, lon, attributes, rating
+                name, lat, lon, attributes, rating
          from nearest
          order by place_id, distance, id
        )
-       select place_id, chunk_id, 1 - distance as score, lat, lon, attributes, rating
+       select place_id, chunk_id, 1 - distance as score, name, lat, lon, attributes, rating
        from best order by distance, place_id limit $8`,
       [vector, version, minLon, minLat, maxLon, maxLat, k * DENSE_OVERFETCH, k],
     );

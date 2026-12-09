@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { AREA, WEIGHTS, areaRadiusKm } from "./config";
 import { haversineKm } from "./geo";
-import { decay, rerank, rrf } from "./rank";
+import { DUPLICATE_KM, decay, rerank, rrf } from "./rank";
 import type { Candidate, ParsedQuery } from "./types";
 
-const facts = { lat: 42.36, lon: -71.06, attributes: {}, rating: null };
+const facts = { name: "Test Place", lat: 42.36, lon: -71.06, attributes: {}, rating: null };
 
 function cand(placeId: number, rank: number, source: Candidate["source"] = "lexical"): Candidate {
-  return { placeId, rank, source, score: 1 / rank, bestChunkId: placeId * 10 + rank, place: facts };
+  const place = { ...facts, name: `Place ${placeId}` };
+  return { placeId, rank, source, score: 1 / rank, bestChunkId: placeId * 10 + rank, place };
 }
 
 const pq: ParsedQuery = {
@@ -95,5 +96,22 @@ describe("rank", () => {
     expect(areaRadiusKm({ name: "p", lat: 0, lon: 0, radiusKm: null })).toBe(AREA.pointRadiusKm);
     expect(areaRadiusKm({ name: "s", lat: 0, lon: 0, radiusKm: 0.01 })).toBe(AREA.pointRadiusKm);
     expect(areaRadiusKm({ name: "b", lat: 0, lon: 0, radiusKm: 2 })).toBe(2);
+  });
+
+  it("rerank keeps one of a place listed twice", () => {
+    const at = (placeId: number, rank: number, name: string, northKm: number): Candidate => ({
+      ...cand(placeId, rank),
+      place: { ...facts, name, lat: facts.lat + northKm / 111.32 },
+    });
+    const lists = [
+      [
+        at(1, 1, "Blank Street Coffee", 0),
+        at(2, 2, "Blank Street Coffee", 0.025), // 25 m away: the same shop twice
+        at(3, 3, "Blank Street Coffee", 0.4), // another branch
+        at(4, 4, "Corner Cafe", 0), // a different place at the same spot
+        at(5, 5, "blank street coffee!", DUPLICATE_KM / 2), // names compare normalized
+      ],
+    ];
+    expect(rerank(lists, pq, null, WEIGHTS).map((r) => r.placeId)).toEqual([1, 3, 4]);
   });
 });
