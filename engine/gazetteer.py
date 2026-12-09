@@ -112,7 +112,9 @@ def km_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 def outline_center(rings: list[list[tuple[float, float]]]) -> tuple[float, float, float]:
     """(lat, lon, radius km) of outer rings of (lat, lon) points: the area-weighted centroid
-    on a local flat projection, and the distance to the farthest corner."""
+    on a local flat projection, and the radius of a circle with the same area (the
+    farthest corner would over-cover long shapes). With no area, the corners' mean and
+    the farthest corner."""
     lat0, lon0 = rings[0][0]
     k = math.cos(math.radians(lat0))
     total = cx = cy = 0.0
@@ -123,15 +125,15 @@ def outline_center(rings: list[list[tuple[float, float]]]) -> tuple[float, float
             total += cross
             cx += (x1 + x2) * cross
             cy += (y1 + y2) * cross
-    if abs(total) < 1e-14:  # no area (a line or a point): the corners' mean
+    if abs(total) < 1e-14:  # no area (a line or a point)
         corners = [p for ring in rings for p in ring]
         lat = sum(p[0] for p in corners) / len(corners)
         lon = sum(p[1] for p in corners) / len(corners)
-    else:
-        lat = lat0 + cy / (3 * total)
-        lon = lon0 + cx / (3 * total) / k
-    radius = max(km_between(lat, lon, a, b) for ring in rings for a, b in ring)
-    return lat, lon, radius
+        return lat, lon, max(km_between(lat, lon, a, b) for a, b in corners)
+    lat = lat0 + cy / (3 * total)
+    lon = lon0 + cx / (3 * total) / k
+    area_km2 = abs(total) / 2 * KM_PER_DEG_LAT**2
+    return lat, lon, math.sqrt(area_km2 / math.pi)
 
 
 def area_features(source: Path, box: tuple[float, float, float, float]) -> list[dict]:

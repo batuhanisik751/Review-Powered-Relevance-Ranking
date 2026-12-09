@@ -102,16 +102,16 @@ def test_area_features_from_osm():
     assert len(found["Fixture Bay"]) == 2  # a point and a closed way
     way = next(f for f in found["Fixture Bay"] if f["radius_km"] is not None)
     assert km_between(way["lat"], way["lon"], *offset(0, -3)) < 0.05  # a 2 km square
-    assert way["radius_km"] == pytest.approx(math.sqrt(2), abs=0.02)
+    assert way["radius_km"] == pytest.approx(math.sqrt(4 / math.pi), abs=0.02)  # same area
     (relation,) = found["Fixture-Kenmore"]  # a multipolygon: a 1 km square
     assert km_between(relation["lat"], relation["lon"], *offset(-3, 0)) < 0.05
-    assert relation["radius_km"] == pytest.approx(math.sqrt(0.5), abs=0.02)
+    assert relation["radius_km"] == pytest.approx(math.sqrt(1 / math.pi), abs=0.02)
 
 
 def test_merge_areas_prefers_outlines_and_drops_ambiguous_names():
     areas, ambiguous = merge_areas(area_features(AREAS, BOX))
     assert ambiguous == ["twin corner"]  # two points 6+ km apart
-    assert areas["fixture bay"]["radius_km"] == pytest.approx(math.sqrt(2), abs=0.02)
+    assert areas["fixture bay"]["radius_km"] == pytest.approx(math.sqrt(4 / math.pi), abs=0.02)
     assert areas["fixture square"]["radius_km"] is None
 
 
