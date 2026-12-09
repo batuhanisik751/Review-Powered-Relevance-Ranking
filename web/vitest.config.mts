@@ -8,6 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    globalSetup: ["./tests/global-setup.ts"],
     include: ["**/*.test.ts", "**/*.test.tsx"],
     exclude: ["node_modules/**", "node_modules.nosync/**", ".next/**"],
   },

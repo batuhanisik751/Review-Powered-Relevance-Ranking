@@ -1,0 +1,108 @@
+{
+ "note": "Made-up places for the web search tests (the repo's own, MIT). Offsets are from Boston's center in config/cities.json; engine db seed-test loads them into a database whose name ends in _test.",
+ "places": [
+  {
+   "offset": "3 km N",
+   "source_id": "overture",
+   "source_place_id": "seed-burger",
+   "name": "Green Patty Burger Bar",
+   "lat": 42.385783,
+   "lon": -71.05783,
+   "categories": [
+    "burger_restaurant"
+   ],
+   "attributes": {
+    "vegan": true
+   },
+   "address": "10 Fixture Street"
+  },
+  {
+   "offset": "1 km E",
+   "source_id": "overture",
+   "source_place_id": "seed-repair",
+   "name": "Quick Fix Auto Repair",
+   "lat": 42.358834,
+   "lon": -71.045674,
+   "categories": [
+    "automotive_repair"
+   ],
+   "address": "20 Fixture Street"
+  },
+  {
+   "offset": "0.5 km S",
+   "source_id": "overture",
+   "source_place_id": "seed-cafe",
+   "name": "Corner Byte Cafe",
+   "lat": 42.354342,
+   "lon": -71.05783,
+   "categories": [
+    "cafe"
+   ],
+   "attributes": {
+    "wifi": true,
+    "outdoor_seating": true
+   },
+   "address": "30 Fixture Street"
+  },
+  {
+   "offset": "2 km W",
+   "source_id": "overture",
+   "source_place_id": "seed-pizza",
+   "name": "Slice Theory Pizza",
+   "lat": 42.358834,
+   "lon": -71.082144,
+   "categories": [
+    "pizza_restaurant"
+   ],
+   "attributes": {
+    "takeout": true
+   },
+   "address": "40 Fixture Street"
+  },
+  {
+   "offset": "8 km S",
+   "source_id": "overture",
+   "source_place_id": "seed-noodles",
+   "name": "Long Thread Noodle House",
+   "lat": 42.286969,
+   "lon": -71.05783,
+   "categories": [
+    "noodles_restaurant"
+   ],
+   "address": "50 Fixture Street"
+  },
+  {
+   "offset": "1.5 km N",
+   "source_id": "wikivoyage",
+   "source_place_id": "Test/Page#Lantern Room",
+   "name": "Lantern Room",
+   "lat": 42.372308,
+   "lon": -71.05783,
+   "categories": [
+    "bar"
+   ]
+  },
+  {
+   "offset": "30 km W, outside the widened box",
+   "source_id": "overture",
+   "source_place_id": "seed-far",
+   "name": "Far Field Vegan Burger",
+   "lat": 42.358834,
+   "lon": -71.422533,
+   "categories": [
+    "burger_restaurant"
+   ],
+   "attributes": {
+    "vegan": true
+   }
+  }
+ ],
+ "texts": [
+  {
+   "source_id": "wikivoyage",
+   "source_place_id": "Test/Page#Lantern Room",
+   "kind": "description",
+   "text": "A candlelit cocktail bar in a former lamp workshop. Good for a quiet date: small plates, a long whiskey list, and jazz records on Thursdays."
+  }
+ ]
+}

@@ -1,0 +1,109 @@
+import type { Pool } from "pg";
+
+import { DEFAULT_CITY, WEIGHTS } from "./config";
+import { widenedBox, type Box } from "./geo";
+import type { Candidate, ParsedQuery } from "./types";
+
+// First-stage retrieval: full-text and vector candidates, each with the place's best
+// chunk. Both take the index version from the caller (one liveVersion() per search), so
+// the two lists never mix versions if a build switches versions mid-request.
+
+export const DEFAULT_K = 100;
+export const DENSE_OVERFETCH = 3; // chunks fetched per wanted place, before keeping one each
+export const HNSW_EF_SEARCH = 400;
+
+type Row = { place_id: string; chunk_id: string; score: number };
+
+/** The widened box of the query's city, or of the default city. */
+export function searchBox(pq: ParsedQuery): Box {
+  return widenedBox(pq.city ?? DEFAULT_CITY, WEIGHTS.freeRadiusKm);
+}
+
+function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
+  return rows.map((row, i) => ({
+    placeId: Number(row.place_id),
+    source,
+    rank: i + 1,
+    score: Number(row.score),
+    bestChunkId: Number(row.chunk_id),
+  }));
+}
+
+/**
+ * Postgres full-text search. Query words are ORed (plainto_tsquery's ANDs become ORs),
+ * so a long query still finds places that match some of it; ts_rank_cd ranks places that
+ * match more words, closer together, higher. A stopword-only query matches nothing.
+ */
+export async function lexicalCandidates(
+  db: Pool,
+  pq: ParsedQuery,
+  version: number,
+  k = DEFAULT_K,
+): Promise<Candidate[]> {
+  if (!pq.matchText.trim()) return [];
+  const [minLon, minLat, maxLon, maxLat] = searchBox(pq);
+  const { rows } = await db.query<Row>(
+    `with q as (
+       select replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery as query
+     ), best as (
+       select distinct on (c.place_id) c.place_id, c.id as chunk_id,
+              ts_rank_cd(c.tsv, q.query) as score
+       from q, chunk c
+       join place p on p.id = c.place_id
+       where c.index_version = $2 and c.tsv @@ q.query
+         and p.lon between $3 and $5 and p.lat between $4 and $6
+       order by c.place_id, score desc, c.id
+     )
+     select place_id, chunk_id, score from best order by score desc, place_id limit $7`,
+    [pq.matchText, version, minLon, minLat, maxLon, maxLat, k],
+  );
+  return toCandidates(rows, "lexical");
+}
+
+/**
+ * pgvector cosine search over chunks: fetches DENSE_OVERFETCH * k nearest chunks in the
+ * box, keeps each place's nearest, and scores it 1 - cosine distance.
+ */
+export async function denseCandidates(
+  db: Pool,
+  vec: Float32Array,
+  pq: ParsedQuery,
+  version: number,
+  k = DEFAULT_K,
+): Promise<Candidate[]> {
+  const [minLon, minLat, maxLon, maxLat] = searchBox(pq);
+  const vector = `[${Array.from(vec).join(",")}]`;
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    // SET LOCAL lasts until commit, so these never leak to the pool's other requests.
+    // The iterative scan keeps the HNSW index returning rows when the box filters many out.
+    await client.query(`set local hnsw.ef_search = ${HNSW_EF_SEARCH}`);
+    await client.query("set local hnsw.iterative_scan = relaxed_order");
+    const { rows } = await client.query<Row>(
+      `with nearest as materialized (
+         select c.id, c.place_id, c.embedding <=> $1::vector as distance
+         from chunk c
+         join place p on p.id = c.place_id
+         where c.index_version = $2
+           and p.lon between $3 and $5 and p.lat between $4 and $6
+         order by c.embedding <=> $1::vector
+         limit $7
+       ), best as (
+         select distinct on (place_id) place_id, id as chunk_id, distance
+         from nearest
+         order by place_id, distance, id
+       )
+       select place_id, chunk_id, 1 - distance as score
+       from best order by distance, place_id limit $8`,
+      [vector, version, minLon, minLat, maxLon, maxLat, k * DENSE_OVERFETCH, k],
+    );
+    await client.query("commit");
+    return toCandidates(rows, "dense");
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
