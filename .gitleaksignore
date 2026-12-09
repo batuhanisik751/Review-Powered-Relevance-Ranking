@@ -1,0 +1,10 @@
+# Reviewed false positives, one exact finding each (commit:file:rule:line).
+# config/models.json pins public Hugging Face model files by sha256. The rule
+# generic-api-key fires on the hashes keyed "tokenizer.json" and
+# "tokenizer_config.json" ("token" in the key); they are checksums, not credentials.
+89011d7eb6524d43db52ba1067a7b59ebd51d17c:config/models.json:generic-api-key:23
+89011d7eb6524d43db52ba1067a7b59ebd51d17c:config/models.json:generic-api-key:24
+89011d7eb6524d43db52ba1067a7b59ebd51d17c:config/models.json:generic-api-key:46
+89011d7eb6524d43db52ba1067a7b59ebd51d17c:config/models.json:generic-api-key:47
+89011d7eb6524d43db52ba1067a7b59ebd51d17c:config/models.json:generic-api-key:71
+89011d7eb6524d43db52ba1067a7b59ebd51d17c:config/models.json:generic-api-key:72
