@@ -37,6 +37,8 @@ FINALISTS = 3
 JUDGED_MIN = 0.9  # decision 5.4: below this a finalist's new places get labeled
 NAME = re.compile(r"[a-z0-9][a-z0-9_.-]*")
 FILE_KEYS = {"id", "task", "question", "variants"}
+# The settings that take a word, and the words the search API accepts.
+CHOICES = {"chunkAggregation": ("best", "mean3"), "decayShape": ("exp", "linear", "gauss")}
 VARIANT_KEYS = {"name", "mode", "model", "weights"}
 
 
@@ -88,7 +90,7 @@ class ExperimentResult:
     needs_labels: list[str]  # finalists with judged@10 under JUDGED_MIN
 
 
-def _weight_problems(weights, where: str) -> list[str]:
+def weight_problems(weights, where: str) -> list[str]:
     """Keys must be config/weights.json's (notes aside) with a value of the same kind."""
     if not isinstance(weights, dict):
         return [f"{where}: weights must be a mapping"]
@@ -105,14 +107,16 @@ def _weight_problems(weights, where: str) -> list[str]:
             for sub, sub_value in value.items():
                 if sub.endswith("note") or sub not in default:
                     problems.append(f"{where}: weights.{key}.{sub} is not in config/weights.json")
-                elif not _same_kind(sub_value, default[sub]):
+                elif not same_kind(sub_value, default[sub]):
                     problems.append(f"{where}: weights.{key}.{sub} must be like {default[sub]!r}")
-        elif not _same_kind(value, default):
+        elif not same_kind(value, default):
             problems.append(f"{where}: weights.{key} must be like {default!r}")
+        elif key in CHOICES and value not in CHOICES[key]:
+            problems.append(f"{where}: weights.{key} must be one of {', '.join(CHOICES[key])}")
     return problems
 
 
-def _same_kind(value, default) -> bool:
+def same_kind(value, default) -> bool:
     if isinstance(default, bool) or isinstance(value, bool):
         return type(value) is type(default)
     if isinstance(default, int | float):
@@ -166,7 +170,7 @@ def load_experiment(path: Path) -> Experiment:
         if model not in model_keys:
             problems.append(f"{where}: model {model!r} is not in config/models.json")
         weights = item.get("weights") or {}
-        problems += _weight_problems(weights, where)
+        problems += weight_problems(weights, where)
         variants.append(Variant(str(name), str(mode), str(model), weights))
     if len(raw_variants) < 2:
         problems.append("an experiment needs at least 2 variants (the first is the control)")

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
+import math
 import sys
 import tempfile
 from contextlib import nullcontext
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -20,9 +23,11 @@ from engine.eval.experiments import (
     log_line,
     run_experiment,
     update_log,
+    version_for,
 )
 from engine.eval.gate import MAX_DROP, index_versions, run_gate
 from engine.eval.label import order_items, run_session, terminal_key_reader, terminal_show
+from engine.eval.metrics import paired_bootstrap, per_query
 from engine.eval.places import PlaceCard, alias_map, place_cards, place_names
 from engine.eval.pool import (
     POOL_DEPTH,
@@ -58,10 +63,12 @@ from engine.eval.systems import (
     check_eval_mode,
     check_versions,
     load_run,
+    run_api,
     run_stamp,
     run_systems,
     save_run,
 )
+from engine.eval.tune import coordinate_search, load_tune, tune_log_line
 
 RUNS_DIR = EVAL_DIR / "runs"
 REPORTS_DIR = EVAL_DIR / "reports"
@@ -141,6 +148,16 @@ def add_parser(commands) -> None:
     # Smoke tests: another query file writes runs, the pool and no log to a temp folder.
     experiment.add_argument("--queries", type=Path, default=QUERIES_PATH, help=argparse.SUPPRESS)
     experiment.add_argument("--qrels", type=Path, default=QRELS_PATH, help=argparse.SUPPRESS)
+    tune = ev_commands.add_parser(
+        "tune", help="search the weights on dev, one setting at a time (Task 5.4)"
+    )
+    tune.add_argument(
+        "file", type=Path, help="a tune file, such as eval/experiments/5.4-weights.yaml"
+    )
+    tune.add_argument("--base-url", help="use a running server started with EVAL_MODE=1")
+    tune.add_argument("--skip-build", action="store_true", help="reuse the last npm build")
+    tune.add_argument("--queries", type=Path, default=QUERIES_PATH, help=argparse.SUPPRESS)
+    tune.add_argument("--qrels", type=Path, default=QRELS_PATH, help=argparse.SUPPRESS)
 
 
 def _print_counts(queries) -> None:
@@ -370,8 +387,9 @@ def _eval_gate(args) -> int:
     return 0 if result.passed else 1
 
 
-def _eval_experiment(args) -> int:
-    exp = load_experiment(args.file)
+def _dev_set(args) -> tuple[list[Query], dict[str, dict[str, int]], Path | None]:
+    """The dev queries, the labels, and a temp folder for a smoke run (another query file)
+    or None for the real set, which must have dev labels. Test queries are never read."""
     queries = eval_queries(args.queries, "dev")
     if not queries:
         raise QuerySetError(f"no dev queries in {args.queries}")
@@ -379,7 +397,12 @@ def _eval_experiment(args) -> int:
     real = args.queries.resolve() == QUERIES_PATH.resolve()
     if real and not any(labels.get(q.id) for q in queries):
         raise QuerySetError("no labels for the dev queries yet; grade them first (make label)")
-    smoke = None if real else Path(tempfile.mkdtemp(prefix="rprr-eval-smoke-"))
+    return queries, labels, None if real else Path(tempfile.mkdtemp(prefix="rprr-eval-smoke-"))
+
+
+def _eval_experiment(args) -> int:
+    exp = load_experiment(args.file)
+    queries, labels, smoke = _dev_set(args)
     runs_dir = EXPERIMENT_RUNS_DIR if smoke is None else smoke / "runs"
     with _connect() as conn, server_for(args.base_url, args.skip_build) as url:
         check_eval_mode(url)
@@ -412,8 +435,82 @@ def _eval_experiment(args) -> int:
     return 0
 
 
+def _eval_tune(args) -> int:
+    spec = load_tune(args.file)
+    queries, labels, smoke = _dev_set(args)
+    dev_ids = {q.id for q in queries}
+    by_weights: dict[str, dict[str, float]] = {}  # weights -> per-query nDCG@10
+    with _connect() as conn, server_for(args.base_url, args.skip_build) as url:
+        check_eval_mode(url)
+        version = version_for(conn, spec.model)
+        mapped, _ = canonical(labels, alias_map(conn, version))
+        qrels = {q: g for q, g in mapped.items() if q in dev_ids}
+        last: list[Run] = []
+
+        def score(weights: dict) -> float:
+            run = run_api(
+                url,
+                spec.mode,
+                queries,
+                RUN_K,
+                index_version=version,
+                weights=weights,
+                model=spec.model,
+            )
+            last[:] = [run]
+            ndcg = per_query(run.results, qrels)["ndcg@10"]
+            by_weights[json.dumps(weights, sort_keys=True)] = ndcg
+            mean = sum(ndcg.values()) / len(ndcg) if ndcg else math.nan
+            print(f"  run {len(by_weights)}: dev nDCG@10 {_fmt(mean)}", flush=True)
+            return mean
+
+        print(f"{spec.id}: {spec.question} ({spec.mode}, {spec.model}, index version {version})")
+        result = coordinate_search(score, spec.start, spec.params, spec.min_gain, spec.rounds)
+    start = by_weights[json.dumps(spec.start, sort_keys=True)]
+    best = by_weights[json.dumps(result.best, sort_keys=True)]
+    common = sorted(set(start) & set(best))
+    delta = paired_bootstrap([best[q] for q in common], [start[q] for q in common])
+    run = last[0]
+    line = tune_log_line(
+        spec, result, delta, date=run.created_at[:10], git_sha=run.git_sha, queries=len(start)
+    )
+    out = (args.file.parent if smoke is None else smoke) / f"{args.file.stem}.result.json"
+    out.write_text(
+        json.dumps(
+            {
+                "id": spec.id,
+                "created_at": run.created_at,
+                "git_sha": run.git_sha,
+                "index_version": version,
+                "mode": spec.mode,
+                "model": spec.model,
+                "queries": len(start),
+                "min_gain": spec.min_gain,
+                "rounds": spec.rounds,
+                "fixed": spec.fixed,
+                "start": spec.start,
+                "start_score": result.start_score,
+                "best": result.best,
+                "best_score": result.best_score,
+                "delta_vs_start": asdict(delta),
+                "steps": [asdict(s) for s in result.steps],
+            },
+            indent=1,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"\n{line}\n\nresult: {out}")
+    if smoke is None:
+        update_log(EVAL_MD, line, spec.id)
+        print(f"logged in {EVAL_MD}")
+    print("config/weights.json is unchanged; the freeze (Task 5.6) writes the winning weights")
+    return 0
+
+
 def _fmt(value: float | None) -> str:
-    return "—" if value is None else f"{value:.3f}"
+    return "—" if value is None or math.isnan(value) else f"{value:.3f}"
 
 
 def run(args) -> int:
@@ -424,6 +521,8 @@ def run(args) -> int:
             return _eval_run(args)
         if args.eval_command == "experiment":
             return _eval_experiment(args)
+        if args.eval_command == "tune":
+            return _eval_tune(args)
         if args.eval_command == "pool":
             return _eval_pool(args)
         if args.eval_command == "label":

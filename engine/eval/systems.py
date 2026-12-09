@@ -129,16 +129,21 @@ def _params(
     return params
 
 
-def effective_weights(overrides: dict | None = None) -> dict:
-    """config/weights.json with the overrides applied (the area's keys one by one), as the
-    search API applies them."""
-    weights = load_json_config("weights")
+def merge_weights(base: dict, overrides: dict | None = None) -> dict:
+    """base with the overrides applied, the area's keys one by one, as the search API
+    applies them; base is not changed."""
+    weights = {k: dict(v) if isinstance(v, dict) else v for k, v in base.items()}
     for key, value in (overrides or {}).items():
-        if key == "area" and isinstance(value, dict):
-            weights["area"] = {**weights["area"], **value}
+        if isinstance(value, dict) and isinstance(weights.get(key), dict):
+            weights[key] = {**weights[key], **value}
         else:
             weights[key] = value
     return weights
+
+
+def effective_weights(overrides: dict | None = None) -> dict:
+    """config/weights.json with the overrides applied."""
+    return merge_weights(load_json_config("weights"), overrides)
 
 
 def run_api(
