@@ -2,7 +2,7 @@
 
 This page records how the search is measured and what the numbers are. The numbers come from `engine eval run`; the commands are in the README's Evaluation section.
 
-**Status (2026-12-08):** the tools are built and tested. The query set and the labels are being written, so there are no numbers yet. The dev results go here once every system's judged@10 is at least 0.9.
+**Status (2026-12-09):** the tools, including Phase 5's experiment, tuning and latency commands, are built and tested. The query set and the labels are being written, so there are no numbers yet. The dev results go here once every system's judged@10 is at least 0.9.
 
 ## Method
 
@@ -33,11 +33,27 @@ None yet; see Status.
 
 ## Experiment log
 
-One line per Phase 5 experiment (`engine eval experiment`), dev split only, newest result per experiment. nDCG@10 is shown with its 95% bootstrap interval; each variant's Δ is paired against the control.
+One line per Phase 5 experiment (`engine eval experiment`, and `engine eval tune` for the weights), dev split only, newest result per experiment. nDCG@10 is shown with its 95% bootstrap interval; each variant's Δ is paired against the control.
+
+- **The same data:** a variant on another embedding model runs on an experiment index version built from the live version's snapshots, so the model is the only difference. Each variant's labels are read through its own version's alias map.
+- **Places no one graded (decision 5.4):** an unlabeled place counts as not relevant, which favors the systems that made the pool. So the 3 best variants of an experiment (its finalists) are checked: any with judged@10 under 0.9 has its new top-10 places pooled (`--pool-finalists`) and graded, and the experiment is run again before a winner is picked.
+- **Weights:** one setting at a time from `config/weights.json`, kept only for a dev nDCG@10 gain of at least 0.01, at most 2 rounds. With 40 dev queries a smaller gain is likely noise.
 
 <!-- experiments:start -->
 _None yet._
 <!-- experiments:end -->
+
+## Frozen configuration
+
+Pending: the weights, embedding model and settings chosen from the experiment log, written into `config/weights.json` and `config/models.json` at the end of Phase 5, with the reasons in docs/DECISIONS.md.
+
+## Test results
+
+Pending: the 20 test queries, run once with the frozen configuration (`engine eval run --split test --final`): every system's metrics with 95% intervals and the paired difference from the 2025 baseline (`legacy_minilm_location`). The result is published here whichever way it falls (decision 5.3). A second test run needs a reason, which its report prints.
+
+## Latency
+
+Budget (decision 5.2): warm p95 under 500 ms over 200 hybrid requests (`engine eval latency`), measured on the deployed site. Pending: measured on the deployed database in Phase 8. The wake-up, the first request after the free database has idled, is measured and reported apart, since the free tier suspends the database when idle.
 
 ## Limits
 
@@ -45,3 +61,4 @@ _None yet._
 - Recall@50 only counts the relevant places that some system put in its top 10. A relevant place that no system found stays unknown.
 - Pool depth 10 means places that a system ranks 11th to 50th are usually unlabeled. That affects Recall@50 more than the top-10 metrics.
 - The test split is untouched until the end of Phase 5, so these numbers will be dev numbers, used for tuning.
+- 40 dev queries can tell apart only large differences. Experiments are dev-only, and tuning on them overfits a little; the test split is the honest number.
