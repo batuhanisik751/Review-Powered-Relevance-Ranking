@@ -77,19 +77,37 @@ const center = { lat: 42.3588336, lon: -71.0578303 };
 const weights = encodeURIComponent(JSON.stringify({ dist: 0, rel: 2 }));
 
 describe("GET /api/v1/search", () => {
-  it("production ignores eval params", async () => {
+  it("production refuses eval params in a URL and ignores them in a body", async () => {
     vi.stubEnv("EVAL_MODE", "");
-    const { status, body } = await get(`q=pizza&mode=dense&weights=${weights}&indexVersion=999999`);
-    expect(status).toBe(200);
-    expect(body.results[0].name).toBe("Slice Theory Pizza");
+    for (const query of ["q=pizza&mode=dense", `q=pizza&weights=${weights}`, "q=pizza&indexVersion=999999"]) {
+      expectError(await get(query), 422, "validation_failed", query);
+    }
+    expect(search).not.toHaveBeenCalled();
+    expect((await post({ q: "pizza", mode: "dense", weights: { rel: 2 }, indexVersion: 999999 })).status).toBe(200);
     const req = vi.mocked(search).mock.calls[0][0];
     expect(req.mode).toBeUndefined();
     expect(req.weights).toBeUndefined();
     expect(req.indexVersion).toBeUndefined();
-    // Malformed eval params are ignored too, not errors.
-    expect((await get("q=pizza&mode=fast&weights=nope")).status).toBe(200);
+    // Malformed eval fields in a body are ignored too, not errors.
     expect((await post({ q: "pizza", mode: "fast", weights: "nope", indexVersion: -1 })).status).toBe(200);
   }, 30_000);
+
+  it("unknown or repeated URL parameters give 422, so one search has one URL", async () => {
+    for (const query of ["q=pizza&foo=bar", "q=pizza&_=1", "q=pizza&q=tacos", "q=pizza&limit=5&limit=6", "q=pizza&City=boston"]) {
+      expectError(await get(query), 422, "validation_failed", query);
+    }
+    expect((await get("q=pizza&foo=bar")).body.error.message).toContain('"foo"');
+    // Other spellings of a location are still a location in the URL.
+    for (const query of ["q=pizza&latitude=42.3&longitude=-71", "q=pizza&LAT=42.36", "q=pizza&lng=-71", "q=pizza&Radius_KM=2"]) {
+      expectError(await get(query), 422, "location_in_url", query);
+    }
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("a negative limit or offset names the allowed range", async () => {
+    expect((await get("q=pizza&limit=-1")).body.error.message).toContain("from 1 to 50");
+    expect((await get("q=pizza&offset=-1")).body.error.message).toContain("0 or more");
+  });
 
   it("eval mode accepts mode and weights", async () => {
     vi.stubEnv("EVAL_MODE", "1");
@@ -148,7 +166,8 @@ describe("GET /api/v1/search", () => {
     ).rows[0].id;
     try {
       vi.stubEnv("EVAL_MODE", "");
-      const prod = await get(`q=pizza&indexVersion=${made}`);
+      expectError(await get(`q=pizza&indexVersion=${made}`), 422, "validation_failed");
+      const prod = await post({ q: "pizza", indexVersion: Number(made) });
       expect(prod.status).toBe(200);
       expect(prod.body.indexVersion).not.toBe(Number(made));
       expect(prod.body.results[0].name).toBe("Slice Theory Pizza");
@@ -307,6 +326,27 @@ describe("GET /api/v1/search", () => {
 });
 
 describe("POST /api/v1/search", () => {
+  it("a body that isn't UTF-8 gives 400", async () => {
+    const bytes = new Uint8Array([...Buffer.from('{"q": "caf'), 0xe9, ...Buffer.from('"}')]); // Latin-1 é
+    const request = new NextRequest("http://localhost/api/v1/search", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: bytes,
+    });
+    const a = await answer(await POST(request));
+    expectError(a, 400, "bad_request");
+    expect(a.body.error.message).toContain("UTF-8");
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("null optional fields count as absent", async () => {
+    const nulls = { city: null, lat: null, lon: null, radius_km: null, limit: null, offset: null };
+    const a = await post({ q: "pizza", ...nulls });
+    expect(a.status).toBe(200);
+    expect(a.body.results[0].name).toBe("Slice Theory Pizza");
+    expect(vi.mocked(search).mock.calls[0][0]).toEqual({ q: "pizza" });
+  }, 30_000);
+
   it("lat without lon gives 422", async () => {
     const a = await post({ q: "pizza", lat: 42.36 });
     expectError(a, 422, "validation_failed");

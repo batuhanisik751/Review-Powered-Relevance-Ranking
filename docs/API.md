@@ -14,7 +14,7 @@ The site's JSON API, under `/api/v1`. Locally, `make web` serves it at `http://l
 
 ## Search
 
-`GET /api/v1/search?q=...` for a search without a location; `POST /api/v1/search` with a JSON body (`Content-Type: application/json`, at most 4,096 bytes) for one with a location. A location is never accepted in a URL: a `GET` with `lat`, `lon` or `radius_km` gets a 422 `location_in_url`. That keeps a visitor's location out of URLs, request logs and the CDN cache (decision 6.3).
+`GET /api/v1/search?q=...` for a search without a location; `POST /api/v1/search` with a JSON body (`Content-Type: application/json`, at most 4,096 bytes) for one with a location. A location is never accepted in a URL: a `GET` with `lat`, `lon` or `radius_km` (or `latitude`, `longitude`, `lng`, `long`, `radius`, in any case) gets a 422 `location_in_url`. That keeps a visitor's location out of URLs, request logs and the CDN cache (decision 6.3).
 
 | Field | |
 |---|---|
@@ -25,7 +25,7 @@ The site's JSON API, under `/api/v1`. Locally, `make web` serves it at `http://l
 | `limit` | Optional. 1 to 50 results, default 20. |
 | `offset` | Optional. Results to skip, 0 or more; `offset + limit` is at most 100. |
 
-In a `GET`, a blank field (`city=`) counts as absent. In a `POST`, numbers are JSON numbers and other fields are ignored.
+In a `GET`, a blank field (`city=`) counts as absent, and a parameter that isn't in this table, or one given twice, gets a 422 `validation_failed`: each search has one URL in the CDN cache. In a `POST`, numbers are JSON numbers, `null` counts as absent, the body must be UTF-8, and other fields are ignored.
 
 ```bash
 curl "http://localhost:3000/api/v1/search?q=pizza+in+the+north+end&limit=2"
@@ -72,13 +72,13 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
 ```
 
 - `query`: the search as asked (trimmed). `parsed`: what was understood: the text matched, the city, the neighborhood or square searched around (`area`, or null), the attributes asked for, and whether "near me" was said.
-- `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version.
+- `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text, in UTF-16 code units as JavaScript counts them: `text.slice(start, end)`; a Python client converts, since an emoji counts as two). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version.
 - `total`: how many places were ranked, at most 100; page through them with `offset`.
 - `notice`, only when there are no results: `{code, message}` with code `city_not_covered` (the query names a place outside the covered cities), `empty_query` (nothing to search for) or `no_matches`. The message can be shown as it is.
 - `hints`: `lexical_only` (keyword matching only: embedding the query or the vector search failed), `location_needed` ("near me" with no location), `location_outside_city` (the location is outside every covered city, so the default city was searched) or `loose_matches` (no word of the query matched any place, so every result came from meaning alone and may be only loosely related).
 - `indexVersion`, `embedModel`, `dataAsOf` (the newest record date per source) and `supportedCities`.
 
-For "tacos in san francisco" the answer has no results and `"notice": {"code": "city_not_covered", "message": "\"san francisco\" isn't covered yet. Search covers Boston."}`, with status 200.
+For "tacos in san francisco" the answer has no results and `"notice": {"code": "city_not_covered", "message": "\"san francisco\" isn't covered yet. Search covers the Boston area: Boston and parts of the towns around it."}`, with status 200. A radius search from a location outside the covered area answers `no_matches` with a message saying so, and the hint `location_outside_city`.
 
 ## Places
 
@@ -88,7 +88,7 @@ The answer has the place's `key`, `name`, `categories`, `address`, `city`, `regi
 
 ## Cities, health and metrics
 
-- `GET /api/v1/cities`: `{"cities": [...]}`, each with `slug`, `name`, `region`, `country`, `center` (`lat`, `lon`), `bbox` (`minLon`, `minLat`, `maxLon`, `maxLat`) and `dataAsOf`.
+- `GET /api/v1/cities`: `{"cities": [...]}`, each with `slug`, `name`, `coverage` (what search covers, to show as it is: "the Boston area: Boston and parts of the towns around it", since the city's box takes in parts of Cambridge, Somerville, Brookline, Quincy and other towns), `region`, `country`, `center` (`lat`, `lon`), `bbox` (`minLon`, `minLat`, `maxLon`, `maxLat`) and `dataAsOf`.
 - `GET /api/v1/health`: `{"status": "ok", "db": "ok", "indexVersion": 3, "dataAsOf": {...}}`; 503 while the database is unreachable or no index version is live.
 - `GET /api/v1/metrics`: the file `engine eval run` writes on the real query set (`web/data/metrics.json`). `{"status": "pending"}` until the first run; then `{"status": "ready", "splits": {"dev": ..., "test": ...}}`, each split with `createdAt`, `gitSha`, `indexVersion`, `queries` (how many were scored), `baseline` and `systems`: each system's nDCG@10, MRR@10, P@5, Recall@50 and judged@10 as `{mean, ciLow, ciHigh, n}` (95% bootstrap intervals; null where there is no value). It never touches the database, and changes only with a deploy.
 
@@ -102,9 +102,9 @@ Every error the API's handlers send is `{"error": {"code": "...", "message": "..
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `bad_request` | A POST body that isn't JSON, is over 4,096 bytes, or isn't sent as `application/json`; a place key that isn't valid URL encoding |
+| 400 | `bad_request` | A POST body that isn't JSON, isn't UTF-8, is over 4,096 bytes, or isn't sent as `application/json`; a place key that isn't valid URL encoding |
 | 404 | `not_found` | No place has that key |
-| 422 | `validation_failed` | A field is missing, of the wrong type or out of range; the message names it (`limit: ...`, `lat and lon go together`) |
+| 422 | `validation_failed` | A field is missing, of the wrong type or out of range; the message names it (`limit: ...`, `lat and lon go together`). Also an unknown or repeated URL parameter on a `GET` (search, places, `/cities`, `/metrics`) |
 | 422 | `location_in_url` | A `GET /search` with a non-blank `lat`, `lon` or `radius_km` (any of its values) |
 | 422 | `unknown_place` | Feedback on a key that isn't a place of the live index |
 | 500 | `internal` | Anything unexpected; details go to the server log only |
@@ -127,7 +127,7 @@ Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /sea
 
 ## Eval mode
 
-With `EVAL_MODE=1` (the eval harness's own server only), search also takes `mode` (`lexical`, `dense` or `hybrid`), `weights` (an object in a POST body, JSON text in a GET, overriding `config/weights.json`) and `indexVersion` (a live, building or experiment version id). Without it these fields are ignored. Eval-mode answers are never cached.
+With `EVAL_MODE=1` (the eval harness's own server only), search also takes `mode` (`lexical`, `dense` or `hybrid`), `weights` (an object in a POST body, JSON text in a GET, overriding `config/weights.json`) and `indexVersion` (a live, building or experiment version id). Without it they are refused in a `GET` (unknown parameters) and ignored in a `POST` body. Eval-mode answers are never cached.
 
 ## Attribution
 

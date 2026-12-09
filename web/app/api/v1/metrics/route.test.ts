@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { CDN_DAY } from "@/lib/api/cache";
@@ -22,7 +23,7 @@ const FILE = fileURLToPath(new URL("../../../../data/metrics.json", import.meta.
 
 describe("GET /api/v1/metrics", () => {
   it("metrics serves the file without the database", async () => {
-    const res = await GET();
+    const res = await GET(new NextRequest("http://localhost/api/v1/metrics"));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(CDN_DAY);
     const body = await res.json();

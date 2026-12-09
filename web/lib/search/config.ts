@@ -21,6 +21,10 @@ export const CITIES: City[] = citiesJson.cities.map((c) => ({
 
 export const DEFAULT_CITY: City = CITIES[0];
 
+/** What search covers, for messages: each city's area as it is ("the Boston area: …"), since
+ * a city's box takes in parts of the towns around it (decision C.5). */
+export const COVERAGE: string = citiesJson.cities.map((c) => c.coverage).join("; ");
+
 /** Phrases that ask for results near the user (config/query_words.json, shared with the eval). */
 export const NEAR_ME: string[] = queryWordsJson.near_me.map(normalize);
 

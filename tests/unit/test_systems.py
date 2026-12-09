@@ -47,7 +47,14 @@ class Stub:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 stub.calls.append(("GET", self.path))
-                self._answer({k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()})
+                params = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                unknown = sorted(set(params) & {"mode", "weights", "indexVersion"})
+                if not eval_mode and unknown:  # production refuses eval fields in a URL
+                    stub.requests.append(params)
+                    message = f'Unknown parameter "{unknown[0]}": GET /search takes q, city, ...'
+                    error = {"code": "validation_failed", "message": message}
+                    return self._send(422, {"error": error})
+                self._answer(params)
 
             def do_POST(self):
                 stub.calls.append(("POST", self.path))
@@ -222,7 +229,7 @@ def test_check_eval_mode_detects_production():
 
 def test_check_eval_mode_accepts_eval_server(stub):
     check_eval_mode(stub.url)
-    assert stub.requests[0]["mode"] == "bogus"
+    assert stub.requests[0]["mode"] == "lexical"  # a real eval field a production server refuses
 
 
 def test_test_split_needs_final(capsys):
