@@ -8,6 +8,7 @@ export type City = {
   bbox: [number, number, number, number]; // min lon, min lat, max lon, max lat
   center: [number, number]; // lat, lon
   aliases: string[];
+  regionWords: string[]; // its state, normalized, as a query may add it ("boston ma")
 };
 
 /** A named neighborhood or square (config/gazetteer.json areas). */
@@ -131,7 +132,11 @@ export type SearchRequest = {
 export type NoticeCode = "city_not_covered" | "empty_query" | "no_matches";
 export type SearchNotice = { code: NoticeCode; message: string };
 /** How the answer was made, when that matters to show. */
-export type Hint = "lexical_only" | "location_needed" | "location_outside_city";
+export type Hint =
+  | "lexical_only"
+  | "location_needed"
+  | "location_outside_city"
+  | "loose_matches";
 
 export type SearchResponse = {
   query: string; // as asked

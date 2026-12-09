@@ -22,6 +22,12 @@ class PlaceCard:
 
 def _version(conn, version: int | None) -> int | None:
     if version is not None:
+        from engine.eval.systems import EvalSetupError
+
+        ids = [int(r[0]) for r in conn.execute("select id from index_version order by id")]
+        if version not in ids:
+            have = ", ".join(map(str, ids)) or "none"
+            raise EvalSetupError(f"index version {version} doesn't exist (versions: {have})")
         return version
     row = conn.execute("select id from index_version where status = 'live'").fetchone()
     return None if row is None else int(row[0])

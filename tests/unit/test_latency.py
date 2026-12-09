@@ -94,7 +94,7 @@ def test_measure_times_hybrid_requests(slow):
     warm_up = len(slow.requests) - 6
     assert warm_up == len(DEV)  # one warm-up pass over the distinct queries, not timed
     assert {r["mode"] for r in slow.requests} == {"hybrid"}
-    assert not any("limit" in r or "weights" in r for r in slow.requests)  # the site's request
+    assert not any("weights" in r for r in slow.requests)  # the site's request: default weights
 
 
 def test_over_budget_exit_code(slow, tmp_path, capsys):
@@ -135,3 +135,18 @@ def test_location_queries_are_posted_for_timing():
         assert all("lat" not in path for _, path in stub.calls)
     finally:
         stub.close()
+
+
+def test_latency_asks_for_the_apis_default_limit(slow):
+    # Review finding: no limit was sent, so the API's default (10, then 20) decided what
+    # was timed. It's pinned to what the site asks for.
+    import re
+    from pathlib import Path
+
+    from engine.eval.latency import LIMIT
+
+    limits = Path(__file__).parents[2] / "web" / "lib" / "search" / "limits.ts"
+    default = re.search(r"export const DEFAULT_LIMIT = (\d+);", limits.read_text())
+    assert default and LIMIT == int(default.group(1))
+    measure(slow.url, latency_requests(DEV, n=2), budget_ms=10)
+    assert {str(r["limit"]) for r in slow.requests} == {str(LIMIT)}

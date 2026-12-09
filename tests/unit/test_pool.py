@@ -47,3 +47,14 @@ def test_label_status_counts():
     assert status.pool == 2 and status.labeled == 1
     assert status.missing == 1  # "gone" is in no place of the live version
     assert status.orphans == [("q1", "lost")]
+
+
+def test_a_pool_file_without_its_header_keeps_its_first_pair(tmp_path):
+    from engine.eval.pool import HEADER, load_pool, update_pool
+
+    path = tmp_path / "pool.tsv"
+    path.write_text("q01\tosm:node/1\nq02\tosm:node/2\n")
+    assert load_pool(path) == {("q01", "osm:node/1"), ("q02", "osm:node/2")}
+    update_pool(path, {("q03", "osm:node/3")})
+    assert len(load_pool(path)) == 3
+    assert path.read_text().splitlines()[0] == HEADER

@@ -276,3 +276,46 @@ def test_experiment_command_needs_dev_labels(tmp_path, monkeypatch, capsys):
     path = str(EXPERIMENTS / "5.3-fusion.yaml")
     assert main(["eval", "experiment", path, "--qrels", str(qrels)]) == 1
     assert "no labels for the dev queries" in capsys.readouterr().err  # a test label doesn't count
+
+
+def test_experiment_values_the_api_refuses(tmp_path):
+    # Review finding: these passed the file check, then stopped a run with a 422.
+    path = write(
+        tmp_path,
+        """
+id: x
+task: "5.1"
+question: Which?
+variants:
+  - {name: a, mode: hybrid}
+  - name: b
+    mode: hybrid
+    model: [minilm]
+    weights: {dist: -0.5, attr: .nan, rel: .inf, rrfK: 0, 1: 2, area: {dist: -1}}
+  - {name: c, mode: [hybrid], weights: {rrfK: 30.5}}
+  - {name: d, mode: hybrid, weights: {rrfK: 30.0, dist: 0}}
+""",
+    )
+    with pytest.raises(ExperimentFileError) as info:
+        load_experiment(path)
+    message = str(info.value)
+    for problem in [
+        "variant 'b': model ['minilm'] is not in config/models.json",
+        "variant 'b': weights.dist must be a number >= 0",
+        "variant 'b': weights.attr must be a number >= 0",
+        "variant 'b': weights.rel must be a number >= 0",
+        "variant 'b': weights.rrfK must be a whole number >= 1",
+        "variant 'b': weights key 1 must be text",
+        "variant 'b': weights.area.dist must be a number >= 0",
+        "variant 'c': mode ['hybrid'] is not one of",
+        "variant 'c': weights.rrfK must be a whole number >= 1",
+    ]:
+        assert problem in message, problem
+    assert "variant 'd'" not in message
+
+
+def test_a_missing_or_broken_experiment_file_is_a_clear_error(tmp_path):
+    with pytest.raises(ExperimentFileError, match="does not exist"):
+        load_experiment(tmp_path / "5.1-model.yaml")
+    with pytest.raises(ExperimentFileError, match="is not valid YAML"):
+        load_experiment(write(tmp_path, "id: [unclosed\n"))

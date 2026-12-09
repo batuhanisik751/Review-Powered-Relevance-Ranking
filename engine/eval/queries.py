@@ -12,9 +12,10 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
-
 from engine.config import REPO_ROOT, load_json_config
+from engine.eval.yamlfile import read_yaml
+from engine.gazetteer import normalize, widened_bbox
+from engine.sources.base import load_city
 
 EVAL_DIR = REPO_ROOT / "eval"
 QUERIES_PATH = EVAL_DIR / "queries.yaml"
@@ -26,7 +27,15 @@ SPLIT_SIZES = {"dev": 40, "test": 20}  # decision 4.2
 MAX_TEXT = 200  # the API's query limit (MAX_Q_CHARS in web/lib/api/schemas.ts)
 FIELDS = {"id", "text", "city", "intents", "split", "user_location"}
 ID_PATTERN = re.compile(r"^[a-z0-9_-]{1,32}$")
-NEEDS_LOCATION = re.compile(r"\b(near me|nearby)\b", re.IGNORECASE)
+# The API turns control characters into spaces, then trims (queryText in
+# web/lib/api/schemas.ts); JavaScript's trim also takes a BOM.
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+EDGES = re.compile(r"^[\s\ufeff]+|[\s\ufeff]+$")
+
+
+def api_text(text: str) -> str:
+    """The query as the API reads it."""
+    return EDGES.sub("", CONTROL.sub(" ", text))
 
 
 @dataclass(frozen=True)
@@ -45,6 +54,15 @@ class QuerySetError(ValueError):
 
 def _city_slugs() -> set[str]:
     return {c["slug"] for c in load_json_config("cities")["cities"]}
+
+
+def _around(city: str, lat: float, lon: float) -> bool:
+    """Whether the API would search a user here from that city: inside its box widened by
+    freeRadiusKm (web/lib/search/search.ts resolveCity), else it adds location_outside_city."""
+    min_lon, min_lat, max_lon, max_lat = widened_bbox(
+        load_city(city), load_json_config("weights")["freeRadiusKm"]
+    )
+    return min_lat <= lat <= max_lat and min_lon <= lon <= max_lon
 
 
 def _location(value, problems: list[str], where: str) -> tuple[float, float] | None:
@@ -73,6 +91,7 @@ def _parse(raw, problems: list[str]) -> list[Query]:
         problems.append("the file must be a list of queries")
         return []
     cities = _city_slugs()
+    near_me = [normalize(p) for p in load_json_config("query_words")["near_me"]]
     queries: list[Query] = []
     ids: set[str] = set()
     texts: dict[str, str] = {}
@@ -84,21 +103,27 @@ def _parse(raw, problems: list[str]) -> list[Query]:
         where = f"query {n} ({qid})" if qid is not None else f"query {n}"
         for field in sorted(set(row) - FIELDS, key=str):
             problems.append(f"{where}: unknown field {field!r}")
-        if not isinstance(qid, str) or not ID_PATTERN.fullmatch(qid):
+        if qid is None:
+            problems.append(f"{where}: id is missing")
+        elif not isinstance(qid, str) or not ID_PATTERN.fullmatch(qid):
             problems.append(f"{where}: id must match {ID_PATTERN.pattern}")
         elif qid in ids:
             problems.append(f"{where}: duplicate id {qid!r}")
         else:
             ids.add(qid)
         text = row.get("text")
-        if not isinstance(text, str) or not text.strip():
+        if text is not None and not isinstance(text, str):
+            problems.append(f"{where}: text must be text, not {text!r}")
+            text = ""
+        elif not text or not api_text(text):
             problems.append(f"{where}: text is missing")
             text = ""
         else:
             text = text.strip()
             if len(text) > MAX_TEXT:
                 problems.append(f"{where}: text is longer than {MAX_TEXT} characters")
-            folded = " ".join(text.casefold().split())
+            # Texts the parser reads alike ("pizza, cheap" and "pizza cheap") are one query.
+            folded = normalize(api_text(text))
             if folded in texts:
                 problems.append(f"{where}: same text as {texts[folded]}")
             else:
@@ -119,8 +144,14 @@ def _parse(raw, problems: list[str]) -> list[Query]:
         if not isinstance(split, str) or split not in SPLITS:
             problems.append(f"{where}: split must be dev or test, not {split!r}")
         location = _location(row.get("user_location"), problems, where)
-        if row.get("user_location") is None and NEEDS_LOCATION.search(text):
-            problems.append(f"{where}: says 'near me' or 'nearby', so it needs a user_location")
+        if location and isinstance(city, str) and city in cities and not _around(city, *location):
+            problems.append(
+                f"{where}: user_location {location[0]}, {location[1]} is not around {city} "
+                "(lat and lon swapped?); the API would rank from there"
+            )
+        near = next((p for p in near_me if f" {p} " in f" {normalize(text)} "), None)
+        if row.get("user_location") is None and near:
+            problems.append(f"{where}: says {near!r}, so it needs a user_location")
         queries.append(
             Query(
                 id=str(qid),
@@ -136,12 +167,7 @@ def _parse(raw, problems: list[str]) -> list[Query]:
 
 def load_queries(path: Path, split_sizes: dict[str, int] = SPLIT_SIZES) -> list[Query]:
     problems: list[str] = []
-    try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise QuerySetError(f"{path} does not exist") from None
-    except yaml.YAMLError as exc:
-        raise QuerySetError(f"{path} is not valid YAML: {exc}") from None
+    raw = read_yaml(path, QuerySetError)
     queries = _parse(raw, problems)
     counts = Counter(q.split for q in queries)
     for split, size in split_sizes.items():
@@ -166,10 +192,17 @@ def _digest(path: Path) -> str:
 
 
 def freeze(path: Path, lock: Path, split_sizes: dict[str, int] = SPLIT_SIZES) -> str:
-    """Check the set, then write the sha256 of the file's bytes to lock."""
+    """Check the set, then write the sha256 of the file's bytes to lock (through a temp
+    file and a rename, so a failed write never leaves half a lock)."""
     load_queries(path, split_sizes)
     digest = _digest(path)
-    lock.write_text(digest + "\n", encoding="utf-8")
+    tmp = lock.with_name(lock.name + ".tmp")
+    try:
+        tmp.write_text(digest + "\n", encoding="utf-8")
+        tmp.replace(lock)
+    except OSError as exc:
+        tmp.unlink(missing_ok=True)
+        raise QuerySetError(f"can't write {lock}: {exc.strerror}") from None
     return digest
 
 

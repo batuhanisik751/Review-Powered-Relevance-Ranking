@@ -12,7 +12,28 @@ export const MAX_BODY_BYTES = 4096;
 
 /** Fields that carry a location: only ever in a POST body (decision 6.3). */
 const LOCATION_PARAMS = ["lat", "lon", "radius_km"];
+/** Other spellings of a location, in any case: refused in a URL like the fields above. */
+const LOCATION_LIKE = new Set([...LOCATION_PARAMS, "lng", "long", "latitude", "longitude", "radius"]);
+const SEARCH_PARAMS = ["q", "city", "limit", "offset"];
 const EVAL_PARAMS = ["mode", "weights", "indexVersion"];
+const MAX_NAME_SHOWN = 40;
+
+/**
+ * Refuse a URL parameter that isn't `allowed`, or one given twice, so each answer has one
+ * URL in the CDN cache (unknown names would each get their own entry).
+ */
+export function checkParams(params: URLSearchParams, allowed: string[], endpoint: string): void {
+  for (const name of new Set(params.keys())) {
+    if (!allowed.includes(name)) {
+      const shown = JSON.stringify(Array.from(name).slice(0, MAX_NAME_SHOWN).join(""));
+      const takes = allowed.length ? `takes ${allowed.join(", ")}` : "takes no parameters";
+      throw new ApiError(422, "validation_failed", `Unknown parameter ${shown}: ${endpoint} ${takes}.`);
+    }
+    if (params.getAll(name).length > 1) {
+      throw new ApiError(422, "validation_failed", `${name} appears more than once.`);
+    }
+  }
+}
 
 // C0 and C1 control characters and DEL: never part of a search, and Postgres can't store NUL.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
@@ -25,8 +46,9 @@ export const queryText = z
 
 const text = (name: string) => z.string({ error: `${name} must be text` });
 const number = (name: string) => z.number({ error: `${name} must be a number` });
+// A sign is allowed, so "-1" reaches search()'s range check and its message ("from 1 to 50").
 const wholeText = (name: string) =>
-  z.string().regex(/^\d+$/, `${name} must be a whole number`).transform(Number);
+  z.string().regex(/^-?\d+$/, `${name} must be a whole number`).transform(Number);
 const weightsObject = z.record(z.string(), z.unknown(), { error: "weights must be a JSON object" });
 const weightsText = z
   .string()
@@ -51,19 +73,22 @@ const queryEvalFields = {
   weights: weightsText.optional(),
   indexVersion: wholeText("indexVersion").optional(),
 };
+/** An optional body field: null counts as absent, as JSON clients often send it. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  schema.nullish().transform((v) => v ?? undefined);
 const bodyFields = {
   q: queryText,
-  city: text("city").optional(),
-  lat: number("lat").optional(),
-  lon: number("lon").optional(),
-  radius_km: number("radius_km").optional(),
-  limit: number("limit").optional(),
-  offset: number("offset").optional(),
+  city: optional(text("city")),
+  lat: optional(number("lat")),
+  lon: optional(number("lon")),
+  radius_km: optional(number("radius_km")),
+  limit: optional(number("limit")),
+  offset: optional(number("offset")),
 };
 const bodyEvalFields = {
-  mode: text("mode").optional(),
-  weights: weightsObject.optional(),
-  indexVersion: number("indexVersion").optional(),
+  mode: optional(text("mode")),
+  weights: optional(weightsObject),
+  indexVersion: optional(number("indexVersion")),
 };
 const BODY_ERROR = { error: "the body must be a JSON object" };
 
@@ -95,22 +120,27 @@ function toRequest(p: Parsed): SearchRequest {
 }
 
 /**
- * A GET search: no location allowed. Blank fields count as absent (a form with nothing
- * filled in); eval fields are read only in eval mode and ignored otherwise.
+ * A GET search: no location allowed, and no parameter it doesn't know. Blank fields count
+ * as absent (a form with nothing filled in); eval fields are taken only in eval mode.
  */
 export function searchFromQuery(params: URLSearchParams, evalMode: boolean): SearchRequest {
   // Every value counts: "lat=&lat=42.36" must not slip a location past the first blank one.
-  if (LOCATION_PARAMS.some((name) => params.getAll(name).some((value) => value.trim()))) {
+  const located = [...params].some(
+    ([name, value]) => LOCATION_LIKE.has(name.toLowerCase()) && value.trim(),
+  );
+  if (located) {
     throw new ApiError(
       422,
       "location_in_url",
       "Send a location (lat, lon, radius_km) in a POST body, not in the URL.",
     );
   }
+  const allowed = [...SEARCH_PARAMS, ...(evalMode ? EVAL_PARAMS : [])];
+  checkParams(params, [...allowed, ...LOCATION_PARAMS], "GET /search");
   const raw: Record<string, string> = {};
   const q = params.get("q");
   if (q !== null) raw.q = q;
-  for (const name of ["city", "limit", "offset", ...(evalMode ? EVAL_PARAMS : [])]) {
+  for (const name of allowed.slice(1)) {
     const value = params.get(name)?.trim();
     if (value) raw[name] = value;
   }
@@ -132,8 +162,14 @@ export async function readJson(request: Request): Promise<unknown> {
   }
   const tooLarge = new ApiError(400, "bad_request", `The body must be at most ${MAX_BODY_BYTES} bytes.`);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) throw tooLarge;
-  const raw = await request.text();
-  if (Buffer.byteLength(raw) > MAX_BODY_BYTES) throw tooLarge;
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength > MAX_BODY_BYTES) throw tooLarge;
+  let raw: string;
+  try {
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new ApiError(400, "bad_request", "The body is not valid UTF-8.");
+  }
   try {
     return JSON.parse(raw) as unknown;
   } catch {

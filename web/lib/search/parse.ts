@@ -1,4 +1,4 @@
-import { VOCABULARY, type Vocabulary } from "./config";
+import { NEAR_ME, VOCABULARY, type Vocabulary } from "./config";
 import { normalize } from "./normalize";
 import type { Area, City, ParsedQuery } from "./types";
 
@@ -7,7 +7,6 @@ import type { Area, City, ParsedQuery } from "./types";
 
 export const MAX_QUERY_CHARS = 300;
 
-const NEAR_ME = ["near me", "nearby", "around me", "close to me", "close by"];
 const PLACE_PREPOSITIONS = new Set(["in", "near", "around", "at"]);
 const MAX_PLACE_WORDS = 6; // longest place phrase looked at after a preposition
 
@@ -20,6 +19,7 @@ type PlaceMatch = {
 
 function lookupPlace(
   name: string,
+  preposition: string,
   cities: City[],
   vocab: Vocabulary,
 ): PlaceMatch | null {
@@ -33,9 +33,9 @@ function lookupPlace(
       return { kind: "named", city, name, area: null };
     }
   }
-  return vocab.outside.has(name)
-    ? { kind: "outside", city: null, name, area: null }
-    : null;
+  const outside =
+    vocab.outside.has(name) || (preposition === "in" && vocab.outsideAfterIn.has(name));
+  return outside ? { kind: "outside", city: null, name, area: null } : null;
 }
 
 /** At most MAX_QUERY_CHARS code points, dropping a word cut in half (unless it is the only
@@ -66,6 +66,37 @@ function removePhrase(words: string[], phrase: string): string[] {
   return out;
 }
 
+/** The longest phrase that names a place after its preposition: the place match, the
+ * preposition's index and where the name starts. "the" can be part of the name ("The
+ * Port") or not ("the North End"). */
+function findPlace(
+  words: string[],
+  cities: City[],
+  vocab: Vocabulary,
+): { i: number; start: number; match: PlaceMatch } | null {
+  for (let i = Math.max(0, words.length - MAX_PLACE_WORDS - 2); i < words.length - 1; i++) {
+    if (!PLACE_PREPOSITIONS.has(words[i])) continue;
+    const starts = words[i + 1] === "the" ? [i + 1, i + 2] : [i + 1];
+    for (const start of starts) {
+      const match = lookupPlace(words.slice(start).join(" "), words[i], cities, vocab);
+      if (match) return { i, start, match };
+    }
+  }
+  return null;
+}
+
+/** How many words at the end name a supported city's state ("ma", "massachusetts"). */
+function trailingRegion(words: string[], cities: City[]): number {
+  let longest = 0;
+  for (const city of cities) {
+    for (const region of city.regionWords) {
+      const n = region.split(" ").length;
+      if (n > longest && n < words.length && words.slice(-n).join(" ") === region) longest = n;
+    }
+  }
+  return longest;
+}
+
 export function parseQuery(
   text: string,
   cities: City[],
@@ -83,28 +114,19 @@ export function parseQuery(
     }
   }
 
-  // A trailing "in|near|around|at [the] <place>": the longest phrase that names a place
-  // wins. "the" can be part of the name ("The Port") or not ("the North End").
+  // A trailing "in|near|around|at [the] <place>", maybe followed by the city's state
+  // ("pizza in boston ma").
+  let found = findPlace(words, cities, vocab);
+  if (!found) {
+    const n = trailingRegion(words, cities);
+    const shorter = words.slice(0, words.length - n);
+    if (n > 0 && (found = findPlace(shorter, cities, vocab))) words = shorter;
+  }
   let city: City | null = null;
   let area: Area | null = null;
   let unsupportedPlace: string | null = null;
-  for (
-    let i = Math.max(0, words.length - MAX_PLACE_WORDS - 2);
-    i < words.length - 1;
-    i++
-  ) {
-    if (!PLACE_PREPOSITIONS.has(words[i])) continue;
-    const starts = words[i + 1] === "the" ? [i + 1, i + 2] : [i + 1];
-    let match: PlaceMatch | null = null;
-    let start = i + 1;
-    for (const s of starts) {
-      match = lookupPlace(words.slice(s).join(" "), cities, vocab);
-      if (match) {
-        start = s;
-        break;
-      }
-    }
-    if (!match) continue;
+  if (found) {
+    const { i, start, match } = found;
     if (match.kind === "named") {
       // No coordinates: keep the words, they help match addresses and descriptions.
       words = [...words.slice(0, i), ...words.slice(start)];
@@ -115,7 +137,6 @@ export function parseQuery(
     city = match.city;
     area = match.area;
     if (match.kind === "outside") unsupportedPlace = match.name;
-    break;
   }
 
   const attributes = new Set<string>();

@@ -33,3 +33,26 @@ def test_models_config_matches_schema_dim():
 def test_sources_config_has_every_source():
     ids = {s["id"] for s in load_json_config("sources")["sources"]}
     assert ids == {"overture", "osm", "wikivoyage"}
+
+
+def test_load_city_reads_the_state_names_and_town_level():
+    boston = load_city("boston")
+    assert boston.region_words == ("Massachusetts", "MA", "Mass.")
+    assert boston.town_admin_level == "8"
+
+
+def test_fix_mojibake_repairs_utf8_read_as_cp1252():
+    from engine.sources.base import fix_mojibake
+
+    # Both seen in the Overture 2026-11-18 release.
+    assert fix_mojibake("Lily's COFFEE & CAFÃ‰") == "Lily's COFFEE & CAFÉ"
+    assert fix_mojibake("Forbes Family CafÃ©") == "Forbes Family Café"
+    for fine in ("Café Nero", "CAFÉ", "Bánh Mì Ông Cọp", "Â la carte", "臺灣小吃", ""):
+        assert fix_mojibake(fine) == fine
+
+
+def test_is_latin():
+    from engine.sources.base import is_latin
+
+    assert is_latin("Boston") and is_latin("Brighton-Allston 2") and is_latin("Peñasco")
+    assert not is_latin("Бостон") and not is_latin("波士頓")

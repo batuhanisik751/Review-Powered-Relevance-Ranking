@@ -32,7 +32,8 @@ def load_pool(path: Path = POOL_PATH) -> set[tuple[str, str]]:
     if not path.exists():
         return set()
     pairs = set()
-    for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    for line in lines[1:] if lines and lines[0] == HEADER else lines:
         fields = line.split("\t")
         if len(fields) == 2 and all(fields):
             pairs.add((fields[0], fields[1]))

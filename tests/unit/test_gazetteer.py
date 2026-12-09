@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import struct
@@ -5,9 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from engine.config import ConfigError
 from engine.gazetteer import (
     area_features,
     build_gazetteer,
+    fetch_pinned,
     km_between,
     localities,
     merge_areas,
@@ -112,6 +115,43 @@ def test_names_used_in_local_addresses_are_dropped():
     assert "new york" in build_gazetteer(ny, PAGES, {"boston": apart}, [BOSTON], 5)["outside"]
 
 
+def ne_row(name, region, country, lat, lon, pop):
+    return {
+        "name": name,
+        "nameascii": name,
+        "adm1name": region,
+        "adm0name": country,
+        "latitude": str(lat),
+        "longitude": str(lon),
+        "pop_max": str(pop),
+    }
+
+
+def test_big_cities_used_locally_count_only_after_in():
+    # "pizza in new york" means the city, though local places say "New York Pizza"; "near
+    # paris" may be a Boston street, so a big city's name used locally counts only after "in".
+    local = [
+        ("New York Pizza", "Boston", "1 Main St"),
+        ("New York Fried Chicken", "Boston", "2 Main St"),
+        ("Bova's Bakery", "Boston", "3 Paris St"),
+        ("Paris Deli", "Boston", "4 Paris St"),
+        ("Salem Deli", "Boston", "5 Salem St"),
+        ("Salem Market", "Boston", "6 Salem St"),
+    ]
+    rows = [
+        ne_row("New York", "New York", "United States of America", 40.75, -73.98, 19040000),
+        ne_row("Paris", "Île-de-France", "France", 48.87, 2.33, 9904000),
+        ne_row("Salem", "Oregon", "United States of America", 44.92, -123.02, 200000),
+    ]
+    data = build_gazetteer(rows, PAGES, {"boston": local}, [BOSTON], 5)
+    assert {"new york", "paris", "salem"}.isdisjoint(data["outside"])
+    assert data["outside_after_in"] == ["new york", "paris"]  # Salem is too small
+    # Not used locally: an ordinary outside name, not an "after in" one.
+    alone = build_gazetteer(rows, PAGES, {"boston": []}, [BOSTON], 5)
+    assert {"new york", "paris", "salem"} <= set(alone["outside"])
+    assert alone["outside_after_in"] == []
+
+
 def test_names_are_normalized():
     assert normalize("Café & Bar's, São Paulo") == "cafe and bars sao paulo"
     assert normalize("  Back Bay/Beacon Hill ") == "back bay beacon hill"
@@ -184,3 +224,20 @@ def test_gazetteer_file_has_one_line_per_area(tmp_path):
     write_gazetteer(data, out)
     assert '{"name": "a b", "lat": 1.5, "lon": 2.5, "radius_km": null}' in out.read_text()
     assert json.loads(out.read_text()) == data
+
+
+def test_a_cached_file_matching_its_pin_is_not_fetched_again(tmp_path):
+    dest = tmp_path / "places.dbf"
+    dest.write_bytes(b"abc")
+    calls = []
+
+    def download(url, path):
+        calls.append(url)
+        path.write_bytes(b"changed")
+
+    fetch_pinned("https://x/places.dbf", dest, hashlib.sha256(b"abc").hexdigest(), download)
+    assert calls == []  # no request at all
+    dest.write_bytes(b"stale")  # a copy that doesn't match is fetched, then checked
+    with pytest.raises(ConfigError, match="changed upstream"):
+        fetch_pinned("https://x/places.dbf", dest, hashlib.sha256(b"abc").hexdigest(), download)
+    assert calls == ["https://x/places.dbf"]

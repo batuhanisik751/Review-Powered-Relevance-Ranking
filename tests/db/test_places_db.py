@@ -36,3 +36,13 @@ def test_place_names(seeded):
 
     names = place_names(seeded, ["overture:seed-cafe", "osm:node/404"])
     assert names == {"overture:seed-cafe": "Corner Byte Cafe"}
+
+
+def test_a_version_that_doesnt_exist_is_refused(seeded):
+    # Review finding: --index-version 999 looked like an empty pool.
+    import pytest
+
+    from engine.eval.systems import EvalSetupError
+
+    with pytest.raises(EvalSetupError, match="index version 999 doesn't exist"):
+        alias_map(seeded, 999)

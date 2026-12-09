@@ -8,6 +8,7 @@ import { IndexNotReady } from "@/lib/search/errors";
 export type CityView = {
   slug: string;
   name: string;
+  coverage: string; // what search covers, for the site to show (decision C.5)
   region: string;
   country: string;
   center: { lat: number; lon: number };
@@ -23,6 +24,7 @@ export async function cities(db: Pool): Promise<{ cities: CityView[] }> {
     cities: citiesJson.cities.map((c) => ({
       slug: c.slug,
       name: c.name,
+      coverage: c.coverage,
       region: c.region,
       country: c.country,
       center: { lat: c.center.lat, lon: c.center.lon },

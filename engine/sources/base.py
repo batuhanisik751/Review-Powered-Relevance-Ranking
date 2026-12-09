@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date
@@ -22,6 +23,8 @@ class City:
     aliases: list[str]
     osm_extract: str | None = None  # Geofabrik extract that covers the bbox
     wikivoyage_page: str | None = None  # article whose '<page>/' subpages hold listings
+    region_words: tuple[str, ...] = ()  # the state's name and short forms ("MA")
+    town_admin_level: str | None = None  # OSM admin_level of the towns around the city
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,10 @@ def load_city(slug: str) -> City:
                 aliases=list(entry.get("aliases", [])),
                 osm_extract=entry.get("osm_extract"),
                 wikivoyage_page=entry.get("wikivoyage_page"),
+                region_words=tuple(
+                    w for w in (entry.get("region"), *entry.get("region_short", [])) if w
+                ),
+                town_admin_level=entry.get("town_admin_level"),
             )
     raise ConfigError(f"unknown city {slug!r}; supported cities are listed in config/cities.json")
 
@@ -88,3 +95,25 @@ def load_city(slug: str) -> City:
 def in_bbox(city: City, lat: float, lon: float) -> bool:
     min_lon, min_lat, max_lon, max_lat = city.bbox
     return min_lat <= lat <= max_lat and min_lon <= lon <= max_lon
+
+
+_MOJIBAKE_MARKS = ("Ã", "Â", "â€")
+
+
+def fix_mojibake(text: str) -> str:
+    """UTF-8 text that was read as Windows-1252 ("CafÃ©"), put back ("Café").
+
+    Only text with the telltale marks is tried, and only a clean round trip is kept, so
+    text that is already right is left alone.
+    """
+    if not any(mark in text for mark in _MOJIBAKE_MARKS):
+        return text
+    try:
+        return text.encode("cp1252").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return text
+
+
+def is_latin(text: str) -> bool:
+    """Whether every letter in text is a Latin one ("Boston", not "Бостон")."""
+    return all(not c.isalpha() or "LATIN" in unicodedata.name(c, "") for c in text)

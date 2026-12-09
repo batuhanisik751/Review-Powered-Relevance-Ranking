@@ -7,7 +7,7 @@
 #
 # Fields:
 #   id             lowercase letters, digits, - or _, up to 32 characters, unique
-#   text           the query as a person would type it, up to 300 characters
+#   text           the query as a person would type it, up to 200 characters
 #   city           a slug from config/cities.json (boston)
 #   intents        one or more of:
 #                    cuisine    a kind of food or drink place (thai, sushi, coffee)
@@ -17,8 +17,9 @@
 #                    location   a place in the query (in the north end, near me)
 #                    combined   several needs at once (cheap vegan lunch near fenway)
 #   split          dev or test
-#   user_location  optional {lat: <number>, lon: <number>}; required when the text says
-#                  "near me" or "nearby"
+#   user_location  optional {lat: <number>, lon: <number>}, in or near the city; required
+#                  when the text says "near me", "nearby" or another phrase listed in
+#                  config/query_words.json
 #
 # Format of one entry (replace the <...> parts):
 # - id: <d01>

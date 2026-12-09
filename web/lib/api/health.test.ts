@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 import type { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
@@ -45,8 +46,22 @@ afterAll(async () => {
   await Promise.all([seeded.end(), empty.end(), down.end()]);
 });
 
+const deep = () => GET(new NextRequest("http://localhost/api/v1/health?db=1"));
+
 describe("health", () => {
-  it("health reports the live version", async () => {
+  it("plain health answers without the database", async () => {
+    for (const db of [down, null]) {
+      state.db = db; // unreachable or unset: plain /health doesn't look
+      const res = await GET(new NextRequest("http://localhost/api/v1/health"));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({ status: "ok" });
+    }
+    const odd = await GET(new NextRequest("http://localhost/api/v1/health?deep=1"));
+    expect(odd.status).toBe(422);
+  });
+
+  it("health?db=1 reports the live version", async () => {
     const { rows } = await seeded.query(
       "select id, sources -> 'data_as_of' as d from index_version where status = 'live'",
     );
@@ -54,7 +69,7 @@ describe("health", () => {
     expect(await health(seeded)).toEqual(expected);
 
     state.db = seeded;
-    const res = await GET();
+    const res = await deep();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual(expected);
@@ -62,7 +77,7 @@ describe("health", () => {
 
   it("health without a live version is 503", async () => {
     state.db = empty;
-    const res = await GET();
+    const res = await deep();
     expect(res.status).toBe(503);
     expect((await res.json()).error.code).toBe("index_not_ready");
   });
@@ -71,7 +86,7 @@ describe("health", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     for (const db of [down, null]) {
       state.db = db;
-      const res = await GET();
+      const res = await deep();
       expect(res.status).toBe(503);
       expect(res.headers.get("cache-control")).toBe("no-store");
       expect(res.headers.get("retry-after")).toBe("30");

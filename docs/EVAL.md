@@ -53,7 +53,7 @@ Pending: the 20 test queries, run once with the frozen configuration (`engine ev
 
 ## Latency
 
-Budget (decision 5.2): warm p95 under 500 ms over 200 hybrid requests (`engine eval latency`), measured on the deployed site. Pending: measured on the deployed database in Phase 8. The wake-up, the first request after the free database has idled, is measured and reported apart, since the free tier suspends the database when idle.
+Budget (decision 5.2): warm p95 under 500 ms over 200 hybrid requests (`engine eval latency`), measured on the deployed site. Each request asks for 20 results, what the site asks for, sent explicitly so a change to the API's default can't change what is timed (decision C.12). Pending: measured on the deployed database in Phase 8. The wake-up, the first request after the free database has idled, is measured and reported apart, since the free tier suspends the database when idle.
 
 ## Limits
 

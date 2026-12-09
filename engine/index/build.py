@@ -148,7 +148,7 @@ def _load(conn: Connection, version: int, places: list[MergedPlace], embedder, b
                     p.primary.name,
                     p.categories,
                     _first(p, "address"),
-                    _first(p, "city"),
+                    _first(p, "city") or p.town,
                     p.primary.lat,
                     p.primary.lon,
                     Jsonb(p.attributes),

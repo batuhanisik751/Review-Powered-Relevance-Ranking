@@ -123,3 +123,26 @@ def test_osm_fetch_needs_an_extract_url(tmp_path):
     no_extract = type(city)(**{**city.__dict__, "osm_extract": None})
     with pytest.raises(ConfigError, match="no osm_extract for 'boston'"):
         OsmAdapter(tmp_path).fetch(no_extract, tmp_path / "raw")
+
+
+TOWNS = Path(__file__).parents[1] / "fixtures" / "osm" / "boston_towns.osm"
+
+
+def test_extract_towns_keeps_named_towns_that_overlap_the_city():
+    towns = {t["name"]: t for t in osm.extract_towns(TOWNS, load_city("boston"))}
+    assert set(towns) == {
+        "Alphaville",
+        "Betatown",
+    }  # not the county, the far town or the unnamed one
+    alpha = towns["Alphaville"]
+    assert alpha["osm"] == "relation/200"
+    assert len(alpha["polygons"]) == 1
+    assert len(alpha["polygons"][0]["outer"]) == 5 and len(alpha["polygons"][0]["inner"]) == 1
+    assert towns["Betatown"]["osm"] == "way/102"
+
+
+def test_snapshot_writes_the_towns(tmp_path):
+    out = snapshot(TOWNS, load_city("boston"), tmp_path / "raw", data_as_of=EXTRACT_DATE, url=None)
+    towns = json.loads((out / osm.TOWNS_FILE).read_text())
+    assert sorted(t["name"] for t in towns) == ["Alphaville", "Betatown"]
+    assert json.loads((out / "manifest.json").read_text())["towns"] == 2

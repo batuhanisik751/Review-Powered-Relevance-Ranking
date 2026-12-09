@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 import type { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
@@ -57,6 +58,7 @@ describe("cities", () => {
         {
           slug: "boston",
           name: boston.name,
+          coverage: "the Boston area: Boston and parts of the towns around it",
           region: boston.region,
           country: boston.country,
           center: { lat: boston.center.lat, lon: boston.center.lon },
@@ -73,7 +75,7 @@ describe("cities", () => {
     expect(await cities(seeded)).toEqual(expected);
 
     state.db = seeded;
-    const res = await GET();
+    const res = await GET(new NextRequest("http://localhost/api/v1/cities"));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(CDN_DAY);
     expect(await res.json()).toEqual(expected);
@@ -83,7 +85,7 @@ describe("cities", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     for (const db of [down, null, empty]) {
       state.db = db;
-      const res = await GET();
+      const res = await GET(new NextRequest("http://localhost/api/v1/cities"));
       expect(res.status).toBe(503);
       expect(res.headers.get("cache-control")).toBe("no-store");
       const { error } = await res.json();

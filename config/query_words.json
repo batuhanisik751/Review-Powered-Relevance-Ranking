@@ -1,0 +1,14 @@
+{
+  "_note": "Phrases the query parser reads (web/lib/search/parse.ts) and the eval query check uses (engine/eval/queries.py), normalized like web/lib/search/normalize.ts.",
+  "near_me": [
+    "near me",
+    "nearby",
+    "near by",
+    "around me",
+    "close to me",
+    "close by",
+    "near here",
+    "around here",
+    "close to here"
+  ]
+}

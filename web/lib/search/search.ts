@@ -4,7 +4,7 @@ import { errorLogLine, getPool, liveVersion, versionInfo } from "../db";
 import { attributionFor } from "./attribution";
 import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
 import { DEFAULT_K, denseCandidates, lexicalCandidates, type Near } from "./candidates";
-import { CITIES, DEFAULT_CITY, WEIGHTS } from "./config";
+import { CITIES, COVERAGE, DEFAULT_CITY, WEIGHTS } from "./config";
 import { IndexNotReady, SearchInputError } from "./errors";
 import { haversineKm, inBox, widenedBox } from "./geo";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_WINDOW, RADIUS_KM } from "./limits";
@@ -240,10 +240,9 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   });
 
   if (parsed.unsupportedPlace) {
-    const covered = CITIES.map((c) => c.name).join(", ");
     return answer(null, [], {
       code: "city_not_covered",
-      message: `"${parsed.unsupportedPlace}" isn't covered yet. Search covers ${covered}.`,
+      message: `"${parsed.unsupportedPlace}" isn't covered yet. Search covers ${COVERAGE}.`,
     });
   }
   const { city, hints } = resolveCity(citySlug, parsed.city, user, w);
@@ -287,19 +286,27 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       }
     }
   }
-  let lists = (await Promise.all([lexical, dense])).filter((l): l is Candidate[] => l !== null);
+  let [lexicalList, denseList] = await Promise.all([lexical, dense]);
   if (radiusKm !== undefined) {
     // The candidate box is a square around the radius: drop its corners.
     const within = (c: Candidate) => haversineKm(user!, c.place) <= radiusKm;
-    lists = lists.map((list) => list.filter(within));
+    lexicalList = lexicalList?.filter(within) ?? null;
+    denseList = denseList?.filter(within) ?? null;
   }
+  const lists = [lexicalList, denseList].filter((l): l is Candidate[] => l !== null);
   const ranked = rerank(lists, pq, user, w);
   const total = Math.min(ranked.length, MAX_WINDOW);
+  // Full-text found nothing: every result came from meaning alone ("xylophone zzz").
+  if (lexicalList?.length === 0 && total > 0) hints.push("loose_matches");
   const results = await views(db, ranked.slice(offset, offset + limit), pq.matchText);
   if (total === 0) {
-    const where = radiusKm === undefined ? "" : ` within ${radiusKm} km`;
-    const advice = radiusKm === undefined ? "Try other words." : "Try a wider radius or other words.";
-    return answer(city.slug, hints, { code: "no_matches", message: `Nothing matched${where}. ${advice}` });
+    let message = "Nothing matched. Try other words.";
+    if (radiusKm !== undefined && hints.includes("location_outside_city")) {
+      message = `Your location is outside the area search covers, so nothing is within ${radiusKm} km. Search covers ${COVERAGE}.`;
+    } else if (radiusKm !== undefined) {
+      message = `Nothing matched within ${radiusKm} km. Try a wider radius or other words.`;
+    }
+    return answer(city.slug, hints, { code: "no_matches", message });
   }
   return { ...answer(city.slug, hints), results, total };
 }

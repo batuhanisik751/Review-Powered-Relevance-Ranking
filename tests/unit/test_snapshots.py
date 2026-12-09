@@ -100,3 +100,51 @@ def test_gather_reads_the_given_snapshots(tmp_path, monkeypatch):
     read.clear()
     _, notes = snaps.gather(BOSTON, tmp_path, folders=folders)
     assert set(read) == {old} and set(notes["snapshots"].values()) == {old}
+
+
+def test_gather_fills_a_missing_city_from_the_osm_towns(tmp_path, monkeypatch):
+    import json
+    from datetime import date
+
+    import engine.ingest.snapshots as snaps
+    from engine.sources.base import RawPlace
+
+    def place(pid, lat, lon, city=None):
+        return RawPlace("osm", pid, f"Cafe {pid}", lat, lon, date(2026, 12, 8), city=city)
+
+    rows = [
+        place("a", 42.355, -71.065),
+        place("b", 42.355, -71.065, "Boston"),
+        place("c", 42.40, -71.06),
+    ]
+
+    class Fake:
+        skipped: dict = {}
+
+        def __init__(self, source):
+            self.source = source
+
+        def places(self, snapshot):
+            return rows if self.source == "osm" else []
+
+        def texts(self, snapshot):
+            return []
+
+    monkeypatch.setattr(snaps, "make_adapter", lambda source, data_dir: Fake(source))
+    folders = {}
+    for source in snaps.SOURCES:
+        folder = tmp_path / source
+        folder.mkdir()
+        (folder / "manifest.json").write_text("{}")
+        folders[source] = folder
+    square = [[-71.07, 42.35], [-71.05, 42.35], [-71.05, 42.37], [-71.07, 42.37], [-71.07, 42.35]]
+    towns = [
+        {"name": "Alphaville", "osm": "relation/200", "polygons": [{"outer": square, "inner": []}]}
+    ]
+    (folders["osm"] / "towns.json").write_text(json.dumps(towns))
+    merged, notes = snaps.gather(BOSTON, tmp_path, folders=folders)
+    by_id = {p.primary.source_place_id: p for p in merged}
+    assert by_id["a"].town == "Alphaville"
+    assert by_id["b"].town is None  # its source gave a city
+    assert by_id["c"].town is None  # outside every town
+    assert notes["merge"]["city_from_town_boundary"] == 1

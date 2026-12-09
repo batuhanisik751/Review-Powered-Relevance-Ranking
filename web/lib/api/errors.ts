@@ -17,9 +17,11 @@ export type ErrorCode =
   | "internal"
   | "db_unavailable"
   | "index_not_ready"
-  | "feedback_full";
+  | "feedback_full"
+  | "feedback_off"
+  | "method_not_allowed";
 
-export type ErrorStatus = 400 | 404 | 422 | 500 | 503;
+export type ErrorStatus = 400 | 404 | 405 | 422 | 500 | 503;
 
 export class ApiError extends Error {
   constructor(
@@ -60,10 +62,29 @@ function toApiError(err: unknown): ApiError {
 }
 
 /** The response for anything a route throws. Never logs the request. */
-export function errorResponse(err: unknown): Response {
+export function errorResponse(err: unknown, extraHeaders: Record<string, string> = {}): Response {
   const e = toApiError(err);
   if (e.status === 500 || e.code === "db_unavailable") console.error("api:", e.code, errorLogLine(err));
   const headers: Record<string, string> =
-    e.code === "db_unavailable" ? { "Retry-After": String(RETRY_AFTER_S) } : {};
+    e.code === "db_unavailable" ? { "Retry-After": String(RETRY_AFTER_S), ...extraHeaders } : extraHeaders;
   return apiJson({ error: { code: e.code, message: e.message } }, { status: e.status, headers });
+}
+
+type Handler = () => Promise<Response>;
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+
+/**
+ * Handlers for the methods a route doesn't take, so they answer a JSON 405 rather than
+ * Next's empty one, and an OPTIONS that lists only the methods it does take (Next's own
+ * would list these handlers too). Spread into a route: `export const { PUT, ... } = ...`.
+ */
+export function otherMethods(takes: ("GET" | "POST")[]): Record<string, Handler> {
+  const allow = [...(takes.includes("GET") ? ["GET", "HEAD"] : []), ...takes.filter((m) => m !== "GET")].join(", ");
+  const refuse: Handler = async () =>
+    errorResponse(new ApiError(405, "method_not_allowed", `This endpoint takes ${allow}.`), { Allow: allow });
+  const handlers: Record<string, Handler> = {
+    OPTIONS: async () => new Response(null, { status: 204, headers: { Allow: allow } }),
+  };
+  for (const method of METHODS) if (!(takes as string[]).includes(method)) handlers[method] = refuse;
+  return handlers;
 }

@@ -78,6 +78,24 @@ describe("place", () => {
     expect(a.body.evidence.some((e: { attribution: unknown }) => e.attribution !== null)).toBe(true);
   });
 
+  it("a key with accents finds its place in either Unicode form", async () => {
+    // Review finding: "é" typed as e + a combining accent (NFD, as macOS may send it) was 404.
+    const live = await seeded.query("select id from index_version where status = 'live'");
+    const nfc = "overture:accent-caf\u00e9";
+    await seeded.query(
+      `insert into place (id, index_version, source_id, source_place_id, name, lat, lon, data_as_of, key)
+       overriding system value values (9200001, $1, 'overture', 'accent-caf\u00e9', 'Accent Key Spot', 42.36, -71.06, current_date, $2)`,
+      [live.rows[0].id, nfc],
+    );
+    try {
+      const a = await getPath(encodeURIComponent("overture:accent-cafe\u0301").replace(/%3A/gi, ":"));
+      expect(a.status).toBe(200);
+      expect(a.body.key).toBe(nfc);
+    } finally {
+      await seeded.query("delete from place where id = 9200001");
+    }
+  });
+
   it("an unknown key is 404", async () => {
     for (const path of ["overture:nope", "nope", "osm:node/1"]) {
       const a = await getPath(path);

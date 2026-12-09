@@ -1,5 +1,6 @@
 import zlib
 from collections import Counter
+from dataclasses import replace
 from datetime import date
 
 import numpy as np
@@ -375,3 +376,14 @@ def test_drop_experiments_command(conn, fresh_db_url, monkeypatch, capsys):
     monkeypatch.setenv("DATABASE_URL", fresh_db_url)
     assert main(["index", "drop-experiments"]) == 0
     assert "dropped 1 experiment version" in capsys.readouterr().out
+
+
+def test_a_town_from_the_boundaries_fills_a_missing_city(conn):
+    places = sample_places()
+    by_key = {p.key: p for p in places}
+    by_key["osm:node/2"].town = "Cambridge"  # no source gave Bakey a city
+    by_key["overture:o1"].town = "Ignored"  # a source's city comes first
+    by_key["overture:o1"].primary = replace(by_key["overture:o1"].primary, city="Boston")
+    build_index(conn, BOSTON, places, FakeEmbedder(), batch_size=4)
+    cities = dict(conn.execute("select key, city from place").fetchall())
+    assert cities == {"overture:o1": "Boston", "osm:node/2": "Cambridge"}

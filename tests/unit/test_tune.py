@@ -211,3 +211,38 @@ def test_tune_log_line_without_scores():
         queries=0,
     )
     assert "nan" not in line and "nDCG@10 — at the start → —" in line
+
+
+def _tune(tmp_path, extra: str, name: str = "tune.yaml"):
+    path = tmp_path / name
+    path.write_text('id: t\ntask: "5.4"\nquestion: Which?\n' + extra)
+    return path
+
+
+def test_tune_start_must_be_a_weights_file_in_the_repo(tmp_path):
+    # Review finding: any JSON object counted as start weights, and an absolute path
+    # outside the repo was read.
+    params = "params: {dist: [0.1]}\n"
+    with pytest.raises(ExperimentFileError) as info:
+        load_tune(_tune(tmp_path, params + "start: config/models.json\n"))
+    assert "start config/models.json: models is not in config/weights.json" in str(info.value)
+    with pytest.raises(ExperimentFileError, match="start '/etc/hosts' is not a file in the repo"):
+        load_tune(_tune(tmp_path, params + "start: /etc/hosts\n"))
+    with pytest.raises(
+        ExperimentFileError, match=r"start '\.\./x\.json' is not a file in the repo"
+    ):
+        load_tune(_tune(tmp_path, params + "start: ../x.json\n"))
+
+
+def test_tune_values_must_be_usable(tmp_path):
+    with pytest.raises(ExperimentFileError) as info:
+        load_tune(_tune(tmp_path, "params: {dist: [0.1]}\nmin_gain: .nan\n"))
+    assert "min_gain must be a number >= 0" in str(info.value)
+    with pytest.raises(ExperimentFileError) as info:
+        load_tune(_tune(tmp_path, "params: {dist: [-1, .inf], rrfK: [0.5]}\n", "t2.yaml"))
+    message = str(info.value)
+    assert "params.dist: -1 must be a number >= 0" in message
+    assert "params.dist: inf must be a number >= 0" in message
+    assert "params.rrfK: 0.5 must be a whole number >= 1" in message
+    with pytest.raises(ExperimentFileError, match="does not exist"):
+        load_tune(tmp_path / "nope.yaml")
