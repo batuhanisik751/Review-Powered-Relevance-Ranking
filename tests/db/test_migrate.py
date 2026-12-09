@@ -12,6 +12,7 @@ def test_migrate_is_idempotent(fresh_db_url):
             "0001_init.sql",
             "0002_place_keys_and_sources.sql",
             "0003_chunk_sources.sql",
+            "0004_experiment_versions.sql",
         ]
         assert migrate(conn) == []
         tables = {

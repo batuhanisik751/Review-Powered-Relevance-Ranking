@@ -25,28 +25,38 @@ export function defaultModel(): ModelSpec {
   return spec;
 }
 
+/** A model from config/models.json by key, or null when it isn't configured. */
+export function modelSpec(key: string): ModelSpec | null {
+  return models.models.find((m) => m.key === key) ?? null;
+}
+
 export function modelRoot(): string {
   return process.env.MODEL_DIR ?? path.join(process.cwd(), "models");
 }
 
-let loading: Promise<FeatureExtractionPipeline> | null = null;
+// One pipeline per model: an eval run can compare index versions built with different
+// models, and each query must be embedded with its version's model.
+const loading = new Map<string, Promise<FeatureExtractionPipeline>>();
 
 function load(spec: ModelSpec): Promise<FeatureExtractionPipeline> {
-  if (loading) return loading;
+  const cached = loading.get(spec.key);
+  if (cached) return cached;
   const root = modelRoot();
   if (!existsSync(path.join(root, spec.repo, "onnx", "model.onnx"))) {
-    throw new EmbedUnavailable(`model files missing under ${root}; run npm run fetch-model`);
+    const fetch = spec.key === models.default ? "npm run fetch-model" : `npm run fetch-model ${spec.key}`;
+    throw new EmbedUnavailable(`model ${spec.key} files missing under ${root}; run ${fetch}`);
   }
   env.localModelPath = root;
   env.allowLocalModels = true;
   env.allowRemoteModels = false;
-  loading = pipeline("feature-extraction", spec.repo, { dtype: "fp32", device: "cpu" }).catch(
+  const started = pipeline("feature-extraction", spec.repo, { dtype: "fp32", device: "cpu" }).catch(
     (err: unknown) => {
-      loading = null;
+      loading.delete(spec.key);
       throw err;
     },
   );
-  return loading;
+  loading.set(spec.key, started);
+  return started;
 }
 
 // Python's tokenizers truncates the text and then adds [CLS] ... [SEP]; transformers.js
@@ -58,8 +68,10 @@ function truncateLikePython(t: Tensor, max: number): Tensor {
   return cat([t.slice(null, [0, max - 1]), t.slice(null, [n - 1, n])], 1);
 }
 
-export async function embedQuery(text: string): Promise<Float32Array> {
-  const spec = defaultModel();
+/** The query's vector from the given model (config/models.json key), else the default. */
+export async function embedQuery(text: string, modelKey?: string): Promise<Float32Array> {
+  const spec = modelKey === undefined ? defaultModel() : modelSpec(modelKey);
+  if (!spec) throw new EmbedUnavailable(`model ${modelKey} is not in config/models.json`);
   const extractor = await load(spec);
   // The pipeline's own steps, except for truncation: it stops where the Python index's
   // does (models.json max_tokens), not at the tokenizer's model_max_length.

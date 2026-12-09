@@ -299,3 +299,66 @@ def test_promote_without_building_is_refused(conn):
     build_index(conn, BOSTON, sample_places(), FakeEmbedder())
     with pytest.raises(BuildRefused, match="no building version"):
         promote(conn)
+
+
+def test_build_keeps_experiment_versions(conn):
+    build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    exp = build_index(conn, BOSTON, sample_places("e"), FakeEmbedder(), experiment=True)
+    status = conn.execute(
+        "select status from index_version where id = %s", (exp.version_id,)
+    ).fetchone()[0]
+    assert status == "experiment" and not exp.live
+    # Later builds, switched or not, delete only leftover 'building' versions.
+    build_index(conn, BOSTON, sample_places("b"), FakeEmbedder())
+    build_index(conn, BOSTON, sample_places("c"), FakeEmbedder(), switch=False)
+    places = conn.execute(
+        "select count(*) from place where index_version = %s", (exp.version_id,)
+    ).fetchone()[0]
+    assert places == len(sample_places("e"))
+
+
+def test_experiment_build_leaves_fetch_times_alone(conn):
+    build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    build_index(
+        conn,
+        BOSTON,
+        sample_places("e"),
+        FakeEmbedder(),
+        experiment=True,
+        fetched_at={"osm": "2026-12-05T00:00:00+00:00"},
+    )
+    assert conn.execute("select fetched_at from source where id = 'osm'").fetchone()[0] is None
+
+
+def test_experiment_version_never_promoted(conn):
+    from engine.eval.gate import index_versions
+    from engine.index.build import promote
+
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    exp = build_index(conn, BOSTON, sample_places("e"), FakeEmbedder(), experiment=True)
+    with pytest.raises(BuildRefused, match="no building version"):
+        promote(conn)
+    with pytest.raises(BuildRefused):
+        promote(conn, exp.version_id)
+    assert live_version(conn) == first.version_id
+    assert index_versions(conn) == (first.version_id, None)
+
+
+def test_drop_experiments(conn):
+    from engine.index.build import drop_experiments
+
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    build_index(conn, BOSTON, sample_places("e"), FakeEmbedder(), experiment=True)
+    assert drop_experiments(conn) == 1
+    assert [v for (v,) in conn.execute("select id from index_version")] == [first.version_id]
+    assert drop_experiments(conn) == 0
+
+
+def test_drop_experiments_command(conn, fresh_db_url, monkeypatch, capsys):
+    from engine.cli import main
+
+    build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    build_index(conn, BOSTON, sample_places("e"), FakeEmbedder(), experiment=True)
+    monkeypatch.setenv("DATABASE_URL", fresh_db_url)
+    assert main(["index", "drop-experiments"]) == 0
+    assert "dropped 1 experiment version" in capsys.readouterr().out

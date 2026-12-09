@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 
 import sourcesJson from "../../../config/sources.json";
 import { getPool, liveVersion, versionInfo } from "../db";
-import { defaultModel, embedQuery } from "../embed";
+import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
 import { DEFAULT_K, denseCandidates, lexicalCandidates } from "./candidates";
 import { CITIES, DEFAULT_CITY, WEIGHTS } from "./config";
 import { inBox, widenedBox } from "./geo";
@@ -37,7 +37,8 @@ export class SearchInputError extends Error {}
 
 export type SearchDeps = {
   db?: Pool;
-  embed?: (text: string) => Promise<Float32Array>;
+  /** The query's vector from the given model (a config/models.json key). */
+  embed?: (text: string, modelKey: string) => Promise<Float32Array>;
 };
 
 function checkRequest(req: SearchRequest): {
@@ -184,7 +185,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   const live = indexVersion === undefined ? await liveVersion(db) : await versionInfo(db, indexVersion);
   if (!live) {
     if (indexVersion !== undefined) {
-      throw new SearchInputError(`no live or building index version ${indexVersion}`);
+      throw new SearchInputError(`no live, building or experiment index version ${indexVersion}`);
     }
     throw new IndexNotReady("no live index version yet");
   }
@@ -202,6 +203,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     results: [] as ResultView[],
     notices,
     indexVersion: live.id,
+    embedModel: live.embedModel,
     dataAsOf: live.dataAsOf,
     supportedCities: CITIES.map((c) => ({ slug: c.slug, name: c.name })),
   });
@@ -225,12 +227,20 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w);
   let dense: Promise<Candidate[] | null> = Promise.resolve(null);
   if (mode !== "lexical") {
-    if (live.embedModel !== defaultModel().key) {
-      // The index was built with another model: its vectors don't compare with ours.
+    if (!modelSpec(live.embedModel)) {
+      // The index was built with a model this app doesn't know: no query vector compares.
       if (mode === "dense") throw new IndexNotReady(`index uses ${live.embedModel}`);
       notices.push("lexical_only");
     } else {
-      dense = (async () => denseCandidates(db, await embed(pq.matchText), pq, live.id, k, w))();
+      // The query is embedded with the version's own model, so its vectors compare.
+      dense = (async () =>
+        denseCandidates(db, await embed(pq.matchText, live.embedModel), pq, live.id, k, w))();
+      if (mode === "dense") {
+        dense = dense.catch((err) => {
+          if (err instanceof EmbedUnavailable) throw new IndexNotReady(err.message);
+          throw err;
+        });
+      }
       if (mode === "hybrid") {
         dense = dense.catch((err) => {
           console.error("dense search failed, using full-text only:", (err as Error).message);

@@ -95,6 +95,39 @@ describe("search", () => {
     }
   });
 
+  it("query embedded with the version's model", async () => {
+    // test_query_embedded_with_the_versions_model
+    const made = await db.query(
+      "insert into index_version (embed_model, dim, status) values " +
+        "('arctic-s', 384, 'experiment'), ('no-such-model', 384, 'experiment') returning id",
+    );
+    const [arctic, unknown] = made.rows.map((r) => Number(r.id));
+    try {
+      const calls: [string, string | undefined][] = [];
+      const embed = async (text: string, model?: string) => {
+        calls.push([text, model]);
+        return new Float32Array(384);
+      };
+      const res = await search({ q: "slice pizza", mode: "dense", indexVersion: arctic }, { db, embed });
+      expect(calls).toEqual([["slice pizza", "arctic-s"]]);
+      expect(res.indexVersion).toBe(arctic);
+      expect(res.embedModel).toBe("arctic-s");
+      // A model config/models.json doesn't know: dense can't run, hybrid falls back.
+      await expect(
+        search({ q: "slice pizza", mode: "dense", indexVersion: unknown }, { db, embed }),
+      ).rejects.toBeInstanceOf(IndexNotReady);
+      const hybrid = await search({ q: "slice pizza", indexVersion: unknown }, { db, embed });
+      expect(hybrid.notices).toContain("lexical_only");
+      expect(calls.length).toBe(1);
+      // The live version's answer names its model too.
+      const live = await db.query("select embed_model from index_version where status = 'live'");
+      const lexical = await search({ q: "slice pizza", mode: "lexical" }, { db });
+      expect(lexical.embedModel).toBe(live.rows[0].embed_model);
+    } finally {
+      await db.query("delete from index_version where id = any($1::bigint[])", [[arctic, unknown]]);
+    }
+  });
+
   it("embedding failure falls back to lexical", async () => {
     const embed = () => Promise.reject(new Error("model files missing"));
     const res = await search({ q: "slice pizza" }, { db, embed });

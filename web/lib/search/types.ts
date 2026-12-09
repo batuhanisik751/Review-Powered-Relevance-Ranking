@@ -102,7 +102,7 @@ export type SearchRequest = {
   limit?: number;
   mode?: SearchMode; // eval mode only
   weights?: Partial<Weights>; // eval mode only
-  indexVersion?: number; // eval mode only: a live or building version (the refresh gate)
+  indexVersion?: number; // eval mode only: a live, building or experiment version
 };
 
 export type Reason = "empty_query" | "unsupported_place" | "no_matches";
@@ -122,6 +122,7 @@ export type SearchResponse = {
   unsupportedPlace?: string;
   notices: Notice[];
   indexVersion: number;
+  embedModel: string; // the version's model (config/models.json key)
   dataAsOf: Record<string, string>;
   supportedCities: { slug: string; name: string }[];
 };

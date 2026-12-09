@@ -5,7 +5,7 @@ import type { SearchMode, SearchRequest, Weights } from "@/lib/search/types";
 
 // GET /api/v1/search?q=&city=&lat=&lon=&limit=
 // With EVAL_MODE=1 (the eval harness only) it also takes mode=, weights= (JSON) and
-// indexVersion= (a live or building version id, for the refresh gate).
+// indexVersion= (a live, building or experiment version id: the refresh gate, Phase 5).
 // Reading the request makes this run on every request; caching is Phase 6.
 
 export const MAX_Q_CHARS = 1000;

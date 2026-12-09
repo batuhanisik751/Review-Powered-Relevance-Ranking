@@ -33,11 +33,15 @@ export type LiveVersion = {
   embedModel: string;
 };
 
-/** A live or building version by id (eval mode: the refresh gate compares them). */
+/**
+ * A live, building or experiment version by id (eval mode only: the refresh gate
+ * compares a building version with the live one; Phase 5 compares models through
+ * experiment versions).
+ */
 export async function versionInfo(db: Pool, id: number): Promise<LiveVersion | null> {
   const { rows } = await db.query(
     "select id, sources -> 'data_as_of' as data_as_of, embed_model " +
-      "from index_version where id = $1 and status in ('live', 'building')",
+      "from index_version where id = $1 and status in ('live', 'building', 'experiment')",
     [id],
   );
   if (rows.length === 0) return null;

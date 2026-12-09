@@ -48,6 +48,7 @@ class BuildReport:
     table_bytes: dict[str, int]
     data_as_of: dict[str, str]  # newest record date per source
     live: bool = True  # False: built with switch=False, waiting for promote()
+    experiment: bool = False  # an eval-only version (status 'experiment')
 
 
 @dataclass
@@ -213,6 +214,7 @@ def build_index(
     expect_sources: tuple[str, ...] = (),
     force: bool = False,
     switch: bool = True,
+    experiment: bool = False,
 ) -> BuildReport:
     """Build a new index version from merged places and make it the live one.
 
@@ -225,6 +227,10 @@ def build_index(
     With switch=False the finished version stays 'building' (with its fetched_at
     kept in index_version.sources) until promote() switches it live, so the eval
     gate can compare it with the live one first.
+    With experiment=True the finished version gets status 'experiment' (switch is
+    ignored, fetch times are left alone): an eval-only version for comparing models,
+    which later builds keep and promote() and the gate never touch. A crash still
+    leaves 'building', which the next build deletes.
     """
     if not conn.autocommit:
         raise ValueError("build_index needs a connection with autocommit=True")
@@ -267,7 +273,11 @@ def build_index(
                     f"{_megabytes(budget_bytes)} budget; the live version is unchanged. "
                     f"Table sizes: {detail}"
                 )
-            if switch:
+            if experiment:
+                conn.execute(
+                    "update index_version set status = 'experiment' where id = %s", (version,)
+                )
+            elif switch:
                 _switch(conn, version, fetched_at or {})
             else:
                 # Finished: only now may the gate compare it and promote() switch it live.
@@ -284,7 +294,7 @@ def build_index(
                 )
                 _vacuum(conn)
             raise
-        if switch:
+        if switch and not experiment:
             _vacuum(conn)
     finally:
         with contextlib.suppress(Exception):
@@ -302,7 +312,8 @@ def build_index(
         db_bytes=db_bytes,
         table_bytes=tables,
         data_as_of=data_as_of,
-        live=switch,
+        live=switch and not experiment,
+        experiment=experiment,
     )
 
 
@@ -347,11 +358,33 @@ def promote(conn: Connection, version: int | None = None) -> int:
     return int(version_id)
 
 
+def drop_experiments(conn: Connection) -> int:
+    """Delete every experiment version (and its places and chunks); returns how many.
+
+    conn must be in autocommit mode. Holds the build lock, like build_index.
+    """
+    if not conn.autocommit:
+        raise ValueError("drop_experiments needs a connection with autocommit=True")
+    conn.execute("select pg_advisory_lock(%s)", (BUILD_LOCK,))
+    try:
+        dropped = conn.execute("delete from index_version where status = 'experiment'").rowcount
+        if dropped:
+            _vacuum(conn)
+    finally:
+        with contextlib.suppress(Exception):
+            conn.execute("select pg_advisory_unlock(%s)", (BUILD_LOCK,))
+    return dropped
+
+
 def format_report(report: BuildReport, top_categories: int = 15) -> str:
+    if report.experiment:
+        state = "an experiment version, for the eval only (engine index drop-experiments)"
+    elif report.live:
+        state = "live"
+    else:
+        state = "built, not live yet (engine index promote)"
     lines = [
-        f"index version {report.version_id} is "
-        + ("live" if report.live else "built, not live yet (engine index promote)")
-        + f" (model {report.model})",
+        f"index version {report.version_id} is {state} (model {report.model})",
         f"places: {report.places}; chunks: {report.chunks}",
         "places with a record from: "
         + ", ".join(f"{s} {n}" for s, n in report.counts_by_source.items()),

@@ -30,3 +30,21 @@ def test_models_fetch_all_and_default(capsys, monkeypatch, tmp_path):
     fetched.clear()
     assert main(["models", "fetch"]) == 0
     assert [k for k, _ in fetched] == ["minilm"]
+
+
+def test_index_build_experiment_flag(monkeypatch):
+    import engine.cli as cli
+
+    calls = []
+    monkeypatch.setattr(cli, "_index_build", lambda *a, **kw: calls.append((a, kw)) or 0)
+    assert main(["index", "build", "--city", "boston", "--model", "arctic-s", "--experiment"]) == 0
+    assert calls[-1][1]["experiment"] is True
+    assert main(["index", "build", "--city", "boston"]) == 0
+    assert calls[-1][1]["experiment"] is False
+
+
+def test_index_build_experiment_and_no_switch_conflict(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["index", "build", "--city", "boston", "--experiment", "--no-switch"])
+    assert exit_info.value.code == 2
+    assert "not allowed with" in capsys.readouterr().err

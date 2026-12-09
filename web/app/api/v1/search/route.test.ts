@@ -104,6 +104,28 @@ describe("GET /api/v1/search", () => {
     }
   }, 30_000);
 
+  it("only eval mode can select an experiment version", async () => {
+    const made = (
+      await seeded.query(
+        "insert into index_version (embed_model, dim, status) values ('arctic-s', 384, 'experiment') returning id",
+      )
+    ).rows[0].id;
+    try {
+      vi.stubEnv("EVAL_MODE", "");
+      const prod = await get(`q=pizza&indexVersion=${made}`);
+      expect(prod.status).toBe(200);
+      expect(prod.body.indexVersion).not.toBe(Number(made));
+      expect(prod.body.results[0].name).toBe("Slice Theory Pizza");
+      vi.stubEnv("EVAL_MODE", "1");
+      const evalRes = await get(`q=pizza&mode=lexical&indexVersion=${made}`);
+      expect(evalRes.status).toBe(200);
+      expect(evalRes.body.indexVersion).toBe(Number(made));
+      expect(evalRes.body.embedModel).toBe("arctic-s");
+    } finally {
+      await seeded.query("delete from index_version where id = $1", [made]);
+    }
+  }, 30_000);
+
   it("route rejects half a location", async () => {
     const res = await get("q=pizza&lat=42.36");
     expect(res.status).toBe(400);
