@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 
 from engine.config import ConfigError, load_data_dir, load_json_config, load_settings
 from engine.db import DatabaseUnavailable, MigrationError, connect, migrate
+from engine.eval import cli as eval_cli
 from engine.index.build import BuildRefused
 from engine.ingest.snapshots import SOURCES
 
@@ -86,6 +87,7 @@ def _parser() -> argparse.ArgumentParser:
         "key", nargs="?", help="model key from config/models.json (default: the default)"
     )
     which.add_argument("--all", action="store_true", help="every model in config/models.json")
+    eval_cli.add_parser(commands)
     return parser
 
 
@@ -313,6 +315,8 @@ def main(argv: list[str] | None = None) -> int:
             return _gazetteer_build()
         if args.command == "models" and args.models_command == "fetch":
             return _models_fetch(args.key, args.all)
+        if args.command == "eval":
+            return eval_cli.run(args)
         parser.error(f"unknown command {args.command}")
     except (ConfigError, DatabaseUnavailable, MigrationError, BuildRefused) as exc:
         print(f"engine: {exc}", file=sys.stderr)

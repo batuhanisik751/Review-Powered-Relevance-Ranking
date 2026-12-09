@@ -1,0 +1,18 @@
+# Made-up queries for the eval tests only (8 dev, 4 test). The real set is eval/queries.yaml.
+- {id: f01, text: tacos, city: boston, intents: [cuisine], split: dev}
+- {id: f02, text: vegan brunch, city: boston, intents: [attribute, dish], split: dev}
+- {id: f03, text: quiet cafe with wifi, city: boston, intents: [vibe, attribute], split: dev}
+- {id: f04, text: clam chowder, city: boston, intents: [dish], split: dev}
+- {id: f05, text: pizza in the north end, city: boston, intents: [cuisine, location], split: dev}
+- id: f06
+  text: ramen near me
+  city: boston
+  intents: [cuisine, location]
+  split: dev
+  user_location: {lat: 42.3505, lon: -71.076}
+- {id: f07, text: romantic italian dinner, city: boston, intents: [combined], split: dev}
+- {id: f08, text: late night cocktail bar, city: boston, intents: [vibe], split: dev}
+- {id: f09, text: dumplings in chinatown, city: boston, intents: [dish, location], split: test}
+- {id: f10, text: gluten free bakery, city: boston, intents: [attribute], split: test}
+- {id: f11, text: sushi, city: boston, intents: [cuisine], split: test}
+- {id: f12, text: lively sports bar, city: boston, intents: [vibe], split: test}

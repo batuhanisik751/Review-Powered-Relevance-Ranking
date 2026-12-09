@@ -1,0 +1,29 @@
+# The eval query set (docs/plans/phase-4.md, decisions 4.2 and 4.3).
+# Write 60 queries below: 40 with split: dev (used for tuning) and 20 with split: test
+# (used once, at the end of Phase 5). Then run:
+#   uv run engine eval queries check    # lists problems and counts per intent
+#   uv run engine eval queries freeze   # records the file's hash in eval/queries.lock
+# After freezing, any edit is refused until you freeze again.
+#
+# Fields:
+#   id             lowercase letters, digits, - or _, up to 32 characters, unique
+#   text           the query as a person would type it, up to 300 characters
+#   city           a slug from config/cities.json (boston)
+#   intents        one or more of:
+#                    cuisine    a kind of food or drink place (thai, sushi, coffee)
+#                    attribute  a feature or diet (vegan, wifi, outdoor seating)
+#                    vibe       a mood or setting (quiet, romantic, lively)
+#                    dish       a specific dish or item (clam chowder, bagels)
+#                    location   a place in the query (in the north end, near me)
+#                    combined   several needs at once (cheap vegan lunch near fenway)
+#   split          dev or test
+#   user_location  optional {lat: <number>, lon: <number>}; required when the text says
+#                  "near me" or "nearby"
+#
+# Format of one entry (replace the <...> parts):
+# - id: <d01>
+#   text: <your query>
+#   city: boston
+#   intents: [<intent>, <intent>]
+#   split: <dev or test>
+#   user_location: {lat: <number>, lon: <number>}   # only when needed

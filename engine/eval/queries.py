@@ -1,0 +1,188 @@
+"""The eval query set: eval/queries.yaml, checked and frozen with a content hash.
+
+The user writes every query (decision 4.3). A frozen set is refused once edited,
+so dev and test numbers always refer to the same queries.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+from engine.config import REPO_ROOT, load_json_config
+
+EVAL_DIR = REPO_ROOT / "eval"
+QUERIES_PATH = EVAL_DIR / "queries.yaml"
+LOCK_PATH = EVAL_DIR / "queries.lock"
+
+INTENTS = ("cuisine", "attribute", "vibe", "dish", "location", "combined")
+SPLITS = ("dev", "test")
+SPLIT_SIZES = {"dev": 40, "test": 20}  # decision 4.2
+MAX_TEXT = 300  # the API's query limit
+FIELDS = {"id", "text", "city", "intents", "split", "user_location"}
+ID_PATTERN = re.compile(r"^[a-z0-9_-]{1,32}$")
+NEEDS_LOCATION = re.compile(r"\b(near me|nearby)\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Query:
+    id: str
+    text: str
+    city: str
+    intents: tuple[str, ...]
+    split: str
+    user_location: tuple[float, float] | None  # (lat, lon)
+
+
+class QuerySetError(ValueError):
+    """The query file has problems; the message lists every one, one per line."""
+
+
+def _city_slugs() -> set[str]:
+    return {c["slug"] for c in load_json_config("cities")["cities"]}
+
+
+def _location(value, problems: list[str], where: str) -> tuple[float, float] | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {"lat", "lon"}:
+        problems.append(f"{where}: user_location must be {{lat: <number>, lon: <number>}}")
+        return None
+    lat, lon = value["lat"], value["lon"]
+    if not all(isinstance(v, int | float) and not isinstance(v, bool) for v in (lat, lon)):
+        problems.append(f"{where}: user_location lat and lon must be numbers")
+        return None
+    if not -90 <= lat <= 90:
+        problems.append(f"{where}: user_location lat must be from -90 to 90")
+        return None
+    if not -180 <= lon <= 180:
+        problems.append(f"{where}: user_location lon must be from -180 to 180")
+        return None
+    return (float(lat), float(lon))
+
+
+def _parse(raw, problems: list[str]) -> list[Query]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        problems.append("the file must be a list of queries")
+        return []
+    cities = _city_slugs()
+    queries: list[Query] = []
+    ids: set[str] = set()
+    texts: dict[str, str] = {}
+    for n, row in enumerate(raw, 1):
+        if not isinstance(row, dict):
+            problems.append(f"query {n}: must be a mapping of fields")
+            continue
+        qid = row.get("id")
+        where = f"query {n} ({qid})" if qid is not None else f"query {n}"
+        for field in sorted(set(row) - FIELDS, key=str):
+            problems.append(f"{where}: unknown field {field!r}")
+        if not isinstance(qid, str) or not ID_PATTERN.match(qid):
+            problems.append(f"{where}: id must match {ID_PATTERN.pattern}")
+        elif qid in ids:
+            problems.append(f"{where}: duplicate id {qid!r}")
+        else:
+            ids.add(qid)
+        text = row.get("text")
+        if not isinstance(text, str) or not text.strip():
+            problems.append(f"{where}: text is missing")
+            text = ""
+        else:
+            text = text.strip()
+            if len(text) > MAX_TEXT:
+                problems.append(f"{where}: text is longer than {MAX_TEXT} characters")
+            folded = " ".join(text.casefold().split())
+            if folded in texts:
+                problems.append(f"{where}: same text as {texts[folded]}")
+            else:
+                texts[folded] = where
+        city = row.get("city")
+        if city not in cities:
+            problems.append(
+                f"{where}: unknown city {city!r}; supported: {', '.join(sorted(cities))}"
+            )
+        intents = row.get("intents")
+        if not isinstance(intents, list) or not intents:
+            problems.append(f"{where}: intents must be a non-empty list of {', '.join(INTENTS)}")
+            intents = []
+        for intent in intents:
+            if intent not in INTENTS:
+                problems.append(f"{where}: unknown intent {intent!r}")
+        split = row.get("split")
+        if split not in SPLITS:
+            problems.append(f"{where}: split must be dev or test, not {split!r}")
+        location = _location(row.get("user_location"), problems, where)
+        if location is None and "user_location" not in row and NEEDS_LOCATION.search(text):
+            problems.append(f"{where}: says 'near me' or 'nearby', so it needs a user_location")
+        queries.append(
+            Query(
+                id=str(qid),
+                text=text,
+                city=str(city),
+                intents=tuple(dict.fromkeys(str(i) for i in intents)),
+                split=str(split),
+                user_location=location,
+            )
+        )
+    return queries
+
+
+def load_queries(path: Path, split_sizes: dict[str, int] = SPLIT_SIZES) -> list[Query]:
+    problems: list[str] = []
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise QuerySetError(f"{path} does not exist") from None
+    except yaml.YAMLError as exc:
+        raise QuerySetError(f"{path} is not valid YAML: {exc}") from None
+    queries = _parse(raw, problems)
+    counts = Counter(q.split for q in queries)
+    for split, size in split_sizes.items():
+        if counts[split] != size:
+            problems.append(f"{split} has {counts[split]} queries; it needs {size}")
+    if problems:
+        raise QuerySetError("\n".join(problems))
+    return queries
+
+
+def intent_counts(queries: list[Query]) -> dict[str, dict[str, int]]:
+    """intent -> split -> number of queries carrying that intent."""
+    out = {intent: dict.fromkeys(SPLITS, 0) for intent in INTENTS}
+    for q in queries:
+        for intent in q.intents:
+            out[intent][q.split] += 1
+    return out
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def freeze(path: Path, lock: Path, split_sizes: dict[str, int] = SPLIT_SIZES) -> str:
+    """Check the set, then write the sha256 of the file's bytes to lock."""
+    load_queries(path, split_sizes)
+    digest = _digest(path)
+    lock.write_text(digest + "\n", encoding="utf-8")
+    return digest
+
+
+def load_frozen(path: Path, lock: Path, split_sizes: dict[str, int] = SPLIT_SIZES) -> list[Query]:
+    if not lock.exists():
+        raise QuerySetError(
+            f"{path} is not frozen yet; run `engine eval queries check`, then "
+            "`engine eval queries freeze`"
+        )
+    if lock.read_text(encoding="utf-8").strip() != _digest(path):
+        raise QuerySetError(
+            f"{path} changed after it was frozen ({lock}). Undo the edit, or, if the change "
+            "is intended and no test-split numbers were reported yet, run "
+            "`engine eval queries freeze` again"
+        )
+    return load_queries(path, split_sizes)
