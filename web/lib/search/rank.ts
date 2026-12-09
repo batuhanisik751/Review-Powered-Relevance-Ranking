@@ -1,0 +1,80 @@
+import { haversineKm } from "./geo";
+import type { Candidate, LatLon, ParsedQuery, Result, ScoreParts, Weights } from "./types";
+
+// Second stage: fuse the candidate lists, then score each place on relevance, distance,
+// rating and attributes with the weights in config/weights.json.
+
+export const RRF_K = 60;
+
+/**
+ * Reciprocal rank fusion: Σ 1/(k + rank) over the lists a place is in, divided by
+ * lists.length / (k + 1), so first in every list scores 1 and the score stays in 0..1.
+ */
+export function rrf(lists: Candidate[][], k = RRF_K): Map<number, number> {
+  const scores = new Map<number, number>();
+  if (lists.length === 0) return scores;
+  const best = lists.length / (k + 1);
+  for (const list of lists) {
+    for (const c of list) scores.set(c.placeId, (scores.get(c.placeId) ?? 0) + 1 / (k + c.rank));
+  }
+  for (const [id, s] of scores) scores.set(id, s / best);
+  return scores;
+}
+
+/** 1 within the free radius, then falling by decayPerKm per km beyond it. */
+export function decay(km: number, w: Pick<Weights, "freeRadiusKm" | "decayPerKm">): number {
+  return km <= w.freeRadiusKm ? 1 : Math.exp(-w.decayPerKm * (km - w.freeRadiusKm));
+}
+
+/** The share of the requested attributes the place has (true, or "yes" for wheelchair). */
+export function attributeShare(
+  attributes: Record<string, string | boolean>,
+  requested: Set<string>,
+): number {
+  if (requested.size === 0) return 0;
+  let matched = 0;
+  for (const key of requested) {
+    if (attributes[key] === true || attributes[key] === "yes") matched += 1;
+  }
+  return matched / requested.size;
+}
+
+export type RankedPlace = Omit<Result, "evidence"> & {
+  chunkIds: number[]; // best chunk from each list, best-ranked first
+};
+
+export function rerank(
+  lists: Candidate[][],
+  pq: ParsedQuery,
+  user: LatLon | null,
+  w: Weights,
+): RankedPlace[] {
+  const relevance = rrf(lists);
+  const seen = new Map<number, { facts: Candidate["place"]; picks: [number, number][] }>();
+  for (const list of lists) {
+    for (const c of list) {
+      const entry = seen.get(c.placeId) ?? { facts: c.place, picks: [] };
+      entry.picks.push([c.rank, c.bestChunkId]);
+      seen.set(c.placeId, entry);
+    }
+  }
+  const ranked: RankedPlace[] = [];
+  for (const [placeId, { facts, picks }] of seen) {
+    const distanceKm = user ? haversineKm(user, facts) : null;
+    const scoreParts: ScoreParts = {
+      relevance: relevance.get(placeId) ?? 0,
+      distance: distanceKm === null ? 0 : decay(distanceKm, w),
+      rating: facts.rating === null ? 0 : Math.min(1, Math.max(0, facts.rating / 5)),
+      attributes: attributeShare(facts.attributes, pq.attributes),
+    };
+    const score =
+      w.rel * scoreParts.relevance +
+      w.dist * scoreParts.distance +
+      w.rating * scoreParts.rating +
+      w.attr * scoreParts.attributes;
+    picks.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const chunkIds = [...new Set(picks.map(([, id]) => id))];
+    ranked.push({ placeId, score, scoreParts, distanceKm, chunkIds });
+  }
+  return ranked.sort((a, b) => b.score - a.score || a.placeId - b.placeId);
+}

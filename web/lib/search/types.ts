@@ -18,12 +18,20 @@ export type ParsedQuery = {
   nearMe: boolean;
 };
 
+export type PlaceFacts = {
+  lat: number;
+  lon: number;
+  attributes: Record<string, string | boolean>;
+  rating: number | null;
+};
+
 export type Candidate = {
   placeId: number;
   source: "lexical" | "dense";
   rank: number; // 1 = best
   score: number;
   bestChunkId: number;
+  place: PlaceFacts; // what the rerank needs, read with the candidate
 };
 
 export type Attribution = { sourceId: string; url: string; license: string };

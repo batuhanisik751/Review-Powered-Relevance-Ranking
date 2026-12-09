@@ -12,7 +12,15 @@ export const DEFAULT_K = 100;
 export const DENSE_OVERFETCH = 3; // chunks fetched per wanted place, before keeping one each
 export const HNSW_EF_SEARCH = 400;
 
-type Row = { place_id: string; chunk_id: string; score: number };
+type Row = {
+  place_id: string;
+  chunk_id: string;
+  score: number;
+  lat: number;
+  lon: number;
+  attributes: Record<string, string | boolean>;
+  rating: string | null; // numeric comes back as text
+};
 
 /** The widened box of the query's city, or of the default city. */
 export function searchBox(pq: ParsedQuery): Box {
@@ -26,6 +34,12 @@ function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
     rank: i + 1,
     score: Number(row.score),
     bestChunkId: Number(row.chunk_id),
+    place: {
+      lat: row.lat,
+      lon: row.lon,
+      attributes: row.attributes ?? {},
+      rating: row.rating === null ? null : Number(row.rating),
+    },
   }));
 }
 
@@ -47,14 +61,14 @@ export async function lexicalCandidates(
        select replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery as query
      ), best as (
        select distinct on (c.place_id) c.place_id, c.id as chunk_id,
-              ts_rank_cd(c.tsv, q.query) as score
+              ts_rank_cd(c.tsv, q.query) as score, p.lat, p.lon, p.attributes, p.rating
        from q, chunk c
        join place p on p.id = c.place_id
        where c.index_version = $2 and c.tsv @@ q.query
          and p.lon between $3 and $5 and p.lat between $4 and $6
        order by c.place_id, score desc, c.id
      )
-     select place_id, chunk_id, score from best order by score desc, place_id limit $7`,
+     select * from best order by score desc, place_id limit $7`,
     [pq.matchText, version, minLon, minLat, maxLon, maxLat, k],
   );
   return toCandidates(rows, "lexical");
@@ -82,7 +96,8 @@ export async function denseCandidates(
     await client.query("set local hnsw.iterative_scan = relaxed_order");
     const { rows } = await client.query<Row>(
       `with nearest as materialized (
-         select c.id, c.place_id, c.embedding <=> $1::vector as distance
+         select c.id, c.place_id, c.embedding <=> $1::vector as distance,
+                p.lat, p.lon, p.attributes, p.rating
          from chunk c
          join place p on p.id = c.place_id
          where c.index_version = $2
@@ -90,11 +105,12 @@ export async function denseCandidates(
          order by c.embedding <=> $1::vector
          limit $7
        ), best as (
-         select distinct on (place_id) place_id, id as chunk_id, distance
+         select distinct on (place_id) place_id, id as chunk_id, distance,
+                lat, lon, attributes, rating
          from nearest
          order by place_id, distance, id
        )
-       select place_id, chunk_id, 1 - distance as score
+       select place_id, chunk_id, 1 - distance as score, lat, lon, attributes, rating
        from best order by distance, place_id limit $8`,
       [vector, version, minLon, minLat, maxLon, maxLat, k * DENSE_OVERFETCH, k],
     );
