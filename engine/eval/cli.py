@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from engine.eval.label import order_items, run_session, terminal_key_reader, terminal_show
-from engine.eval.places import PlaceCard, alias_map, place_cards
+from engine.eval.places import PlaceCard, alias_map, place_cards, place_names
 from engine.eval.pool import (
     POOL_DEPTH,
     POOL_PATH,
@@ -20,7 +20,7 @@ from engine.eval.pool import (
     pool_pairs,
     update_pool,
 )
-from engine.eval.qrels import QRELS_PATH, load_qrels
+from engine.eval.qrels import QRELS_PATH, canonical, load_qrels
 from engine.eval.queries import (
     EVAL_DIR,
     INTENTS,
@@ -34,6 +34,7 @@ from engine.eval.queries import (
     load_frozen,
     load_queries,
 )
+from engine.eval.report import build_report
 from engine.eval.systems import (
     API_SYSTEMS,
     RUN_K,
@@ -48,6 +49,7 @@ from engine.eval.systems import (
 )
 
 RUNS_DIR = EVAL_DIR / "runs"
+REPORTS_DIR = EVAL_DIR / "reports"
 POOL_RUNS_DIR = RUNS_DIR / "pool"
 
 THIN_INTENT = 5  # warn when an intent has fewer queries than this
@@ -82,6 +84,7 @@ def add_parser(commands) -> None:
     # Smoke tests: another query file skips the lock and split-size checks.
     run.add_argument("--queries", type=Path, default=QUERIES_PATH, help=argparse.SUPPRESS)
     run.add_argument("--runs-dir", type=Path, default=RUNS_DIR, help=argparse.SUPPRESS)
+    run.add_argument("--reports-dir", type=Path, default=REPORTS_DIR, help=argparse.SUPPRESS)
     pool = ev_commands.add_parser(
         "pool", help="add each system's top places per query to eval/pool.tsv (no metrics)"
     )
@@ -160,26 +163,35 @@ def _eval_run(args) -> int:
     queries = eval_queries(args.queries, args.split)
     if not queries:
         raise QuerySetError(f"no {args.split} queries in {args.queries}")
-    conn = None
-    if any(s not in API_SYSTEMS for s in systems):
-        from engine.config import load_settings
-        from engine.db import connect
-
-        conn = connect(load_settings().database_url)
     needs_server = any(s in API_SYSTEMS for s in systems)
-    try:
+    with _connect() as conn:
         server = server_for(args.base_url, args.skip_build) if needs_server else nullcontext(None)
         with server as url:
             if url:
                 check_eval_mode(url)
             runs = run_systems(systems, queries, base_url=url, conn=conn, k=RUN_K)
-    finally:
-        if conn is not None:
-            conn.close()
-    for r in runs:
-        path = save_run(r, args.runs_dir)
-        print(f"{r.system}: {len(r.results)} queries{latency_line(r)} -> {path}")
+        for r in runs:
+            path = save_run(r, args.runs_dir)
+            print(f"{r.system}: {len(r.results)} queries{latency_line(r)} -> {path}")
+        report = _report(conn, runs, queries)
+    if report is None:
+        print(f"no labels for these {args.split} queries yet; report skipped")
+        return 0
+    args.reports_dir.mkdir(parents=True, exist_ok=True)
+    path = args.reports_dir / f"{runs[0].created_at[:10]}-{args.split}.md"
+    path.write_text(report, encoding="utf-8")
+    table = report[report.index("## Metrics") :].split("\n## ")[0]
+    print(f"\n{table.rstrip()}\n\nreport: {path}")
     return 0
+
+
+def _report(conn, runs: list[Run], queries: list[Query]) -> str | None:
+    """The report, or None when none of these queries has a label yet."""
+    qrels, orphans = canonical(load_qrels(), alias_map(conn))
+    if not any(qrels.get(q.id) for q in queries):
+        return None
+    top = [k for r in runs for keys in r.results.values() for k in keys[:3]]
+    return build_report(runs, qrels, queries, place_names(conn, top), len(orphans))
 
 
 def _connect():

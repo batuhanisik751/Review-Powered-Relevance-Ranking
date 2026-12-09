@@ -1,0 +1,67 @@
+import re
+from pathlib import Path
+
+import pytest
+
+from engine.eval.qrels import load_qrels
+from engine.eval.queries import load_queries
+from engine.eval.report import build_report, latency_summary
+from engine.eval.systems import load_run
+
+FIX = Path(__file__).parents[1] / "fixtures" / "eval"
+NAMES = {k: f"Place {k.upper()}" for k in "abcdeghxywq"}
+
+
+@pytest.fixture
+def report() -> str:
+    queries = [q for q in load_queries(FIX / "queries.yaml", {}) if q.split == "dev"]
+    runs = [load_run(FIX / "run_hybrid.json"), load_run(FIX / "run_legacy.json")]
+    return build_report(runs, load_qrels(FIX / "qrels.tsv"), queries, NAMES, orphans=0)
+
+
+def row(report: str, first_cell: str) -> list[str]:
+    for line in report.splitlines():
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if cells and cells[0] == first_cell:
+            return cells
+    raise AssertionError(f"no row {first_cell!r}")
+
+
+def test_report_tables_from_fixtures(report):
+    # Hand-computed nDCG@10: hybrid (1 + 0.796713 + 1) / 3, legacy (0.393578 + 0.413118 + 0) / 3.
+    hybrid, legacy = row(report, "hybrid"), row(report, "legacy_minilm_location")
+    assert hybrid[1].startswith("0.932 (")
+    assert legacy[1].startswith("0.269 (")
+    assert "low" not in hybrid[5] and legacy[5].startswith("0.500") and "low" in legacy[5]
+    assert hybrid[6:8] == ["20", "29"] and legacy[6:8] == ["—", "—"]
+    assert "engine eval pool --add-run" in report
+    assert re.search(r"nDCG@10 delta \+0\.663 \(95% CI", report)
+    # Per-intent n comes from the labels: f01 cuisine; f02 attribute+dish; f03 vibe+attribute.
+    assert row(report, "attribute")[1] == "2"
+    assert row(report, "cuisine")[1] == "1"
+    assert row(report, "location")[1:] == ["0", "—", "—"]
+
+
+def test_worst_queries_in_order(report):
+    worst = report[report.index("## Worst") :]
+    assert worst.index('"vegan brunch"') < worst.index('"tacos"') < worst.index('"quiet cafe')
+    assert "Place E (1), Place D (2)" in worst
+
+
+def test_only_the_splits_labels_are_scored(report):
+    # f09 is a test-split label; it must not be scored as an empty dev ranking.
+    assert "Queries scored: 3 of 8" in report
+    assert "f09" not in report
+
+
+def test_unlabeled_top_results_say_so():
+    queries = [q for q in load_queries(FIX / "queries.yaml", {}) if q.split == "dev"]
+    run = load_run(FIX / "run_legacy.json")
+    text = build_report([run], load_qrels(FIX / "qrels.tsv"), queries, NAMES, orphans=2)
+    assert "Place Y (unlabeled)" in text
+    assert "Orphan labels: 2" in text
+
+
+def test_latency_summary():
+    assert latency_summary({"a": 10, "b": 20, "c": 30, "d": 40}) == pytest.approx((25, 38.5))
+    assert latency_summary({}) is None

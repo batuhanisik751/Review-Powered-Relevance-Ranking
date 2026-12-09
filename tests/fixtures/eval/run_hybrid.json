@@ -1,0 +1,31 @@
+{
+ "config": {
+  "k": 50,
+  "mode": "hybrid"
+ },
+ "created_at": "2026-12-08T21:00:00-05:00",
+ "git_sha": "abc1234",
+ "index_version": 3,
+ "latency_ms": {
+  "f01": 10.0,
+  "f02": 20.0,
+  "f03": 30.0
+ },
+ "results": {
+  "f01": [
+   "a",
+   "b",
+   "c"
+  ],
+  "f02": [
+   "e",
+   "d"
+  ],
+  "f03": [
+   "h",
+   "g"
+  ]
+ },
+ "split": "dev",
+ "system": "hybrid"
+}

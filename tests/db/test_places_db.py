@@ -29,3 +29,10 @@ def test_osm_url_rounds_coordinates():
     assert osm_url(42.34945297241211, -71.14974212646484) == (
         "https://www.openstreetmap.org/?mlat=42.349453&mlon=-71.149742#map=19/42.349453/-71.149742"
     )
+
+
+def test_place_names(seeded):
+    from engine.eval.places import place_names
+
+    names = place_names(seeded, ["overture:seed-cafe", "osm:node/404"])
+    assert names == {"overture:seed-cafe": "Corner Byte Cafe"}

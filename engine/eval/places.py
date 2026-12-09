@@ -91,3 +91,14 @@ def place_cards(
         )
         for key, name, categories, address, attributes, lat, lon, snippet in rows
     }
+
+
+def place_names(conn, keys: list[str], version: int | None = None) -> dict[str, str]:
+    version = _version(conn, version)
+    if version is None or not keys:
+        return {}
+    rows = conn.execute(
+        "select key, name from place where index_version = %s and key = any(%s)",
+        (version, list(set(keys))),
+    ).fetchall()
+    return dict(rows)
