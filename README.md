@@ -21,8 +21,9 @@ You need Docker Desktop, [uv](https://docs.astral.sh/uv/) and Node 22.
 
 ```bash
 make up      # start Postgres (127.0.0.1:5436) and apply migrations; creates .env from .env.example
-make refresh # download Boston's data, build the live index, write the OSM export
+make refresh # download Boston's data, build a new index, gate it on the eval, switch it live, write the OSM export
 make sample  # 10 random places next to the source records they came from (SEED=n for others)
+make label   # grade pooled search results for the eval (resumable; see Evaluation)
 make test    # Python and web tests
 make web     # Next.js dev server on :3000 (search API below; GET /api/v1/health returns {"status":"ok"})
 make down    # stop Postgres
@@ -35,11 +36,24 @@ Other targets: `make setup` (install everything), `make lint`, `make secrets` (g
 ### The data pipeline
 
 1. `engine fetch --city boston` saves a dated raw snapshot of each source under `data/raw/<source>/boston/`.
-2. `engine index build --city boston` merges the same place across sources (within 50 m, with matching names), writes a short profile per place, splits longer text to fit the model, embeds it and loads a new index version. The new version replaces the live one in a single transaction, and only once it is complete and the database stays under 700 MB. A failed build leaves the live version as it was. A build is also refused if a source has no places or the place count drops by more than 20% (`--force` overrides, after you check the snapshots).
+2. `engine index build --city boston` merges the same place across sources (within 50 m, with matching names), writes a short profile per place, splits longer text to fit the model, embeds it and loads a new index version. The new version replaces the live one in a single transaction, and only once it is complete and the database stays under 700 MB. A failed build leaves the live version as it was. A build is also refused if a source has no places or the place count drops by more than 20% (`--force` overrides, after you check the snapshots). `make refresh` builds with `--no-switch`, so the new version waits; `engine eval gate` compares it with the live one, and `engine index promote` switches it live only if the gate passed (see Evaluation).
 3. `engine export osm-attributes` writes the OpenStreetMap records behind the live index to `data/exports/` as a CSV under the ODbL, as OpenStreetMap's license asks of derived databases.
 4. `engine gazetteer build` writes `config/gazetteer.json`, the place names the query parser knows: Boston's neighborhoods and squares with their location (from the OpenStreetMap extract that `engine fetch` downloads) and the Wikivoyage district names, nearby towns (from the places' addresses), plus places outside the covered cities (Natural Earth), so "pizza in san francisco" gets "we cover Boston" instead of wrong results.
 
 The 2025 course project's two rankers run on the live index as baselines: `uv run engine legacy --method tfidf --q "cafe with great lattes"`, or `--method minilm-location` with `--lat` and `--lon`. How they differ from the 2025 notebook is listed in `engine/legacy.py`.
+
+## Evaluation
+
+The ranking is measured against human relevance labels, not guessed. The method, the numbers and their limits are in [docs/EVAL.md](docs/EVAL.md).
+
+1. **Queries:** `eval/queries.yaml` holds 60 queries (40 dev for tuning, 20 test used once at the end), each tagged with intents. `uv run engine eval queries check` lists problems and counts per intent; `uv run engine eval queries freeze` records the file's hash in `eval/queries.lock`, after which an edit is refused until it is frozen again.
+2. **Pool:** `uv run engine eval pool` runs the five systems on every query and adds each one's top 10 to `eval/pool.tsv`. It prints no metrics. The systems are the two 2025 rankers (`legacy_tfidf`, `legacy_minilm_location`) plus `lexical`, `dense` and `hybrid` through the real search API.
+3. **Labels:** `make label` shows one pooled place at a time (name, categories, attributes, a text snippet and an OpenStreetMap link, never which system found it or where it ranked). Press 0 not relevant, 1 marginal, 2 relevant, 3 ideal; `s` skips, `b` goes back, `q` or Ctrl-C quits. Every grade is saved to `eval/qrels/qrels.tsv` as you press it, and the next session resumes where you stopped. `uv run engine eval check` shows what's left.
+4. **Run and report:** `uv run engine eval run --systems legacy_tfidf,legacy_minilm_location,lexical,dense,hybrid --split dev` saves runs to `eval/runs/` and writes `eval/reports/<date>-dev.md`: nDCG@10, MRR@10, P@5, Recall@50 and judged@10 with 95% bootstrap intervals, warm latency, nDCG@10 per intent, and the five worst queries. The test split needs `--final`.
+
+The API systems run on a production build served on 127.0.0.1:3241 with `EVAL_MODE=1`, which the commands start and stop themselves (`--base-url` uses a server you started). Only in that mode does the search API also take `mode` (`lexical`, `dense` or `hybrid`), `weights` (JSON, overriding `config/weights.json`) and `indexVersion` (a live or building version id).
+
+Labels and runs hold place keys (`overture:<id>`, `osm:node/<id>`), never database row ids. A label still counts after a refresh merges its place under another source's key; labels whose place is gone are reported as orphans.
 
 ## Search API
 
