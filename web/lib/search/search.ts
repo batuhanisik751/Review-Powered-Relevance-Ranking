@@ -20,6 +20,7 @@ import type {
   SearchMode,
   SearchRequest,
   SearchResponse,
+  WeightOverrides,
   Weights,
 } from "./types";
 
@@ -27,6 +28,8 @@ export const DEFAULT_LIMIT = 10;
 export const MAX_LIMIT = 50;
 const SNIPPETS_PER_RESULT = 2;
 const MODES: SearchMode[] = ["lexical", "dense", "hybrid"];
+const CHUNK_AGGREGATIONS = ["best", "mean3"];
+const DECAY_SHAPES = ["exp", "linear", "gauss"];
 const WIKIVOYAGE_ARTICLE = "https://en.wikivoyage.org/wiki/";
 
 /** There is no live index version yet (the API answers 503). */
@@ -72,12 +75,40 @@ function checkRequest(req: SearchRequest): {
   if (citySlug !== undefined && !CITIES.some((c) => c.slug === citySlug)) {
     throw new SearchInputError(`unknown city; supported: ${CITIES.map((c) => c.slug).join(", ")}`);
   }
-  for (const [key, value] of Object.entries(req.weights ?? {})) {
-    if (!Object.hasOwn(WEIGHTS, key) || !Number.isFinite(value) || (value as number) < 0) {
+  checkWeights(req.weights);
+  return { user, limit, citySlug };
+}
+
+const nonNegative = (value: unknown) => Number.isFinite(value) && (value as number) >= 0;
+
+/** Eval-mode weight overrides: known keys only, each with a value of its kind. */
+function checkWeights(weights: WeightOverrides | undefined): void {
+  for (const [key, value] of Object.entries(weights ?? {}) as [string, unknown][]) {
+    if (key === "rrfK") {
+      if (!Number.isSafeInteger(value) || (value as number) < 1) {
+        throw new SearchInputError("weights.rrfK must be a whole number >= 1");
+      }
+    } else if (key === "chunkAggregation") {
+      if (!CHUNK_AGGREGATIONS.includes(value as string)) {
+        throw new SearchInputError(`weights.chunkAggregation must be one of ${CHUNK_AGGREGATIONS.join(", ")}`);
+      }
+    } else if (key === "decayShape") {
+      if (!DECAY_SHAPES.includes(value as string)) {
+        throw new SearchInputError(`weights.decayShape must be one of ${DECAY_SHAPES.join(", ")}`);
+      }
+    } else if (key === "area") {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        throw new SearchInputError("weights.area must be an object");
+      }
+      for (const [areaKey, areaValue] of Object.entries(value)) {
+        if (!Object.hasOwn(WEIGHTS.area, areaKey) || !nonNegative(areaValue)) {
+          throw new SearchInputError(`weights.area.${areaKey} must be a known area weight, a number >= 0`);
+        }
+      }
+    } else if (!Object.hasOwn(WEIGHTS, key) || typeof WEIGHTS[key as keyof Weights] !== "number" || !nonNegative(value)) {
       throw new SearchInputError(`weights.${key} must be a known weight, a number >= 0`);
     }
   }
-  return { user, limit, citySlug };
 }
 
 /**
@@ -191,7 +222,11 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   }
 
   const parsed = parseQuery(req.q, CITIES);
-  const w: Weights = { ...WEIGHTS, ...req.weights };
+  const w: Weights = {
+    ...WEIGHTS,
+    ...req.weights,
+    area: { ...WEIGHTS.area, ...req.weights?.area },
+  };
   const answer = (city: string | null, notices: Notice[] = []) => ({
     query: {
       matchText: parsed.matchText,

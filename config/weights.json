@@ -6,6 +6,10 @@
   "attr": 0.15,
   "freeRadiusKm": 5,
   "decayPerKm": 0.15,
+  "settings_note": "Phase 5 settings; these defaults reproduce the Phase 4 ranking. rrfK is reciprocal rank fusion's k (a whole number >= 1). chunkAggregation scores a place in dense search by its best chunk (best) or the mean of its best three (mean3). decayShape is how the distance part falls beyond freeRadiusKm, with x = decayPerKm * (km - freeRadiusKm): exp = e^-x, linear = max(0, 1 - x), gauss = e^-(x^2); a named area's fall stays exp.",
+  "rrfK": 60,
+  "chunkAggregation": "best",
+  "decayShape": "exp",
   "area_note": "A query naming an area (\"pizza in the north end\", decision 3.10) searches its box: the area's radius plus marginKm. Distance is measured from the area's center: free within its radius (at least pointRadiusKm, a named point's radius), then falling by decayPerKm per km, and weighs dist instead of the top-level dist, so places in the area come first.",
   "area": {
     "marginKm": 1.0,

@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 
-import { AREA, DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
+import { DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
 import { boxAround, widenedBox, type Box } from "./geo";
 import { STOPWORDS } from "./stopwords";
 import type { Candidate, ParsedQuery, Weights } from "./types";
@@ -29,8 +29,13 @@ type Row = {
 
 /** The named area's box (its radius plus a margin), else the box of the query's city,
  * or of the default city, widened by the free radius. */
-export function searchBox(pq: ParsedQuery, w: Pick<Weights, "freeRadiusKm"> = WEIGHTS): Box {
-  if (pq.area) return boxAround(pq.area, areaRadiusKm(pq.area) + AREA.marginKm);
+export function searchBox(
+  pq: ParsedQuery,
+  w: Pick<Weights, "freeRadiusKm" | "area"> = WEIGHTS,
+): Box {
+  if (pq.area) {
+    return boxAround(pq.area, areaRadiusKm(pq.area, w.area.pointRadiusKm) + w.area.marginKm);
+  }
   return widenedBox(pq.city ?? DEFAULT_CITY, w.freeRadiusKm);
 }
 
@@ -67,7 +72,7 @@ export async function lexicalCandidates(
   pq: ParsedQuery,
   version: number,
   k = DEFAULT_K,
-  w: Pick<Weights, "freeRadiusKm"> = WEIGHTS,
+  w: Pick<Weights, "freeRadiusKm" | "area"> = WEIGHTS,
 ): Promise<Candidate[]> {
   const keywords = keywordText(pq.matchText);
   if (!keywords) return [];
@@ -91,9 +96,31 @@ export async function lexicalCandidates(
   return toCandidates(rows, "lexical");
 }
 
+// A place's dense score, from the nearest chunks fetched: its best chunk's similarity...
+const BEST = `best as (
+         select distinct on (place_id) place_id, id as chunk_id, distance,
+                name, lat, lon, attributes, rating
+         from nearest
+         order by place_id, distance, id
+       )`;
+// ...or the mean of its best three (fewer if fewer were fetched); the best one is still the
+// evidence shown. A mean of distances is 1 minus the mean of similarities.
+const MEAN3 = `ranked as (
+         select *, row_number() over (partition by place_id order by distance, id) as n
+         from nearest
+       ), best as (
+         select place_id, min(id) filter (where n = 1) as chunk_id,
+                avg(distance) filter (where n <= 3) as distance,
+                min(name) as name, min(lat) as lat, min(lon) as lon,
+                (array_agg(attributes))[1] as attributes, min(rating) as rating
+         from ranked
+         group by place_id
+       )`;
+
 /**
  * pgvector cosine search over chunks: fetches DENSE_OVERFETCH * k nearest chunks in the
- * box, keeps each place's nearest, and scores it 1 - cosine distance.
+ * box, keeps each place once, and scores it 1 - cosine distance of its nearest chunk (or the
+ * mean of its nearest three, with chunkAggregation "mean3").
  */
 export async function denseCandidates(
   db: Pool,
@@ -101,7 +128,7 @@ export async function denseCandidates(
   pq: ParsedQuery,
   version: number,
   k = DEFAULT_K,
-  w: Pick<Weights, "freeRadiusKm"> = WEIGHTS,
+  w: Pick<Weights, "freeRadiusKm" | "area" | "chunkAggregation"> = WEIGHTS,
 ): Promise<Candidate[]> {
   const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w);
   const vector = `[${Array.from(vec).join(",")}]`;
@@ -122,12 +149,7 @@ export async function denseCandidates(
            and p.lon between $3 and $5 and p.lat between $4 and $6
          order by c.embedding <=> $1::vector
          limit $7
-       ), best as (
-         select distinct on (place_id) place_id, id as chunk_id, distance,
-                name, lat, lon, attributes, rating
-         from nearest
-         order by place_id, distance, id
-       )
+       ), ${w.chunkAggregation === "mean3" ? MEAN3 : BEST}
        select place_id, chunk_id, 1 - distance as score, name, lat, lon, attributes, rating
        from best order by distance, place_id limit $8`,
       [vector, version, minLon, minLat, maxLon, maxLat, k * DENSE_OVERFETCH, k],

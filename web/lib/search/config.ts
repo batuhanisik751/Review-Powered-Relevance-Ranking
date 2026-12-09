@@ -4,7 +4,7 @@ import gazetteerJson from "../../../config/gazetteer.json";
 import weightsJson from "../../../config/weights.json";
 
 import { normalize } from "./normalize";
-import type { Area, City, Weights } from "./types";
+import type { Area, AreaWeights, ChunkAggregation, City, DecayShape, Weights } from "./types";
 
 // The shared config/*.json files, typed for the search code. Static imports, so they are
 // bundled into the server build and need no file reads at runtime.
@@ -56,6 +56,14 @@ export const VOCABULARY: Vocabulary = {
   })),
 };
 
+/** How a named area shapes the search (decision 3.10); eval requests may override it. */
+export const AREA: AreaWeights = {
+  marginKm: weightsJson.area.marginKm,
+  pointRadiusKm: weightsJson.area.pointRadiusKm,
+  decayPerKm: weightsJson.area.decayPerKm,
+  dist: weightsJson.area.dist, // the distance weight, in place of Weights.dist
+};
+
 export const WEIGHTS: Weights = {
   rel: weightsJson.rel,
   dist: weightsJson.dist,
@@ -63,18 +71,14 @@ export const WEIGHTS: Weights = {
   attr: weightsJson.attr,
   freeRadiusKm: weightsJson.freeRadiusKm,
   decayPerKm: weightsJson.decayPerKm,
-};
-
-/** How a named area shapes the search (decision 3.10); not tunable per request. */
-export const AREA = {
-  marginKm: weightsJson.area.marginKm,
-  pointRadiusKm: weightsJson.area.pointRadiusKm,
-  decayPerKm: weightsJson.area.decayPerKm,
-  dist: weightsJson.area.dist, // the distance weight, in place of Weights.dist
+  rrfK: weightsJson.rrfK,
+  chunkAggregation: weightsJson.chunkAggregation as ChunkAggregation,
+  decayShape: weightsJson.decayShape as DecayShape,
+  area: { ...AREA },
 };
 
 /** The area's radius, at least pointRadiusKm (a named point's): many named squares are
  * outlines a few meters wide. */
-export function areaRadiusKm(area: Area): number {
-  return Math.max(area.radiusKm ?? 0, AREA.pointRadiusKm);
+export function areaRadiusKm(area: Area, pointRadiusKm = AREA.pointRadiusKm): number {
+  return Math.max(area.radiusKm ?? 0, pointRadiusKm);
 }

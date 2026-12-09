@@ -1,12 +1,12 @@
-import { AREA, areaRadiusKm } from "./config";
+import { areaRadiusKm } from "./config";
 import { haversineKm } from "./geo";
 import { normalize } from "./normalize";
-import type { Candidate, LatLon, ParsedQuery, Result, ScoreParts, Weights } from "./types";
+import type { Candidate, DecayShape, LatLon, ParsedQuery, Result, ScoreParts, Weights } from "./types";
 
 // Second stage: fuse the candidate lists, then score each place on relevance, distance,
 // rating and attributes with the weights in config/weights.json.
 
-export const RRF_K = 60;
+export const RRF_K = 60; // the default; requests use weights.rrfK
 /** Two results with the same name this close are one place listed twice by one source
  * (decision 2.17); the merge joins only different sources, within the same 50 m. */
 export const DUPLICATE_KM = 0.05;
@@ -26,9 +26,19 @@ export function rrf(lists: Candidate[][], k = RRF_K): Map<number, number> {
   return scores;
 }
 
-/** 1 within the free radius, then falling by decayPerKm per km beyond it. */
-export function decay(km: number, w: Pick<Weights, "freeRadiusKm" | "decayPerKm">): number {
-  return km <= w.freeRadiusKm ? 1 : Math.exp(-w.decayPerKm * (km - w.freeRadiusKm));
+/**
+ * 1 within the free radius, then falling with x = decayPerKm * (km beyond it): e^-x (exp,
+ * the default), max(0, 1 - x) (linear) or e^-(x^2) (gauss).
+ */
+export function decay(
+  km: number,
+  w: Pick<Weights, "freeRadiusKm" | "decayPerKm"> & { decayShape?: DecayShape },
+): number {
+  if (km <= w.freeRadiusKm) return 1;
+  const x = w.decayPerKm * (km - w.freeRadiusKm);
+  if (w.decayShape === "linear") return Math.max(0, 1 - x);
+  if (w.decayShape === "gauss") return Math.exp(-(x * x));
+  return Math.exp(-x);
 }
 
 /** The share of the requested attributes the place has (true, or "yes" for wheelchair). */
@@ -50,8 +60,8 @@ export type RankedPlace = Omit<Result, "evidence"> & {
 
 /**
  * Rerank the candidates. Distance is from the named area when the query has one (free
- * within its radius, then AREA's steeper fall and larger weight, so places in the area
- * come first), else from the user with the weights' radius, fall and weight.
+ * within its radius, then w.area's steeper exponential fall and larger weight, so places in
+ * the area come first), else from the user with the weights' radius, fall, shape and weight.
  */
 export function rerank(
   lists: Candidate[][],
@@ -61,10 +71,10 @@ export function rerank(
 ): RankedPlace[] {
   const origin: LatLon | null = pq.area ?? user;
   const fall = pq.area
-    ? { freeRadiusKm: areaRadiusKm(pq.area), decayPerKm: AREA.decayPerKm }
+    ? { freeRadiusKm: areaRadiusKm(pq.area, w.area.pointRadiusKm), decayPerKm: w.area.decayPerKm }
     : w;
-  const distWeight = pq.area ? AREA.dist : w.dist;
-  const relevance = rrf(lists);
+  const distWeight = pq.area ? w.area.dist : w.dist;
+  const relevance = rrf(lists, w.rrfK);
   const seen = new Map<number, { facts: Candidate["place"]; picks: [number, number][] }>();
   for (const list of lists) {
     for (const c of list) {

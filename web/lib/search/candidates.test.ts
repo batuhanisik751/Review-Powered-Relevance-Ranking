@@ -97,9 +97,78 @@ describe("candidates", () => {
     expect(keywordText("the of and")).toBe("");
   });
 
+  it("searchBox of a named area uses the request's area margin", () => {
+    const pq = parseQuery("pizza in the north end", CITIES);
+    if (!pq.area) throw new Error("north end is not an area in config/gazetteer.json");
+    const area = { ...AREA, marginKm: 3 };
+    expect(searchBox(pq, { ...WEIGHTS, area })).toEqual(
+      boxAround(pq.area, areaRadiusKm(pq.area) + 3),
+    );
+  });
+
+  it("mean3 averages a place's best chunks", async () => {
+    // A throwaway experiment version: place A has chunks at cosine 0.9, 0.7, 0.5 and 0.1
+    // from the query vector, place B one chunk at 0.6.
+    const unit = (cos: number) => {
+      const v = new Array(384).fill(0);
+      v[0] = cos;
+      v[1] = Math.sqrt(1 - cos * cos);
+      return `[${v.join(",")}]`;
+    };
+    const made = await db.query(
+      "insert into index_version (embed_model, dim, status) values ('minilm', 384, 'experiment') returning id",
+    );
+    const v = Number(made.rows[0].id);
+    try {
+      const at = { lat: DEFAULT_CITY.center[0], lon: DEFAULT_CITY.center[1] };
+      const places = await db.query(
+        `insert into place (index_version, key, source_id, source_place_id, name, lat, lon, data_as_of)
+         values ($1, 'test:a', 'osm', 'a', 'Place A', $2, $3, '2026-12-09'),
+                ($1, 'test:b', 'osm', 'b', 'Place B', $2, $3, '2026-12-09')
+         returning id, key`,
+        [v, at.lat, at.lon],
+      );
+      const id = Object.fromEntries(places.rows.map((r) => [r.key, Number(r.id)]));
+      const chunks: [number, number][] = [
+        [id["test:a"], 0.9],
+        [id["test:a"], 0.7],
+        [id["test:a"], 0.5],
+        [id["test:a"], 0.1],
+        [id["test:b"], 0.6],
+      ];
+      for (const [placeId, cos] of chunks) {
+        await db.query(
+          "insert into chunk (place_id, index_version, kind, text, embedding) values ($1, $2, 'profile', $3, $4::vector)",
+          [placeId, v, `chunk ${cos}`, unit(cos)],
+        );
+      }
+      const query = new Float32Array(384);
+      query[0] = 1;
+      const pq = parseQuery("anything", CITIES);
+      const scores = async (chunkAggregation: "best" | "mean3") =>
+        Object.fromEntries(
+          (await denseCandidates(db, query, pq, v, 10, { ...WEIGHTS, chunkAggregation })).map(
+            (c) => [c.placeId, c.score],
+          ),
+        );
+      const mean3 = await scores("mean3");
+      expect(mean3[id["test:a"]]).toBeCloseTo(0.7, 5);
+      expect(mean3[id["test:b"]]).toBeCloseTo(0.6, 5);
+      const best = await scores("best");
+      expect(best[id["test:a"]]).toBeCloseTo(0.9, 5);
+      expect(best[id["test:b"]]).toBeCloseTo(0.6, 5);
+      // The place's best chunk is still the evidence shown.
+      const [first] = await denseCandidates(db, query, pq, v, 10, { ...WEIGHTS, chunkAggregation: "mean3" });
+      const text = await db.query("select text from chunk where id = $1", [first.bestChunkId]);
+      expect(text.rows[0].text).toBe("chunk 0.9");
+    } finally {
+      await db.query("delete from index_version where id = $1", [v]);
+    }
+  });
+
   it("searchBox widens the city by the request's free radius", () => {
     const pq = parseQuery("pizza", CITIES);
     expect(searchBox(pq)).toEqual(widenedBox(DEFAULT_CITY, WEIGHTS.freeRadiusKm));
-    expect(searchBox(pq, { freeRadiusKm: 1 })).toEqual(widenedBox(DEFAULT_CITY, 1));
+    expect(searchBox(pq, { ...WEIGHTS, freeRadiusKm: 1 })).toEqual(widenedBox(DEFAULT_CITY, 1));
   });
 });

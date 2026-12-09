@@ -43,6 +43,52 @@ describe("rank", () => {
     expect(decay(30, WEIGHTS)).toBeLessThan(decay(10, WEIGHTS));
   });
 
+  it("rrf uses weights.rrfK", () => {
+    const relevance = (rrfK: number) =>
+      rerank([[cand(1, 1), cand(2, 2)]], pq, null, { ...WEIGHTS, rrfK }).map(
+        (r) => r.scoreParts.relevance,
+      );
+    // 1/(k+1) and 1/(k+2), divided by the best possible 1/(k+1).
+    expect(relevance(10)[0]).toBeCloseTo(1, 12);
+    expect(relevance(10)[1]).toBeCloseTo(11 / 12, 12);
+    expect(relevance(60)[1]).toBeCloseTo(61 / 62, 12);
+    expect(WEIGHTS.rrfK).toBe(60);
+  });
+
+  it("decay shapes", () => {
+    const at = (decayShape: "exp" | "linear" | "gauss", km: number) =>
+      decay(km, { freeRadiusKm: 5, decayPerKm: 0.15, decayShape });
+    expect(at("exp", 7)).toBeCloseTo(0.7408, 4);
+    expect(at("linear", 7)).toBeCloseTo(0.7, 12);
+    expect(at("gauss", 7)).toBeCloseTo(0.9139, 4);
+    for (const shape of ["exp", "linear", "gauss"] as const) {
+      expect(at(shape, 0), shape).toBe(1);
+      expect(at(shape, 5), shape).toBe(1);
+      expect(at(shape, 20), shape).toBeLessThan(at(shape, 7));
+    }
+    expect(at("linear", 50)).toBe(0); // never below 0
+    expect(WEIGHTS.decayShape).toBe("exp");
+  });
+
+  it("the decay shape applies to the user's distance, not a named area's", () => {
+    const north = { name: "North End", lat: 42.365, lon: -71.054, radiusKm: 0.3 };
+    const far = { ...facts, lat: 42.38, lon: -71.054 }; // about 1.7 km north of the area
+    const list = [{ ...cand(1, 1), place: far }];
+    const withArea = (decayShape: "exp" | "gauss") =>
+      rerank([list], { ...pq, area: north }, null, { ...WEIGHTS, decayShape })[0].scoreParts.distance;
+    expect(withArea("gauss")).toBe(withArea("exp"));
+  });
+
+  it("area settings come from the weights", () => {
+    const north = { name: "North End", lat: 42.365, lon: -71.054, radiusKm: 0.3 };
+    const near = { ...cand(1, 1), place: { ...facts, lat: 42.365, lon: -71.054 } };
+    const score = (dist: number) =>
+      rerank([[near]], { ...pq, area: north }, null, { ...WEIGHTS, area: { ...WEIGHTS.area, dist } })[0]
+        .score;
+    expect(score(2) - score(0.5)).toBeCloseTo(1.5, 12); // distance part is 1 inside the area
+    expect(WEIGHTS.area).toEqual(AREA);
+  });
+
   it("rerank breaks ties by id", () => {
     // Each place is first in one list: equal relevance, same spot, so equal scores.
     const a = rerank([[cand(7, 1)], [cand(3, 1, "dense")]], pq, null, WEIGHTS);

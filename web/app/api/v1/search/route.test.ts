@@ -64,7 +64,7 @@ describe("GET /api/v1/search", () => {
     const req = vi.mocked(search).mock.calls[0][0];
     expect(req.mode).toBe("lexical");
     expect(req.weights).toEqual({ dist: 0, rel: 2 });
-    for (const bad of ["mode=fast", "weights=nope", "weights=[1]", "weights=null", 'weights={"x":1}', 'weights={"rel":-1}', 'weights={"rel":"1"}']) {
+    for (const bad of ["mode=fast", "weights=nope", "weights=[1]", "weights=null", 'weights={"x":1}', 'weights={"rel":-1}', 'weights={"rel":"1"}', 'weights={"rrfK":0}', 'weights={"chunkAggregation":"max"}', 'weights={"decayShape":"cubic"}', 'weights={"area":{"dist":-1}}']) {
       const res = await get(`q=pizza&${bad}`);
       expect(res.status, bad).toBe(400);
       expect(res.body.error).toBe("bad_request");

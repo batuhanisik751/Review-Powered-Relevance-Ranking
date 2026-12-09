@@ -1,9 +1,13 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createPool } from "../db";
 import { CITIES } from "./config";
 import { IndexNotReady, search, SearchInputError } from "./search";
+import type { SearchMode, SearchRequest } from "./types";
 
 // Runs against the seeded rprr_web_test database (tests/global-setup.ts). Offsets are
 // from Boston's center (tests/fixtures/search_seed.json).
@@ -19,7 +23,84 @@ afterAll(async () => {
   await db.end();
 });
 
+// Every mode's results for these queries with the default weights, captured from the
+// Phase 4 code (CAPTURE_RANKING=1 npx vitest run lib/search/search.test.ts rewrites it;
+// do that only when a ranking change is meant, such as the Phase 5 freeze).
+const RANKING = fileURLToPath(new URL("../../../tests/fixtures/search_ranking.json", import.meta.url));
+const RANKING_QUERIES: SearchRequest[] = [
+  { q: "vegan burger", lat: center.lat, lon: center.lon },
+  { q: "pizza" },
+  { q: "vegan burger in downtown" },
+  { q: "whiskey cocktail bar" },
+  { q: "cafe with wifi and outdoor seating", lat: center.lat, lon: center.lon },
+  { q: "food restaurant cafe bar", lat: center.lat - 0.05, lon: center.lon - 0.05 },
+  { q: "noodles", lat: center.lat + 0.02, lon: center.lon },
+];
+type RankingCase = {
+  request: SearchRequest;
+  reason: string | null;
+  notices: string[];
+  results: {
+    key: string;
+    score: number;
+    scoreParts: Record<string, number>;
+    distanceKm: number | null;
+  }[];
+};
+
+async function rankingNow(): Promise<RankingCase[]> {
+  const out: RankingCase[] = [];
+  for (const mode of ["hybrid", "lexical", "dense"] as SearchMode[]) {
+    for (const query of RANKING_QUERIES) {
+      const request = { ...query, mode };
+      const res = await search(request, { db });
+      out.push({
+        request,
+        reason: res.reason ?? null,
+        notices: res.notices,
+        results: res.results.map((r) => ({
+          key: r.key,
+          score: r.score,
+          scoreParts: r.scoreParts,
+          distanceKm: r.distanceKm,
+        })),
+      });
+    }
+  }
+  return out;
+}
+
 describe("search", () => {
+  it("defaults reproduce the Phase 4 ranking", async () => {
+    const now = await rankingNow();
+    if (process.env.CAPTURE_RANKING === "1") {
+      const note =
+        "Search results with config/weights.json for each query and mode, from the Phase 4 " +
+        "ranking code (web/lib/search/search.test.ts). New settings at their defaults must " +
+        "reproduce them to 1e-9.";
+      writeFileSync(RANKING, JSON.stringify({ note, cases: now }, null, 1) + "\n");
+    }
+    const saved = (JSON.parse(readFileSync(RANKING, "utf8")) as { cases: RankingCase[] }).cases;
+    expect(now.map((c) => c.request)).toEqual(saved.map((c) => c.request));
+    const close = (a: number | null, b: number | null) =>
+      a === null || b === null ? a === b : Math.abs(a - b) < 1e-9;
+    for (const [i, c] of now.entries()) {
+      const want = saved[i];
+      const label = JSON.stringify(c.request);
+      expect(c.results.map((r) => r.key), label).toEqual(want.results.map((r) => r.key));
+      expect([c.reason, c.notices], label).toEqual([want.reason, want.notices]);
+      for (const [j, r] of c.results.entries()) {
+        const w = want.results[j];
+        expect(close(r.score, w.score), `${label} ${r.key} score`).toBe(true);
+        expect(close(r.distanceKm, w.distanceKm), `${label} ${r.key} distance`).toBe(true);
+        for (const [part, value] of Object.entries(r.scoreParts)) {
+          expect(close(value, w.scoreParts[part]), `${label} ${r.key} ${part}`).toBe(true);
+        }
+      }
+    }
+    expect(now.some((c) => c.results.length > 1)).toBe(true);
+  }, 60_000);
+
   it("search rejects empty query", async () => {
     for (const q of ["", "   ", "!!!", "the", "near me"]) {
       const res = await search({ q }, { db });
@@ -172,6 +253,37 @@ describe("search", () => {
     ];
     for (const req of bad) {
       await expect(search(req, { db }), JSON.stringify(req)).rejects.toBeInstanceOf(SearchInputError);
+    }
+  });
+
+  it("the new settings are accepted and checked", async () => {
+    const weights = {
+      rrfK: 10,
+      chunkAggregation: "mean3" as const,
+      decayShape: "gauss" as const,
+      area: { dist: 1 },
+    };
+    const res = await search({ q: "slice pizza", weights }, { db });
+    expect(res.results[0].name).toBe("Slice Theory Pizza");
+    const bad: unknown[] = [
+      { rrfK: 0 },
+      { rrfK: 2.5 },
+      { rrfK: "60" },
+      { chunkAggregation: "max" },
+      { decayShape: "cubic" },
+      { decayShape: 1 },
+      { area: { dist: -1 } },
+      { area: { nope: 1 } },
+      { area: 1 },
+      { area: null },
+      { note: "x" },
+      { dist: "1" },
+    ];
+    for (const w of bad) {
+      await expect(
+        search({ q: "pizza", weights: w as SearchRequest["weights"] }, { db }),
+        JSON.stringify(w),
+      ).rejects.toBeInstanceOf(SearchInputError);
     }
   });
 

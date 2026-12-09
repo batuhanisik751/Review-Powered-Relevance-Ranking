@@ -83,6 +83,17 @@ export type ResultView = Result & {
   sources: string[];
 };
 
+export type ChunkAggregation = "best" | "mean3";
+export type DecayShape = "exp" | "linear" | "gauss";
+
+/** How a named area shapes the search (decision 3.10). */
+export type AreaWeights = {
+  marginKm: number; // the search box: the area's radius plus this
+  pointRadiusKm: number; // the smallest radius an area gets
+  decayPerKm: number; // the distance part's fall beyond the area's radius
+  dist: number; // the distance weight, in place of Weights.dist
+};
+
 export type Weights = {
   rel: number;
   dist: number;
@@ -90,7 +101,14 @@ export type Weights = {
   attr: number;
   freeRadiusKm: number;
   decayPerKm: number;
+  rrfK: number; // reciprocal rank fusion's k
+  chunkAggregation: ChunkAggregation; // dense: a place's best chunk, or the mean of its best 3
+  decayShape: DecayShape; // the distance part's fall beyond freeRadiusKm
+  area: AreaWeights;
 };
+
+/** Eval-mode overrides: any weight, and any of the area's. */
+export type WeightOverrides = Partial<Omit<Weights, "area">> & { area?: Partial<AreaWeights> };
 
 export type SearchMode = "lexical" | "dense" | "hybrid";
 
@@ -101,7 +119,7 @@ export type SearchRequest = {
   lon?: number;
   limit?: number;
   mode?: SearchMode; // eval mode only
-  weights?: Partial<Weights>; // eval mode only
+  weights?: WeightOverrides; // eval mode only
   indexVersion?: number; // eval mode only: a live, building or experiment version
 };
 

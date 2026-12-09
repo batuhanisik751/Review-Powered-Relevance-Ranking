@@ -1,0 +1,1195 @@
+{
+ "note": "Search results with config/weights.json for each query and mode, from the Phase 4 ranking code (web/lib/search/search.test.ts). New settings at their defaults must reproduce them to 1e-9.",
+ "cases": [
+  {
+   "request": {
+    "q": "vegan burger",
+    "lat": 42.3588336,
+    "lon": -71.0578303,
+    "mode": "hybrid"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-burger",
+     "score": 1.4,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 1
+     },
+     "distanceKm": 2.9966406953476414
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 0.7419354838709677,
+     "scoreParts": {
+      "relevance": 0.4919354838709677,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.997770435076182
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 0.7265625,
+     "scoreParts": {
+      "relevance": 0.4765625,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.4994438229846507
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 0.7192307692307692,
+     "scoreParts": {
+      "relevance": 0.46923076923076923,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.4982869893014188
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 0.7121212121212122,
+     "scoreParts": {
+      "relevance": 0.4621212121212121,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.9988400292850067
+    },
+    {
+     "key": "overture:seed-noodles",
+     "score": 0.6437496071785849,
+     "scoreParts": {
+      "relevance": 0.4841269841269841,
+      "distance": 0.6384904922064031,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 7.990989962988571
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "pizza",
+    "mode": "hybrid"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-pizza",
+     "score": 1,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-noodles",
+     "score": 0.4919354838709677,
+     "scoreParts": {
+      "relevance": 0.4919354838709677,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 0.4841269841269841,
+     "scoreParts": {
+      "relevance": 0.4841269841269841,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 0.4765625,
+     "scoreParts": {
+      "relevance": 0.4765625,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 0.46923076923076923,
+     "scoreParts": {
+      "relevance": 0.46923076923076923,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 0.4621212121212121,
+     "scoreParts": {
+      "relevance": 0.4621212121212121,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "vegan burger in downtown",
+    "mode": "hybrid"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-cafe",
+     "score": 1,
+     "scoreParts": {
+      "relevance": 0.5,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.1658103028228825
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 0.7031776460202348,
+     "scoreParts": {
+      "relevance": 0.4919354838709677,
+      "distance": 0.42248432429853433,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.017200978375068
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "whiskey cocktail bar",
+    "mode": "hybrid"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 1,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 0.9760624679979518,
+     "scoreParts": {
+      "relevance": 0.9760624679979518,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-noodles",
+     "score": 0.4919354838709677,
+     "scoreParts": {
+      "relevance": 0.4919354838709677,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 0.4765625,
+     "scoreParts": {
+      "relevance": 0.4765625,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 0.46923076923076923,
+     "scoreParts": {
+      "relevance": 0.46923076923076923,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 0.4621212121212121,
+     "scoreParts": {
+      "relevance": 0.4621212121212121,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "cafe with wifi and outdoor seating",
+    "lat": 42.3588336,
+    "lon": -71.0578303,
+    "mode": "hybrid"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-cafe",
+     "score": 1.4,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 1
+     },
+     "distanceKm": 0.4994438229846507
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 0.7419354838709677,
+     "scoreParts": {
+      "relevance": 0.4919354838709677,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 2.9966406953476414
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 0.7341269841269841,
+     "scoreParts": {
+      "relevance": 0.4841269841269841,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.4982869893014188
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 0.7265625,
+     "scoreParts": {
+      "relevance": 0.4765625,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.997770435076182
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 0.7121212121212122,
+     "scoreParts": {
+      "relevance": 0.4621212121212121,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.9988400292850067
+    },
+    {
+     "key": "overture:seed-noodles",
+     "score": 0.62885339228237,
+     "scoreParts": {
+      "relevance": 0.46923076923076923,
+      "distance": 0.6384904922064031,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 7.990989962988571
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "food restaurant cafe bar",
+    "lat": 42.3088336,
+    "lon": -71.1078303,
+    "mode": "hybrid"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-noodles",
+     "score": 1.203125,
+     "scoreParts": {
+      "relevance": 0.953125,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 4.777253834469831
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 1.1909906172993243,
+     "scoreParts": {
+      "relevance": 0.9919354838709679,
+      "distance": 0.7962205337134255,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 6.519193860705888
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 1.1851415344169622,
+     "scoreParts": {
+      "relevance": 0.9682539682539681,
+      "distance": 0.8675502646519767,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 5.947212179185071
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 1.1193789126321094,
+     "scoreParts": {
+      "relevance": 0.9919354838709679,
+      "distance": 0.509773715044566,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 9.491922318113366
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 1.093918783671969,
+     "scoreParts": {
+      "relevance": 0.9384615384615385,
+      "distance": 0.621828980841722,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 8.16726782975994
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 0.632638146172503,
+     "scoreParts": {
+      "relevance": 0.4621212121212121,
+      "distance": 0.6820677362051636,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 7.550842040811029
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "noodles",
+    "lat": 42.3788336,
+    "lon": -71.0578303,
+    "mode": "hybrid"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-noodles",
+     "score": 1.1143457991149692,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0.45738319645987663,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 10.21489156765128
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 0.7419354838709677,
+     "scoreParts": {
+      "relevance": 0.4919354838709677,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.7256146159907847
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 0.7341269841269841,
+     "scoreParts": {
+      "relevance": 0.4841269841269841,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.7727390909681613
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 0.7265625,
+     "scoreParts": {
+      "relevance": 0.4765625,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 2.7233454271588466
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 0.7192307692307692,
+     "scoreParts": {
+      "relevance": 0.46923076923076923,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 2.9892067139255767
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 0.7121212121212122,
+     "scoreParts": {
+      "relevance": 0.4621212121212121,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 2.437807280725954
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "vegan burger",
+    "lat": 42.3588336,
+    "lon": -71.0578303,
+    "mode": "lexical"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-burger",
+     "score": 1.4,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 1
+     },
+     "distanceKm": 2.9966406953476414
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "pizza",
+    "mode": "lexical"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-pizza",
+     "score": 1,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "vegan burger in downtown",
+    "mode": "lexical"
+   },
+   "reason": "no_matches",
+   "notices": [],
+   "results": []
+  },
+  {
+   "request": {
+    "q": "whiskey cocktail bar",
+    "mode": "lexical"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 1,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 0.9838709677419354,
+     "scoreParts": {
+      "relevance": 0.9838709677419354,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "cafe with wifi and outdoor seating",
+    "lat": 42.3588336,
+    "lon": -71.0578303,
+    "mode": "lexical"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-cafe",
+     "score": 1.4,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 1
+     },
+     "distanceKm": 0.4994438229846507
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "food restaurant cafe bar",
+    "lat": 42.3088336,
+    "lon": -71.1078303,
+    "mode": "lexical"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-noodles",
+     "score": 1.203125,
+     "scoreParts": {
+      "relevance": 0.953125,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 4.777253834469831
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 1.1851415344169622,
+     "scoreParts": {
+      "relevance": 0.9682539682539681,
+      "distance": 0.8675502646519767,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 5.947212179185071
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 1.1829261011702918,
+     "scoreParts": {
+      "relevance": 0.9838709677419354,
+      "distance": 0.7962205337134255,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 6.519193860705888
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 1.1274434287611415,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0.509773715044566,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 9.491922318113366
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 1.093918783671969,
+     "scoreParts": {
+      "relevance": 0.9384615384615385,
+      "distance": 0.621828980841722,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 8.16726782975994
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "noodles",
+    "lat": 42.3788336,
+    "lon": -71.0578303,
+    "mode": "lexical"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-noodles",
+     "score": 1.1143457991149692,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0.45738319645987663,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 10.21489156765128
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "vegan burger",
+    "lat": 42.3588336,
+    "lon": -71.0578303,
+    "mode": "dense"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-burger",
+     "score": 1.4,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 1
+     },
+     "distanceKm": 2.9966406953476414
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 1.2338709677419355,
+     "scoreParts": {
+      "relevance": 0.9838709677419354,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.997770435076182
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 1.203125,
+     "scoreParts": {
+      "relevance": 0.953125,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.4994438229846507
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 1.1884615384615385,
+     "scoreParts": {
+      "relevance": 0.9384615384615385,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.4982869893014188
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 1.1742424242424243,
+     "scoreParts": {
+      "relevance": 0.9242424242424242,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.9988400292850067
+    },
+    {
+     "key": "overture:seed-noodles",
+     "score": 1.1278765913055688,
+     "scoreParts": {
+      "relevance": 0.9682539682539681,
+      "distance": 0.6384904922064031,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 7.990989962988571
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "pizza",
+    "mode": "dense"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-pizza",
+     "score": 1,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-noodles",
+     "score": 0.9838709677419354,
+     "scoreParts": {
+      "relevance": 0.9838709677419354,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 0.9682539682539681,
+     "scoreParts": {
+      "relevance": 0.9682539682539681,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 0.953125,
+     "scoreParts": {
+      "relevance": 0.953125,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 0.9384615384615385,
+     "scoreParts": {
+      "relevance": 0.9384615384615385,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 0.9242424242424242,
+     "scoreParts": {
+      "relevance": 0.9242424242424242,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "vegan burger in downtown",
+    "mode": "dense"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-cafe",
+     "score": 1.5,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.1658103028228825
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 1.1951131298912026,
+     "scoreParts": {
+      "relevance": 0.9838709677419354,
+      "distance": 0.42248432429853433,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.017200978375068
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "whiskey cocktail bar",
+    "mode": "dense"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 1,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-noodles",
+     "score": 0.9838709677419354,
+     "scoreParts": {
+      "relevance": 0.9838709677419354,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 0.9682539682539681,
+     "scoreParts": {
+      "relevance": 0.9682539682539681,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 0.953125,
+     "scoreParts": {
+      "relevance": 0.953125,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 0.9384615384615385,
+     "scoreParts": {
+      "relevance": 0.9384615384615385,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 0.9242424242424242,
+     "scoreParts": {
+      "relevance": 0.9242424242424242,
+      "distance": 0,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": null
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "cafe with wifi and outdoor seating",
+    "lat": 42.3588336,
+    "lon": -71.0578303,
+    "mode": "dense"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-cafe",
+     "score": 1.4,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 1
+     },
+     "distanceKm": 0.4994438229846507
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 1.2338709677419355,
+     "scoreParts": {
+      "relevance": 0.9838709677419354,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 2.9966406953476414
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 1.2182539682539681,
+     "scoreParts": {
+      "relevance": 0.9682539682539681,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.4982869893014188
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 1.203125,
+     "scoreParts": {
+      "relevance": 0.953125,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 1.997770435076182
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 1.1742424242424243,
+     "scoreParts": {
+      "relevance": 0.9242424242424242,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.9988400292850067
+    },
+    {
+     "key": "overture:seed-noodles",
+     "score": 1.0980841615131391,
+     "scoreParts": {
+      "relevance": 0.9384615384615385,
+      "distance": 0.6384904922064031,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 7.990989962988571
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "food restaurant cafe bar",
+    "lat": 42.3088336,
+    "lon": -71.1078303,
+    "mode": "dense"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "overture:seed-noodles",
+     "score": 1.203125,
+     "scoreParts": {
+      "relevance": 0.953125,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 4.777253834469831
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 1.1990551334283563,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0.7962205337134255,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 6.519193860705888
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 1.1851415344169622,
+     "scoreParts": {
+      "relevance": 0.9682539682539681,
+      "distance": 0.8675502646519767,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 5.947212179185071
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 1.111314396503077,
+     "scoreParts": {
+      "relevance": 0.9838709677419354,
+      "distance": 0.509773715044566,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 9.491922318113366
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 1.0947593582937152,
+     "scoreParts": {
+      "relevance": 0.9242424242424242,
+      "distance": 0.6820677362051636,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 7.550842040811029
+    },
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 1.093918783671969,
+     "scoreParts": {
+      "relevance": 0.9384615384615385,
+      "distance": 0.621828980841722,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 8.16726782975994
+    }
+   ]
+  },
+  {
+   "request": {
+    "q": "noodles",
+    "lat": 42.3788336,
+    "lon": -71.0578303,
+    "mode": "dense"
+   },
+   "reason": null,
+   "notices": [],
+   "results": [
+    {
+     "key": "wikivoyage:Test/Page#Lantern Room",
+     "score": 1.2338709677419355,
+     "scoreParts": {
+      "relevance": 0.9838709677419354,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.7256146159907847
+    },
+    {
+     "key": "overture:seed-burger",
+     "score": 1.2182539682539681,
+     "scoreParts": {
+      "relevance": 0.9682539682539681,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 0.7727390909681613
+    },
+    {
+     "key": "overture:seed-cafe",
+     "score": 1.203125,
+     "scoreParts": {
+      "relevance": 0.953125,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 2.7233454271588466
+    },
+    {
+     "key": "overture:seed-pizza",
+     "score": 1.1884615384615385,
+     "scoreParts": {
+      "relevance": 0.9384615384615385,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 2.9892067139255767
+    },
+    {
+     "key": "overture:seed-repair",
+     "score": 1.1742424242424243,
+     "scoreParts": {
+      "relevance": 0.9242424242424242,
+      "distance": 1,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 2.437807280725954
+    },
+    {
+     "key": "overture:seed-noodles",
+     "score": 1.1143457991149692,
+     "scoreParts": {
+      "relevance": 1,
+      "distance": 0.45738319645987663,
+      "rating": 0,
+      "attributes": 0
+     },
+     "distanceKm": 10.21489156765128
+    }
+   ]
+  }
+ ]
+}
