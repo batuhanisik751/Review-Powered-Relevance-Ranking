@@ -59,6 +59,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     sample_cmd.add_argument("--n", type=int, default=10, help="how many places (default 10)")
     sample_cmd.add_argument("--seed", type=int, default=0, help="same seed, same places")
+    gazetteer = commands.add_parser("gazetteer", help="place names for the query parser")
+    gazetteer_commands = gazetteer.add_subparsers(
+        dest="gazetteer_command", metavar="<gazetteer command>", required=True
+    )
+    gazetteer_commands.add_parser(
+        "build", help="write config/gazetteer.json (downloads Natural Earth places once)"
+    )
     models = commands.add_parser("models", help="embedding models")
     model_commands = models.add_subparsers(
         dest="models_command", metavar="<models command>", required=True
@@ -154,6 +161,45 @@ def _inspect_sample(n: int, seed: int) -> int:
     return 0
 
 
+def _gazetteer_build() -> int:
+    import json
+
+    from engine.config import CONFIG_DIR
+    from engine.gazetteer import NE_BASE, NE_FILES, build_gazetteer, read_dbf, write_gazetteer
+    from engine.ingest.snapshots import latest_snapshot, make_adapter
+    from engine.sources.base import load_city
+    from engine.sources.http import download
+
+    cache = load_data_dir() / "cache" / "naturalearth"
+    cache.mkdir(parents=True, exist_ok=True)
+    for name in NE_FILES:
+        download(NE_BASE + name, cache / name)
+    cities = [load_city(c["slug"]) for c in load_json_config("cities")["cities"]]
+    pages, local = [], {}
+    for city in cities:
+        local[city.slug] = []
+        for source in SOURCES:
+            snapshot = latest_snapshot(load_data_dir(), source, city)
+            if snapshot is None:
+                raise ConfigError(f"no {source} snapshot for {city.slug}; run engine fetch first")
+            if source == "wikivoyage":
+                pages += json.loads((snapshot / "pages.json").read_text())
+            adapter = make_adapter(source, load_data_dir())
+            local[city.slug] += [(p.name, p.city) for p in adapter.places(snapshot)]
+    radius = load_json_config("weights")["freeRadiusKm"]
+    rows = list(read_dbf(cache / NE_FILES[0]))
+    data = build_gazetteer(rows, pages, local, cities, radius)
+    out = CONFIG_DIR / "gazetteer.json"
+    write_gazetteer(data, out)
+    for slug, names in data["cities"].items():
+        print(
+            f"{slug}: {len(names['aliases'])} aliases, {len(names['neighborhoods'])} "
+            f"neighborhoods, {len(names['localities'])} localities"
+        )
+    print(f"outside: {len(data['outside'])} names; wrote {out}")
+    return 0
+
+
 def _models_fetch(key: str | None, every: bool) -> int:
     from engine.index.embed import fetch_model, model_spec
 
@@ -185,6 +231,8 @@ def main(argv: list[str] | None = None) -> int:
             return _export_osm()
         if args.command == "inspect" and args.inspect_command == "sample":
             return _inspect_sample(args.n, args.seed)
+        if args.command == "gazetteer" and args.gazetteer_command == "build":
+            return _gazetteer_build()
         if args.command == "models" and args.models_command == "fetch":
             return _models_fetch(args.key, args.all)
         parser.error(f"unknown command {args.command}")

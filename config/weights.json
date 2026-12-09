@@ -1,0 +1,9 @@
+{
+  "note": "Starting values (decisions 3.1 and 3.7); Phase 4 measures them and Phase 5 tunes them.",
+  "rel": 1.0,
+  "dist": 0.25,
+  "rating": 0.0,
+  "attr": 0.15,
+  "freeRadiusKm": 5,
+  "decayPerKm": 0.15
+}

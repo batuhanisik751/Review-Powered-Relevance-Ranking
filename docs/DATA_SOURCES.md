@@ -95,3 +95,12 @@ All are 384-dimensional (so `vector(384)` fits each) and have ONNX builds that b
 | `granite-small` | [onnx-community/granite-embedding-small-english-r2-ONNX](https://huggingface.co/onnx-community/granite-embedding-small-english-r2-ONNX) (`1dc7835`), from ibm-granite/granite-embedding-small-english-r2 | Apache-2.0 | CLS (we normalize) | none | 8192 | 197 MB |
 
 `minilm` is the 2025 model, kept so the baseline comparison is fair. Pooling, prefixes and max lengths come from each original repo's `1_Pooling/config.json`, `config_sentence_transformers.json` and `sentence_bert_config.json`. Quality is not assumed: Phase 5 compares them on the eval set.
+
+## 8. Natural Earth populated places (query parser only)
+
+Read 2026-12-08.
+
+- **What:** 1:10m populated places, "simple" variant, version 5.1.2: 7,342 places with name, ASCII name, admin-1 (state) and country names. Only the attribute table (`.dbf`, 11 MB, UTF-8 per its `.cpg`) is used; no map shapes.
+- **License:** public domain. The terms say "No permission is needed to use Natural Earth. Crediting the authors is unnecessary." (https://www.naturalearthdata.com/about/terms-of-use/)
+- **Where from:** the Natural Earth vector repository, https://github.com/nvkelso/natural-earth-vector (`10m_cultural/ne_10m_populated_places_simple.*`, branch `master`). The download page (https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/) links a zip, but its link answered HTTP 500 to scripted requests, and the plain path 404.
+- **Use:** `engine gazetteer build` turns it into the `outside` list of `config/gazetteer.json`, so the parser can answer "pizza in san francisco" with "we cover Boston". Names inside a supported city's widened box (with their state and country), the city's address towns, and words used in 2 or more local place names are left out. See decision 3.5.
