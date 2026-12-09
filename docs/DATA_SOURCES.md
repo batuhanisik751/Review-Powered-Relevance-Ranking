@@ -105,6 +105,14 @@ All are 384-dimensional (so `vector(384)` fits each) and have ONNX builds that b
 
 `minilm` is the 2025 model, kept so the baseline comparison is fair. Pooling, prefixes and max lengths come from each original repo's `1_Pooling/config.json`, `config_sentence_transformers.json` and `sentence_bert_config.json`. Quality is not assumed: Phase 5 compares them on the eval set.
 
+### Cross-encoder candidate (Task 5.5; read, not downloaded)
+
+Read 2026-12-09 from the Hugging Face model API (`/api/models/<repo>?blobs=true`, file list and sizes only; no model file was downloaded).
+
+- **Repo:** [Xenova/ms-marco-MiniLM-L-6-v2](https://huggingface.co/Xenova/ms-marco-MiniLM-L-6-v2) at revision `a091443`, a transformers.js ONNX build of [cross-encoder/ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) (its `base_model`). The ONNX repo states no license of its own; the base model is Apache-2.0.
+- **Files the site would load:** `onnx/model.onnx` 90,992,115 bytes (fp32) or `onnx/model_quantized.onnx` 23,143,499 bytes (8-bit), plus `tokenizer.json` 711,396, `tokenizer_config.json` 1,242 and `config.json` 824 bytes.
+- **Fit:** see decision 5.6.
+
 ## 8. Natural Earth populated places (query parser only)
 
 Read 2026-12-08.
