@@ -1,0 +1,134 @@
+# Search API
+
+The site's JSON API, under `/api/v1`. Locally, `make web` serves it at `http://localhost:3000`. Decisions behind it are in [DECISIONS.md](DECISIONS.md) (Phase 3 for search, 6.1–6.4 for this API).
+
+| Endpoint | What it does | Cached by the CDN |
+|---|---|---|
+| `GET /search` | A search without a location | 1 hour |
+| `POST /search` | A search with a location (or without) | never |
+| `GET /places/{key}` | One place, with its sources and evidence | 1 hour |
+| `GET /cities` | The cities covered | 1 day |
+| `GET /health` | The live index version and its data dates | never |
+| `GET /metrics` | The latest eval results | 1 day |
+| `POST /feedback` | An anonymous thumbs up or down on a result | never |
+
+## Search
+
+`GET /api/v1/search?q=...` for a search without a location; `POST /api/v1/search` with a JSON body (`Content-Type: application/json`, at most 4,096 bytes) for one with a location. A location is never accepted in a URL: a `GET` with `lat`, `lon` or `radius_km` gets a 422 `location_in_url`. That keeps a visitor's location out of URLs, request logs and the CDN cache (decision 6.3).
+
+| Field | |
+|---|---|
+| `q` | Required. 1 to 200 characters after trimming; control characters count as spaces. A trailing "in/near/around/at &lt;place&gt;" picks the city, or searches around a neighborhood or square ("pizza in the north end"); "near me" asks for a location; words like vegan, wifi or patio count as wanted attributes. Full-text matching uses the first 16 distinct words that aren't stopwords. |
+| `city` | Optional. A city slug from `GET /cities` (now only `boston`), in any case. |
+| `lat`, `lon` | POST only, optional, together. Decimal degrees, -90 to 90 and -180 to 180. Places past 5 km rank lower. A neighborhood named in `q` takes the location's place for ranking. |
+| `radius_km` | POST only, optional, needs `lat` and `lon`. 0.5 to 50: places farther from the location are left out. |
+| `limit` | Optional. 1 to 50 results, default 20. |
+| `offset` | Optional. Results to skip, 0 or more; `offset + limit` is at most 100. |
+
+In a `GET`, a blank field (`city=`) counts as absent. In a `POST`, numbers are JSON numbers and other fields are ignored.
+
+```bash
+curl "http://localhost:3000/api/v1/search?q=pizza+in+the+north+end&limit=2"
+curl -X POST http://localhost:3000/api/v1/search -H 'content-type: application/json' \
+  -d '{"q": "coffee with wifi", "lat": 42.3601, "lon": -71.0589, "radius_km": 1, "limit": 2}'
+```
+
+The first answer, run against the local index on 2026-12-09, trimmed to one result and one snippet:
+
+```json
+{
+  "query": "pizza in the north end",
+  "parsed": { "matchText": "pizza", "city": "boston", "area": "north end", "attributes": [], "nearMe": false },
+  "results": [
+    {
+      "placeId": 22146,
+      "score": 1.3813929313929314,
+      "scoreParts": { "relevance": 0.8813929313929314, "distance": 1, "rating": 0, "attributes": 0 },
+      "distanceKm": 0.2920831700180991,
+      "evidence": [
+        {
+          "chunkId": 22803,
+          "text": "Ernesto's Pizza. Pizza restaurant, restaurant, pizza. 69 Salem St, Boston.",
+          "highlights": [[10, 15], [17, 22], [47, 52]],
+          "attribution": null
+        }
+      ],
+      "key": "overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735",
+      "name": "Ernesto's Pizza",
+      "categories": ["pizza_restaurant", "restaurant", "pizza"],
+      "address": "69 Salem St, Boston",
+      "lat": 42.36338806152344,
+      "lon": -71.05588150024414,
+      "sources": ["osm", "overture"]
+    }
+  ],
+  "total": 100,
+  "hints": [],
+  "indexVersion": 3,
+  "embedModel": "minilm",
+  "dataAsOf": { "osm": "2026-12-08", "overture": "2026-11-18", "wikivoyage": "2026-12-07" },
+  "supportedCities": [{ "slug": "boston", "name": "Boston" }]
+}
+```
+
+- `query`: the search as asked (trimmed). `parsed`: what was understood: the text matched, the city, the neighborhood or square searched around (`area`, or null), the attributes asked for, and whether "near me" was said.
+- `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version.
+- `total`: how many places were ranked, at most 100; page through them with `offset`.
+- `notice`, only when there are no results: `{code, message}` with code `city_not_covered` (the query names a place outside the covered cities), `empty_query` (nothing to search for) or `no_matches`. The message can be shown as it is.
+- `hints`: `lexical_only` (keyword matching only: embedding the query or the vector search failed), `location_needed` ("near me" with no location) or `location_outside_city` (the location is outside every covered city, so the default city was searched).
+- `indexVersion`, `embedModel`, `dataAsOf` (the newest record date per source) and `supportedCities`.
+
+For "tacos in san francisco" the answer has no results and `"notice": {"code": "city_not_covered", "message": "\"san francisco\" isn't covered yet. Search covers Boston."}`, with status 200.
+
+## Places
+
+`GET /api/v1/places/{key}`, for example `/api/v1/places/osm:node/123`. Keys may hold `/`, which needs no encoding; encode `#`, spaces and other reserved characters (`/api/v1/places/wikivoyage:Boston/Charlestown%23Navy%20Yard%20Bistro`). A key that a data refresh merged into another place answers 308 with `Location` set to that place's path. An unknown key is 404 `not_found`.
+
+The answer has the place's `key`, `name`, `categories`, `address`, `city`, `region`, `country`, `lat`, `lon`, `attributes`, `rating`, `ratingCount`, `website`, `phone` and `dataAsOf`; its `sources` (each `id`, `name`, `license`, `attribution` and `url`); up to 20 `evidence` texts (`chunkId`, `kind`, `text`, `attribution`), descriptions first, then reviews, then the generated profile; and `indexVersion`.
+
+## Cities, health and metrics
+
+- `GET /api/v1/cities`: `{"cities": [...]}`, each with `slug`, `name`, `region`, `country`, `center` (`lat`, `lon`), `bbox` (`minLon`, `minLat`, `maxLon`, `maxLat`) and `dataAsOf`.
+- `GET /api/v1/health`: `{"status": "ok", "db": "ok", "indexVersion": 3, "dataAsOf": {...}}`; 503 while the database is unreachable or no index version is live.
+- `GET /api/v1/metrics`: the file `engine eval run` writes on the real query set (`web/data/metrics.json`). `{"status": "pending"}` until the first run; then `{"status": "ready", "splits": {"dev": ..., "test": ...}}`, each split with `createdAt`, `gitSha`, `indexVersion`, `queries` (how many were scored), `baseline` and `systems`: each system's nDCG@10, MRR@10, P@5, Recall@50 and judged@10 as `{mean, ciLow, ciHigh, n}` (95% bootstrap intervals; null where there is no value). It never touches the database, and changes only with a deploy.
+
+## Feedback
+
+`POST /api/v1/feedback` with `{"q": "<the search>", "place": "<place key>", "vote": "up" | "down"}` answers 204. Only the query, the place key, the vote and the time are stored: no location, IP address or cookie, and other fields are ignored. A key that isn't a place of the live index gets 422 `unknown_place`. Once 50,000 votes are stored, more get 503 `feedback_full`, so the free database can't fill up. Votes are raw material for future labels; the owner still grades every label.
+
+## Errors
+
+Every error the app sends is `{"error": {"code": "...", "message": "..."}}` with `Cache-Control: no-store`. The message is written to be shown; it never quotes a location.
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `bad_request` | A POST body that isn't JSON, is over 4,096 bytes, or isn't sent as `application/json`; a place key that isn't valid URL encoding |
+| 404 | `not_found` | No place has that key |
+| 422 | `validation_failed` | A field is missing, of the wrong type or out of range; the message names it (`limit: ...`, `lat and lon go together`) |
+| 422 | `location_in_url` | A `GET /search` with `lat`, `lon` or `radius_km` |
+| 422 | `unknown_place` | Feedback on a key that isn't a place of the live index |
+| 500 | `internal` | Anything unexpected; details go to the server log only |
+| 503 | `db_unavailable` | The database can't be reached or is too busy (the free tier sleeps); comes with `Retry-After: 30` |
+| 503 | `index_not_ready` | No index version is live yet |
+| 503 | `feedback_full` | The feedback table is at its cap |
+
+A 429 comes from Vercel's firewall rate limit (one rule, set up at deploy in Phase 8; decision 6.4), with Vercel's own body rather than this shape.
+
+## Caching
+
+Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /search` answers are kept for an hour (`public, s-maxage=3600`), place pages for an hour, `/cities` and `/metrics` for a day. Never cached: any `POST`, any error, `/health`, redirects, answers in eval mode, and answers that fell back to keyword matching (`lexical_only`). Vercel's docs say CDN cache times are best-effort.
+
+## Privacy
+
+- A location is used for its one request. It only ever arrives in a POST body. It is never put in a URL, a redirect, a log line, a cache or the database.
+- The API logs nothing about a search. A 500 or a `db_unavailable` logs its code and the error's message (for a database error, its SQLSTATE only, since the message could quote a value); a failed query embedding logs why it failed.
+- Vercel keeps its own request log for an hour on the free plan, with each request's path, its search parameters and the browser name (decision 6.2). So a search's words are there for an hour; a location is not, unless a client puts one in a URL, which the API refuses.
+- Nothing about searches is stored in the database, except the feedback a visitor chooses to send.
+
+## Eval mode
+
+With `EVAL_MODE=1` (the eval harness's own server only), search also takes `mode` (`lexical`, `dense` or `hybrid`), `weights` (an object in a POST body, JSON text in a GET, overriding `config/weights.json`) and `indexVersion` (a live, building or experiment version id). Without it these fields are ignored. Eval-mode answers are never cached.
+
+## Attribution
+
+Evidence from Wikivoyage comes with `attribution` (the article URL, its license, CC BY-SA 4.0, and `licenseUrl`), which must be shown with the text. Place data is from Overture Maps and OpenStreetMap; see [DATA_SOURCES.md](DATA_SOURCES.md).

@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 
@@ -5,7 +6,7 @@ import pytest
 
 from engine.eval.qrels import load_qrels
 from engine.eval.queries import load_queries
-from engine.eval.report import build_report, latency_summary
+from engine.eval.report import build_report, latency_summary, metrics_summary
 from engine.eval.systems import load_run
 
 FIX = Path(__file__).parents[1] / "fixtures" / "eval"
@@ -78,3 +79,22 @@ def test_again_reason_recorded():
     assert "- Test split run 2; reason: a label typo fixed" in again
     dev = build_report(runs, load_qrels(FIX / "qrels.tsv"), queries, NAMES, 0)
     assert "Test split run" not in dev
+
+
+def test_metrics_summary_matches_the_report(report):
+    queries = [q for q in load_queries(FIX / "queries.yaml", {}) if q.split == "dev"]
+    runs = [load_run(FIX / "run_hybrid.json"), load_run(FIX / "run_legacy.json")]
+    summary = metrics_summary(runs, load_qrels(FIX / "qrels.tsv"), queries)
+    assert summary["split"] == "dev"
+    assert summary["baseline"] == "legacy_minilm_location"
+    assert summary["indexVersion"] == 3 and summary["gitSha"] == "abc1234"
+    assert summary["createdAt"] == runs[0].created_at
+    assert summary["queries"] > 0
+    systems = {s["system"]: s["metrics"] for s in summary["systems"]}
+    assert list(systems) == ["hybrid", "legacy_minilm_location"]
+    for name, metrics in systems.items():
+        assert list(metrics) == ["ndcg@10", "mrr@10", "p@5", "recall@50", "judged@10"]
+        ndcg = metrics["ndcg@10"]
+        cell = row(report, name)[1]  # the report's nDCG@10 cell for the same run
+        assert cell.startswith(f"{ndcg['mean']:.3f} ({ndcg['ciLow']:.3f}")
+    json.dumps(summary, allow_nan=False)  # a metric with no value is null, never NaN

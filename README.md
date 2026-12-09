@@ -2,7 +2,7 @@
 
 A free, public place-search website for Boston. Type what you want in plain words ("quiet cafe with wifi for studying", "vegan burger near Fenway") and get ranked places, with the reason each one matched. Every result shows its source, and a "How good is it?" page reports the search quality measured against human-labeled queries.
 
-**Status:** being rebuilt from scratch, Phase 3 of 9 (search engine and API). Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
+**Status:** being rebuilt from scratch, Phase 6 of 9 (API hardening); Phase 5's ranking experiments wait on the eval labels. Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Credit
 
@@ -25,7 +25,7 @@ make refresh # download Boston's data, build a new index, gate it on the eval, s
 make sample  # 10 random places next to the source records they came from (SEED=n for others)
 make label   # grade pooled search results for the eval (resumable; see Evaluation)
 make test    # Python and web tests
-make web     # Next.js dev server on :3000 (search API below; GET /api/v1/health returns {"status":"ok"})
+make web     # Next.js dev server on :3000 (the API: docs/API.md; GET /api/v1/health checks it)
 make down    # stop Postgres
 ```
 
@@ -70,28 +70,13 @@ Labels and runs hold place keys (`overture:<id>`, `osm:node/<id>`), never databa
 
 ## Search API
 
-`GET /api/v1/search` searches the live index. The web app embeds the query with the same model and revision as the index (checked by a test against vectors the Python side writes).
-
-| Parameter | |
-|---|---|
-| `q` | Required. The search, in plain words; up to 1,000 characters, of which the first 300 are used. A trailing "in/near/around/at &lt;place&gt;" picks the city, or searches around a neighborhood or square ("pizza in the north end"); "near me" asks for the location, and words like vegan, wifi or patio count as wanted attributes. |
-| `city` | Optional. A city slug from `config/cities.json` (now only `boston`), in any case. |
-| `lat`, `lon` | Optional, together. The user's location in decimal degrees: places past 5 km from it rank lower. A neighborhood named in `q` takes its place. |
-| `limit` | Optional. 1 to 50 results, default 10. |
+`/api/v1` has search (`GET` without a location, `POST` with one), place pages by key, the covered cities, health, the eval metrics and anonymous feedback. [docs/API.md](docs/API.md) documents every endpoint, parameter, error code and cache rule, with examples. A visitor's location only ever travels in a POST body, so it is never in a URL, a log or a cache.
 
 ```bash
-curl "http://localhost:3000/api/v1/search?q=vegan+burger&lat=42.3588&lon=-71.0578&limit=5"
+curl "http://localhost:3000/api/v1/search?q=pizza+in+the+north+end&limit=5"
+curl -X POST http://localhost:3000/api/v1/search -H 'content-type: application/json' \
+  -d '{"q": "vegan burger", "lat": 42.3588, "lon": -71.0578, "limit": 5}'
 ```
-
-A 200 response has:
-
-- `query`: the text that was matched, the city used, the neighborhood or square searched around (`area`, or null), the attributes asked for and whether "near me" was said
-- `results`: each place's `key`, `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), `distanceKm` (from the named area's center, else from the location; null with neither), and up to two `evidence` snippets with `highlights` (start and end offsets into the snippet's text)
-- `reason`, when there are no results: `empty_query`, `unsupported_place` (with `unsupportedPlace`) or `no_matches`
-- `notices`: `lexical_only` (keyword matching only: embedding the query or the vector search failed, or the index was built with another model), `location_needed` ("near me" with no location) or `location_outside_city` (the location is outside every covered city, so the default city was searched)
-- `indexVersion`, `dataAsOf` (newest record date per source) and `supportedCities` (each city's `slug` and `name`)
-
-Errors are JSON: 400 `{"error": "bad_request", "detail": ...}` for a missing or too-long `q`, half a location, a non-number, a latitude outside -90..90 or longitude outside -180..180, an unknown city or a limit outside 1..50; 503 `{"error": "index_not_ready"}` before the first index build; 500 `{"error": "internal"}`. Responses are not cached (`Cache-Control: no-store`).
 
 The query is embedded on the server with the model files in `web/models`, which `npm run fetch-model` copies from `data/models` (or `DATA_DIR`) or downloads, checked against `config/models.json`; set `MODEL_DIR` to keep them elsewhere. Full-text matching uses the first 16 distinct words that aren't stopwords.
 

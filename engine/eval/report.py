@@ -155,3 +155,42 @@ def build_report(
                 top.append(f"{names.get(key, key)} ({label})")
             out.append(f'{i}. "{text[query_id]}": {score:.3f}. Top 3: {", ".join(top) or "none"}')
     return "\n".join(out) + "\n"
+
+
+def _number(value: float) -> float | None:
+    return None if math.isnan(value) else round(float(value), 6)
+
+
+def metrics_summary(
+    runs: list[Run],
+    qrels: dict[str, dict[str, int]],
+    queries: list[Query],
+    *,
+    baseline: str = "legacy_minilm_location",
+) -> dict:
+    """One split's results for the site (GET /api/v1/metrics): the report's table metrics
+    with their 95% CIs for each run. A metric with no value is None, never NaN."""
+    query_ids = {q.id for q in queries}
+    scored = {q: g for q, g in qrels.items() if q in query_ids and g}
+    systems = []
+    for run in runs:
+        summaries = evaluate(run.results, scored)
+        metrics = {}
+        for name in TABLE_METRICS:
+            s = summaries[name]
+            metrics[name] = {
+                "mean": _number(s.mean),
+                "ciLow": _number(s.ci_low),
+                "ciHigh": _number(s.ci_high),
+                "n": s.n,
+            }
+        systems.append({"system": run.system, "metrics": metrics})
+    return {
+        "split": runs[0].split if runs else "?",
+        "createdAt": runs[0].created_at if runs else None,
+        "gitSha": ", ".join(sorted({r.git_sha for r in runs})),
+        "indexVersion": max((r.index_version for r in runs), default=None),
+        "queries": len(scored),
+        "baseline": baseline,
+        "systems": systems,
+    }

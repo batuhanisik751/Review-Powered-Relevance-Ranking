@@ -17,7 +17,7 @@ const EVAL_PARAMS = ["mode", "weights", "indexVersion"];
 // C0 and C1 control characters and DEL: never part of a search, and Postgres can't store NUL.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
 
-const q = z
+export const queryText = z
   .string({ error: (issue) => (issue.input === undefined ? "q is required" : "q must be text") })
   .transform((s) => s.replace(CONTROL, " ").trim())
   .refine((s) => s.length > 0, "q must not be blank")
@@ -41,7 +41,7 @@ const weightsText = z
   .pipe(weightsObject);
 
 const queryFields = {
-  q,
+  q: queryText,
   city: text("city").optional(),
   limit: wholeText("limit").optional(),
   offset: wholeText("offset").optional(),
@@ -52,7 +52,7 @@ const queryEvalFields = {
   indexVersion: wholeText("indexVersion").optional(),
 };
 const bodyFields = {
-  q,
+  q: queryText,
   city: text("city").optional(),
   lat: number("lat").optional(),
   lon: number("lon").optional(),

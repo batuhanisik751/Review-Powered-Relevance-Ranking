@@ -51,7 +51,7 @@ from engine.eval.queries import (
     load_frozen,
     load_queries,
 )
-from engine.eval.report import build_report
+from engine.eval.report import build_report, metrics_summary
 from engine.eval.systems import (
     API_SYSTEMS,
     RUN_K,
@@ -71,6 +71,7 @@ from engine.eval.tune import load_tune, run_tune, tune_log_line
 RUNS_DIR = EVAL_DIR / "runs"
 REPORTS_DIR = EVAL_DIR / "reports"
 POOL_RUNS_DIR = RUNS_DIR / "pool"
+METRICS_PATH = EVAL_DIR.parent / "web" / "data" / "metrics.json"  # GET /api/v1/metrics serves it
 GATE_RUNS_DIR = RUNS_DIR / "gate"
 
 THIN_INTENT = 5  # warn when an intent has fewer queries than this
@@ -222,6 +223,24 @@ def output_dirs(args) -> tuple[Path, Path]:
     return args.runs_dir or default_runs, args.reports_dir or default_reports
 
 
+def metrics_path_for(args) -> Path | None:
+    """Where the site's metrics go: web/data/metrics.json for the real query set; nowhere
+    for a smoke run."""
+    return METRICS_PATH if args.queries.resolve() == QUERIES_PATH.resolve() else None
+
+
+def write_metrics(path: Path, summary: dict) -> None:
+    """Put one split's summary in the metrics file, keeping the other split's."""
+    try:
+        current = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        current = {}
+    splits = current.get("splits", {}) if current.get("status") == "ready" else {}
+    splits[summary["split"]] = summary
+    data = {"status": "ready", "splits": dict(sorted(splits.items()))}
+    path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+
 def server_for(base_url: str | None, skip_build: bool):
     if base_url:
         return nullcontext(base_url)
@@ -283,6 +302,11 @@ def _eval_run(args) -> int:
             path = save_run(r, runs_dir)
             print(f"{r.system}: {len(r.results)} queries{latency_line(r)} -> {path}")
         report = _report(conn, runs, queries, test_run)
+        target = metrics_path_for(args)
+        if report is not None and target is not None:
+            qrels, _ = canonical(load_qrels(), alias_map(conn))
+            write_metrics(target, metrics_summary(runs, qrels, queries))
+            print(f"site metrics: {target}")
     if report is None:
         print(f"no labels for these {args.split} queries yet; report skipped")
         return 0

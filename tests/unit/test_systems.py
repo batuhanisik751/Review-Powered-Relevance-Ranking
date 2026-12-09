@@ -297,3 +297,27 @@ def test_final_run_number_counts_runs_without_a_report(tmp_path):
     assert final_run_number(runs, reports) == 2
     (reports / "2026-12-21-080000-test.md").write_text("# report\n")
     assert final_run_number(runs, reports) == 3
+
+
+def test_eval_run_writes_metrics_json(tmp_path):
+    from engine.cli import _parser as build_parser
+    from engine.eval.cli import METRICS_PATH, metrics_path_for, write_metrics
+
+    assert METRICS_PATH.relative_to(METRICS_PATH.parents[2]).as_posix() == "web/data/metrics.json"
+    parser = build_parser()
+    real = parser.parse_args(["eval", "run", "--systems", "hybrid", "--split", "dev"])
+    assert metrics_path_for(real) == METRICS_PATH
+    smoke = parser.parse_args(
+        ["eval", "run", "--systems", "hybrid", "--split", "dev", "--queries", "x.yaml"]
+    )
+    assert metrics_path_for(smoke) is None  # a smoke run leaves the site's file alone
+
+    path = tmp_path / "metrics.json"
+    path.write_text('{"status": "pending"}\n')
+    write_metrics(path, {"split": "dev", "n": 1})
+    write_metrics(path, {"split": "test", "n": 2})
+    write_metrics(path, {"split": "dev", "n": 3})
+    assert json.loads(path.read_text()) == {
+        "status": "ready",
+        "splits": {"dev": {"split": "dev", "n": 3}, "test": {"split": "test", "n": 2}},
+    }

@@ -33,6 +33,11 @@ export type PlaceView = {
   indexVersion: number;
 };
 
+/** A key as places have them: 1 to MAX_KEY_CHARS characters, none of them control characters. */
+export function isPlaceKey(key: string): boolean {
+  return key.length > 0 && [...key].length <= MAX_KEY_CHARS && !CONTROL.test(key);
+}
+
 /** The API path for a place key: each part encoded, ":" and "/" kept readable. */
 export function placePath(key: string): string {
   return PREFIX + key.split("/").map((part) => encodeURIComponent(part).replace(/%3A/gi, ":")).join("/");
@@ -49,7 +54,7 @@ export function keyFromPath(pathname: string): string {
   } catch {
     throw new ApiError(400, "bad_request", "The place key is not valid URL encoding.");
   }
-  if (key.length === 0 || [...key].length > MAX_KEY_CHARS || CONTROL.test(key)) {
+  if (!isPlaceKey(key)) {
     throw new ApiError(422, "validation_failed", `key: a place key has 1 to ${MAX_KEY_CHARS} printable characters`);
   }
   return key;
