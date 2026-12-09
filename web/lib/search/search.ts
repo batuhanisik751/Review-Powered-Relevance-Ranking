@@ -5,6 +5,7 @@ import { getPool, liveVersion, versionInfo } from "../db";
 import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
 import { DEFAULT_K, denseCandidates, lexicalCandidates } from "./candidates";
 import { CITIES, DEFAULT_CITY, WEIGHTS } from "./config";
+import { IndexNotReady, SearchInputError } from "./errors";
 import { inBox, widenedBox } from "./geo";
 import { parseQuery } from "./parse";
 import { rerank, type RankedPlace } from "./rank";
@@ -32,11 +33,7 @@ const CHUNK_AGGREGATIONS = ["best", "mean3"];
 const DECAY_SHAPES = ["exp", "linear", "gauss"];
 const WIKIVOYAGE_ARTICLE = "https://en.wikivoyage.org/wiki/";
 
-/** There is no live index version yet (the API answers 503). */
-export class IndexNotReady extends Error {}
-
-/** The request is invalid (the API answers 400). */
-export class SearchInputError extends Error {}
+export { IndexNotReady, SearchInputError } from "./errors";
 
 export type SearchDeps = {
   db?: Pool;
