@@ -28,6 +28,11 @@ These pages were read on 2026-12-08, and the open **verify** items were checked 
   - **Food and drink:** keep places whose `taxonomy.hierarchy` starts with `food_and_drink` (the guide's example hierarchy: `[food_and_drink, restaurant, casual_eatery, …]`).
   - `operating_status` is one of `open`, `temporarily_closed`, `permanently_closed`. Drop `permanently_closed`.
   - `confidence` (0–1) says how sure Overture is that the place exists. The guide says it "is not calibrated to be strictly comparable across providers" and gives no recommended cut-off, so the threshold is chosen from the Boston data in Phase 2 and recorded in `DECISIONS.md`.
+- **ID stability** (read 2026-12-08):
+  - [GERS stability](https://docs.overturemaps.org/gers/stability/): Overture "commits to stability for the feature types in the GERS registry", and `place` is one of them, so it "intends to keep those IDs stable release over release". It is an intent, not a guarantee.
+  - The same page says splits and merges produce new IDs, a place moved more than "a few hundred metres" gets a new one, and names are part of how places are matched, so a rename can break the match.
+  - Old-to-new ID mapping ("traceability") is not published. The [Data Changelog](https://docs.overturemaps.org/gers/changelog/) lists IDs as added, removed, data_changed or unchanged, with no link between a removed ID and its replacement.
+  - So eval labels can lose their place after a refresh (decision 4.5).
 - **Cadence:** monthly.
 
 ## 2. OpenStreetMap (attribute tags: vegan, wifi, outdoor seating, cuisine)
@@ -45,6 +50,10 @@ These pages were read on 2026-12-08, and the open **verify** items were checked 
   - don't call the public Overpass API from the site or the refresh job; its wiki says use "in websites and apps … is strongly discouraged"
   - file: [`massachusetts-latest.osm.pbf`](https://download.geofabrik.de/north-america/us/massachusetts.html), 312,563,745 bytes (298 MB) on 2026-12-08, "License: ODbL 1.0". Public extracts don't include user names, user IDs or changeset IDs.
 - **Tiles:** OSM's own tile servers are not for third-party apps ("we cannot provide a free-of-charge map API or map tiles for third-parties"). The site uses OpenFreeMap (section 4).
+- **ID stability** (read 2026-12-08):
+  - [Elements](https://wiki.openstreetmap.org/wiki/Elements): nodes, ways and relations "have separate ID spaces", so an element is identified by its type and ID together (our keys are `osm:node/<id>` style).
+  - [Permanent ID](https://wiki.openstreetmap.org/wiki/Permanent_ID) (a work-in-progress proposal): "the OSM id alone is not stable enough". Its examples: a restaurant node may become a building or a relation, and a way may be split. Neither page promises that IDs stay the same.
+  - So eval labels can lose their place after a refresh (decision 4.5).
 - **Cadence:** Geofabrik rebuilds its extracts daily ([technical notes](https://download.geofabrik.de/technical.html)); we pull monthly with Overture.
 
 ## 3. Wikivoyage (descriptive text for notable places)
