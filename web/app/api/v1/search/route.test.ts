@@ -384,6 +384,37 @@ describe("POST /api/v1/search", () => {
     expect(logged()).toContain("22P02");
   }, 30_000);
 
+  it("db unavailable returns 503 page", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const down = createPool("postgresql://x@127.0.0.1:1/x");
+    try {
+      const requests = () => [
+        GET(new NextRequest("http://localhost/api/v1/search?q=pizza")),
+        POST(
+          new NextRequest("http://localhost/api/v1/search", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ q: "pizza", lat: center.lat, lon: center.lon }),
+          }),
+        ),
+      ];
+      // The database refuses connections; then DATABASE_URL isn't set at all.
+      state.db = down;
+      const refused = await Promise.all(requests());
+      state.db = null;
+      vi.stubEnv("DATABASE_URL", "");
+      const unset = await Promise.all(requests());
+      for (const res of [...refused, ...unset]) {
+        const a = await answer(res);
+        expectError(a, 503, "db_unavailable");
+        expect(a.headers.get("retry-after")).toBe("30");
+        expect(a.body.error.message).toMatch(/try again/i);
+      }
+    } finally {
+      await down.end();
+    }
+  });
+
   it("route returns 503 when no version is live", async () => {
     state.db = empty;
     expectError(await get("q=pizza"), 503, "index_not_ready");
