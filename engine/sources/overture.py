@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 from collections import Counter
 from collections.abc import Iterator
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import duckdb
 
-from engine.sources.base import City, RawPlace, RawText
+from engine.sources.base import City, RawPlace, RawText, fix_mojibake, is_latin, load_city
 
 STAC_CATALOG = "https://stac.overturemaps.org/catalog.json"
 # Overture's confidence is about existence and isn't calibrated across providers
@@ -51,6 +52,58 @@ def _first(items):
     return items[0] if items else None
 
 
+# How the freeform text writes the country after an address (seen in the 2026-11-18.0 release).
+COUNTRY_WORDS = frozenset({"us", "usa", "united states"})
+ZIP = re.compile(r"#?\d{5}(?:-\d{4})?")
+
+
+def clean_address(
+    freeform: str | None, locality: str | None, postcode: str | None, state_words: tuple[str, ...]
+) -> tuple[str | None, str | None]:
+    """The address line ("street, town") and the town of an Overture address.
+
+    The freeform text is sometimes the whole postal address ("97 Charles Street, Boston, MA,
+    02114"), and the locality may repeat its town or be written in another script ("Бостон").
+    So the country, state, ZIP and town come off the end of the freeform text, and the town
+    is the locality when it's in Latin letters, else the one the freeform text names.
+    """
+    town = locality.strip() if locality and locality.strip() and is_latin(locality) else None
+    names = "|".join(re.escape(w) for w in sorted(state_words, key=len, reverse=True))
+    state_end = re.compile(rf"(?:^|\s)(?:{names})(?:\s+#?\d{{4,5}}(?:-\d{{4}})?)?$", re.I)
+    text = (freeform or "").strip()
+    if postcode:
+        text = re.sub(rf"\s*#{re.escape(postcode)}$", "", text)  # "150 Huntington Ave #02115"
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    named = None  # the town the freeform text names
+    tail = False  # whether a country, state or ZIP came off the end
+
+    def is_town(part: str) -> bool:
+        if any(c.isdigit() for c in part):
+            return False
+        known = named or town
+        return part.lower() == known.lower() if known else tail
+
+    while parts:
+        part = parts[-1]
+        if part.lower() in COUNTRY_WORDS or ZIP.fullmatch(part):
+            tail = True
+        elif m := state_end.search(part):
+            rest = part[: m.start()].strip()  # "Cambridge" in "Cambridge MA 02141"
+            tail = True
+            if rest:
+                if not is_town(rest):
+                    break
+                named = named or rest
+        elif is_town(part):
+            named = named or part
+        else:
+            break
+        parts.pop()
+    city = town or named
+    line = ", ".join([*parts, city] if city else parts)
+    return line or None, city
+
+
 class OvertureAdapter:
     id = "overture"
 
@@ -80,6 +133,7 @@ class OvertureAdapter:
     def places(self, raw: Path) -> Iterator[RawPlace]:
         manifest = json.loads((raw / "manifest.json").read_text())
         as_of = release_date(manifest["release"])
+        state_words = load_city(manifest["city"]).region_words
         con = duckdb.connect()
         cursor = con.execute(
             "SELECT * FROM read_parquet(?) ORDER BY id", [str(raw / "places.parquet")]
@@ -87,7 +141,7 @@ class OvertureAdapter:
         columns = [d[0] for d in cursor.description]
         for values in cursor.fetchall():
             row = dict(zip(columns, values, strict=True))
-            name = ((row["names"] or {}).get("primary") or "").strip()
+            name = fix_mojibake(((row["names"] or {}).get("primary") or "").strip())
             if row["operating_status"] == "permanently_closed":
                 self.skipped["permanently_closed"] += 1
                 continue
@@ -104,7 +158,12 @@ class OvertureAdapter:
             categories = [taxonomy.get("primary"), *(taxonomy.get("alternates") or [])]
             categories.append(row["basic_category"])
             address = _first(row["addresses"]) or {}
-            street = ", ".join(p for p in (address.get("freeform"), address.get("locality")) if p)
+            line, town = clean_address(
+                fix_mojibake(address.get("freeform") or ""),
+                fix_mojibake(address.get("locality") or ""),
+                address.get("postcode"),
+                state_words,
+            )
             yield RawPlace(
                 source_id=self.id,
                 source_place_id=row["id"],
@@ -113,8 +172,8 @@ class OvertureAdapter:
                 lon=row["lon"],
                 data_as_of=as_of,
                 categories=list(dict.fromkeys(c for c in categories if c)),
-                address=street or None,
-                city=address.get("locality"),
+                address=line,
+                city=town,
                 website=_first(row["websites"]),
                 phone=_first(row["phones"]),
                 extra={

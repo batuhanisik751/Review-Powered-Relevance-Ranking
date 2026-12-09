@@ -4,6 +4,8 @@
       "slug": "boston",
       "name": "Boston",
       "region": "Massachusetts",
+      "region_short": ["MA", "Mass."],
+      "region_short_source": "OpenStreetMap: the ref and short_name tags of the Massachusetts boundary relation, read from the Geofabrik extract 2026-12-09",
       "country": "US",
       "bbox": {
         "min_lon": -71.1912442,
@@ -13,8 +15,11 @@
       },
       "center": { "lat": 42.3588336, "lon": -71.0578303 },
       "aliases": ["boston"],
+      "coverage": "the Boston area: Boston and parts of the towns around it",
       "wikivoyage_page": "Boston",
       "osm_extract": "https://download.geofabrik.de/north-america/us/massachusetts-latest.osm.pbf",
+      "town_admin_level": "8",
+      "town_admin_level_source": "OpenStreetMap: in the Geofabrik extract of 2026-12-08, admin_level 8 holds Boston (border_type city) and 349 other boundary=administrative areas of the state, read 2026-12-09",
       "source": "Nominatim, OpenStreetMap relation 2315704, read 2026-12-08 (see docs/DATA_SOURCES.md)"
     }
   ]

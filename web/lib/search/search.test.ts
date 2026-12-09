@@ -156,7 +156,9 @@ describe("search", () => {
   it("search returns empty with reason", async () => {
     const res = await search({ q: "pizza in san francisco" }, { db });
     expect(res.notice?.code).toBe("city_not_covered");
-    expect(res.notice?.message).toContain("san francisco");
+    expect(res.notice?.message).toBe(
+      '"san francisco" isn\'t covered yet. Search covers the Boston area: Boston and parts of the towns around it.',
+    );
     expect(res.results).toEqual([]);
     expect(res.parsed.city).toBeNull();
     expect(res.supportedCities).toEqual([{ slug: "boston", name: "Boston" }]);
@@ -168,6 +170,15 @@ describe("search", () => {
     expect(res.hints).toContain("location_outside_city");
     expect(res.results[0].name).toBe("Slice Theory Pizza");
   }, 30_000);
+
+  it("a radius search from outside the city says the location is outside", async () => {
+    const res = await search({ q: "pizza", lat: 0, lon: 0, radiusKm: 5 }, { db });
+    expect(res.results).toEqual([]);
+    expect(res.hints).toContain("location_outside_city");
+    expect(res.notice?.code).toBe("no_matches");
+    expect(res.notice?.message).toContain("Your location is outside the area search covers");
+    expect(res.notice?.message).not.toContain("wider radius");
+  });
 
   it("search without a live version is index_not_ready", async () => {
     const empty = createPool(inject("emptyDatabaseUrl"));
@@ -280,6 +291,14 @@ describe("search", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("results that share no word with the query are flagged as loose matches", async () => {
+    const loose = await search({ q: "xylophone zzz" }, { db });
+    expect(loose.total).toBeGreaterThan(0);
+    expect(loose.hints).toContain("loose_matches");
+    const close = await search({ q: "slice pizza" }, { db });
+    expect(close.hints).not.toContain("loose_matches");
   });
 
   it("embedding failure falls back to lexical", async () => {

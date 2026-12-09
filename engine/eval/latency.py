@@ -1,10 +1,10 @@
 """Task 5.7: the warm latency check (decision 5.2: p95 under 500 ms over 200 requests).
 
 Requests are the dev queries cycled in a seeded shuffle, never the test queries, sent as
-the site sends them: hybrid mode with the API's default limit and weights. One warm-up
-pass over the distinct queries goes first and isn't timed, so this measures a warm
-server. The first request after the free database idles (the wake-up) is measured apart,
-on the deployed database.
+the site sends them: hybrid mode, 20 results (the API's default, sent explicitly) and the
+default weights. One warm-up pass over the distinct queries goes first and isn't timed,
+so this measures a warm server. The first request after the free database idles (the
+wake-up) is measured apart, on the deployed database.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from engine.eval.systems import EvalRunError, error_text, search
 
 REQUESTS = 200
 BUDGET_MS = 500.0
+# Results per request: what the site asks for (DEFAULT_LIMIT in web/lib/search/limits.ts).
+LIMIT = 20
 
 
 @dataclass(frozen=True)
@@ -43,7 +45,7 @@ def latency_requests(queries: list[Query], n: int = REQUESTS, seed: int = 0) -> 
 
 def _request(base_url: str, q: Query) -> float:
     start = time.perf_counter()
-    params = {"q": q.text, "city": q.city, "mode": "hybrid"}
+    params = {"q": q.text, "city": q.city, "mode": "hybrid", "limit": LIMIT}
     status, body = search(base_url, params, q.user_location)
     elapsed = (time.perf_counter() - start) * 1000
     if status != 200:

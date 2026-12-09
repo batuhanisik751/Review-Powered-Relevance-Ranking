@@ -21,28 +21,36 @@ LABELER = "owner"  # decision 4.1: every label is the owner's
 GRADES = (0, 1, 2, 3)
 
 
+class QrelsError(ValueError):
+    """The labels file can't be read."""
+
+
 def load_qrels(path: Path = QRELS_PATH) -> dict[str, dict[str, int]]:
     """query id -> place key -> grade. Malformed rows are skipped with a warning."""
     out: dict[str, dict[str, int]] = {}
     if not path.exists():
         return out
-    with path.open(encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            line = line.rstrip("\n")
-            if n == 1 and line == "\t".join(QRELS_HEADER):
-                continue
-            if not line.strip():
-                continue
-            fields = line.split("\t")
-            if (
-                len(fields) != len(QRELS_HEADER)
-                or not fields[0]
-                or not fields[1]
-                or fields[2] not in {str(g) for g in GRADES}
-            ):
-                print(f"warning: {path}: skipped line {n} (not a complete row)", file=sys.stderr)
-                continue
-            out.setdefault(fields[0], {})[fields[1]] = int(fields[2])
+    try:
+        text = path.read_text(encoding="utf-8-sig")  # a BOM before the header is fine
+    except UnicodeDecodeError:
+        raise QrelsError(f"{path} is not UTF-8 text; save it as UTF-8") from None
+    except OSError as exc:
+        raise QrelsError(f"{path} can't be read: {exc.strerror}") from None
+    for n, line in enumerate(text.split("\n"), 1):
+        if n == 1 and line == "\t".join(QRELS_HEADER):
+            continue
+        if not line.strip():
+            continue
+        fields = line.split("\t")
+        if (
+            len(fields) != len(QRELS_HEADER)
+            or not fields[0]
+            or not fields[1]
+            or fields[2] not in {str(g) for g in GRADES}
+        ):
+            print(f"warning: {path}: skipped line {n} (not a complete row)", file=sys.stderr)
+            continue
+        out.setdefault(fields[0], {})[fields[1]] = int(fields[2])
     return out
 
 

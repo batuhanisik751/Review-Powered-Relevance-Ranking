@@ -15,15 +15,17 @@
   The parser uses them only to answer "pizza in san francisco" with "we cover Boston".
 """
 
+import hashlib
 import json
 import math
 import re
 import struct
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from engine.config import ConfigError
 from engine.sources.base import City
 
 NE_BASE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/10m_cultural/"
@@ -46,6 +48,10 @@ NE_NAME_FIELDS = ("name", "nameascii", "adm1name", "adm0name")
 MIN_NAME_CHARS = 3
 MIN_LOCALITY_PLACES = 3  # a town name counts once this many places give it as their city
 MIN_LOCAL_NAME_USES = 2  # an outside name in this many local places' names or addresses is dropped
+# ...unless it names a city this big (Natural Earth pop_max): then it stays, but only for
+# "in <name>" ("pizza in new york" is the city; "coffee near washington" may be the street).
+BIG_CITY_POP = 1_000_000
+BIG_CITY_NAME_FIELDS = ("name", "nameascii")
 KM_PER_DEG_LAT = 111.32
 EARTH_RADIUS_KM = 6371.0088  # mean Earth radius (IUGG), as engine/ingest/merge.py
 AREA_PLACES = frozenset({"neighbourhood", "suburb", "quarter", "square"})
@@ -61,6 +67,22 @@ OSM_AREAS_NOTE = (
     "(https://www.openstreetmap.org/copyright), available under the Open Database License "
     "1.0 (https://opendatacommons.org/licenses/odbl/1-0/)"
 )
+
+
+def fetch_pinned(
+    url: str, dest: Path, sha256: str, download: Callable[[str, Path], object]
+) -> None:
+    """Make dest the file at url with this sha256. A cached copy that already matches is
+    kept without any request; anything downloaded must match too."""
+    if dest.exists() and hashlib.sha256(dest.read_bytes()).hexdigest() == sha256:
+        return
+    download(url, dest)
+    got = hashlib.sha256(dest.read_bytes()).hexdigest()
+    if got != sha256:
+        raise ConfigError(
+            f"{dest.name} changed upstream (sha256 {got}); check it, then update "
+            "NE_SHA256 in engine/gazetteer.py and docs/DATA_SOURCES.md section 8"
+        )
 
 
 def normalize(text: str) -> str:
@@ -285,6 +307,7 @@ def build_gazetteer(
     boxes = [widened_bbox(c, radius_km) for c in cities]
     outside: set[str] = set()
     inside: set[str] = set()
+    big: set[str] = set()
     for row in ne_rows:
         lat, lon = float(row["latitude"]), float(row["longitude"])
         names = {normalize(row.get(f, "")) for f in NE_NAME_FIELDS}
@@ -293,8 +316,12 @@ def build_gazetteer(
             inside |= names
             continue
         outside |= names
+        if float(row.get("pop_max") or 0) >= BIG_CITY_POP:
+            big |= {normalize(row.get(f, "")) for f in BIG_CITY_NAME_FIELDS}
     outside -= taken | inside
-    outside -= used_locally(outside, [p for ps in local_places.values() for p in ps])
+    local_uses = used_locally(outside, [p for ps in local_places.values() for p in ps])
+    outside -= local_uses
+    after_in = local_uses & big
     return {
         "sources": [
             FILE_NOTE,
@@ -308,6 +335,7 @@ def build_gazetteer(
         ],
         "cities": supported,
         "outside": sorted(n for n in outside if len(n) >= MIN_NAME_CHARS),
+        "outside_after_in": sorted(n for n in after_in if len(n) >= MIN_NAME_CHARS),
     }
 
 

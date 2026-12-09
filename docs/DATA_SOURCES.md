@@ -25,6 +25,7 @@ These pages were read on 2026-12-08, and the open **verify** items were checked 
   - anonymous access: the docs' own example uses `aws s3 cp --no-sign-request`, and an unsigned listing of the 2026-11-18.0 places prefix worked on 2026-12-08 (16 files, 12.05 GB in total)
 - **Fields we need** (exact names from the schema): `id`, `geometry` (Point), `names` (`primary`, `common`), `basic_category`, `taxonomy` (`primary`, `hierarchy`, `alternates`), `confidence` (0–1, existence), `operating_status`, `addresses[]` (`freeform`, `locality`, `postcode`, `region`, `country`), `websites`, `phones`, `brand`, `sources`.
   - The old `categories` field was **removed as of the September 2026 release**. Use `basic_category` / `taxonomy`.
+  - **Addresses as sent** (2026-11-18.0 release, Boston): `freeform` is usually the street ("425 Cambridge St"), but some rows put the whole postal address in it, sometimes repeated ("700 Atlantic Ave, Boston, MA, Boston, 02110, Boston, MA 2110, USA"), often with `locality` empty; one `locality` is in Cyrillic ("Бостон"), and two names are UTF-8 read as Windows-1252 ("CafÃ©"). The adapter takes the country, state, ZIP and town off the end of `freeform`, uses `locality` as the town when it's in Latin letters, and repairs such names (decision C.11).
   - **Food and drink:** keep places whose `taxonomy.hierarchy` starts with `food_and_drink` (the guide's example hierarchy: `[food_and_drink, restaurant, casual_eatery, …]`).
   - `operating_status` is one of `open`, `temporarily_closed`, `permanently_closed`. Drop `permanently_closed`.
   - `confidence` (0–1) says how sure Overture is that the place exists. The guide says it "is not calibrated to be strictly comparable across providers" and gives no recommended cut-off, so the threshold is chosen from the Boston data in Phase 2 and recorded in `DECISIONS.md`.
@@ -54,6 +55,7 @@ These pages were read on 2026-12-08, and the open **verify** items were checked 
   - [Elements](https://wiki.openstreetmap.org/wiki/Elements): nodes, ways and relations "have separate ID spaces", so an element is identified by its type and ID together (our keys are `osm:node/<id>` style).
   - [Permanent ID](https://wiki.openstreetmap.org/wiki/Permanent_ID) (a work-in-progress proposal): "the OSM id alone is not stable enough". Its examples: a restaurant node may become a building or a relation, and a way may be split. Neither page promises that IDs stay the same.
   - So eval labels can lose their place after a refresh (decision 4.5).
+- **Town boundaries** (decision C.10): the same extract's `boundary=administrative` areas at `admin_level` 8, the level of Boston (`border_type` city) and the state's other cities and towns (350 areas in the 2026-12-08 extract, counted 2026-12-09). The ones that overlap the Boston bbox (25) are kept in the OSM snapshot as `towns.json`, so a place no source gives a town gets the one it lies in. Same license and credit as the rest of the OSM data.
 - **Cadence:** Geofabrik rebuilds its extracts daily ([technical notes](https://download.geofabrik.de/technical.html)); we pull monthly with Overture.
 
 ## 3. Wikivoyage (descriptive text for notable places)
@@ -90,6 +92,8 @@ These pages were read on 2026-12-08, and the open **verify** items were checked 
 ## 6. City bounds (config/cities.json)
 
 - **Boston:** center and bounding box from Nominatim's search for "Boston, Massachusetts, United States", which returned OpenStreetMap relation 2315704 (`addresstype` city). Read 2026-12-08.
+- **Town level** (`town_admin_level`, "8"): read from the same extract (section 2, town boundaries), 2026-12-09.
+- **State short forms** (`region_short`, "MA" and "Mass."): the `ref` and `short_name` tags of the Massachusetts boundary relation (`boundary=administrative`, `admin_level=4`) in the Geofabrik extract of the OpenStreetMap data (section 2), read 2026-12-09. Data © OpenStreetMap contributors, ODbL 1.0.
 - **License:** © OpenStreetMap contributors, ODbL (the same credit as section 2).
 - **How we use Nominatim:** one manual lookup per city, sent with an identifying User-Agent. Nothing automated.
 
@@ -120,7 +124,7 @@ Read 2026-12-08.
 - **What:** 1:10m populated places, "simple" variant, version 5.1.2: 7,342 places with name, ASCII name, admin-1 (state) and country names. Only the attribute table (`.dbf`, 11 MB, UTF-8 per its `.cpg`) is used; no map shapes.
 - **License:** public domain. The terms say "No permission is needed to use Natural Earth. Crediting the authors is unnecessary." (https://www.naturalearthdata.com/about/terms-of-use/)
 - **Where from:** the Natural Earth vector repository, https://github.com/nvkelso/natural-earth-vector (`10m_cultural/ne_10m_populated_places_simple.*`, branch `master`). The files read 2026-12-08 are pinned by sha256 in `engine/gazetteer.py` (`.dbf` db147a14…27654, `.cpg` 3ad3031f…9824), so the build stops if the repository's copy changes. The download page (https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/) links a zip, but its link answered HTTP 500 to scripted requests, and the plain path 404.
-- **Use:** `engine gazetteer build` turns it into the `outside` list of `config/gazetteer.json`, so the parser can answer "pizza in san francisco" with "we cover Boston". Names inside a supported city's widened box (with their state and country), the city's address towns, and words used in 2 or more local place names are left out. See decision 3.5.
+- **Use:** `engine gazetteer build` turns it into the `outside` list of `config/gazetteer.json`, so the parser can answer "pizza in san francisco" with "search covers the Boston area". Names inside a supported city's widened box (with their state and country), the city's address towns, and words used in 2 or more local place names are left out. See decision 3.5. A name used locally that names a city with a `pop_max` of 1,000,000 or more goes in `outside_after_in` instead: it counts as outside only after "in" ("pizza in new york"), see decision C.1. A cached `.dbf` that matches its pin is reused without a request.
 
 ## 9. OpenStreetMap neighborhoods (query parser only)
 

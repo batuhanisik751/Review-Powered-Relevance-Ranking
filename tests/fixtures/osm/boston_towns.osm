@@ -1,0 +1,90 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="made up for tests">
+  <node id="1" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3488336" lon="-71.0678303"/>
+  <node id="2" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3488336" lon="-71.0478303"/>
+  <node id="3" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3688336" lon="-71.0478303"/>
+  <node id="4" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3688336" lon="-71.0678303"/>
+  <node id="5" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3568336" lon="-71.0598303"/>
+  <node id="6" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3568336" lon="-71.0558303"/>
+  <node id="7" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3608336" lon="-71.0558303"/>
+  <node id="8" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3608336" lon="-71.0598303"/>
+  <node id="9" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3488336" lon="-71.0478303"/>
+  <node id="10" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3488336" lon="-71.0278303"/>
+  <node id="11" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3688336" lon="-71.0278303"/>
+  <node id="12" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3688336" lon="-71.0478303"/>
+  <node id="13" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3288336" lon="-71.0778303"/>
+  <node id="14" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3288336" lon="-71.0178303"/>
+  <node id="15" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3888336" lon="-71.0178303"/>
+  <node id="16" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3888336" lon="-71.0778303"/>
+  <node id="17" version="1" timestamp="2026-12-08T00:00:00Z" lat="40.9900000" lon="-71.0100000"/>
+  <node id="18" version="1" timestamp="2026-12-08T00:00:00Z" lat="40.9900000" lon="-70.9900000"/>
+  <node id="19" version="1" timestamp="2026-12-08T00:00:00Z" lat="41.0100000" lon="-70.9900000"/>
+  <node id="20" version="1" timestamp="2026-12-08T00:00:00Z" lat="41.0100000" lon="-71.0100000"/>
+  <node id="21" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3238336" lon="-71.0628303"/>
+  <node id="22" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3238336" lon="-71.0528303"/>
+  <node id="23" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3338336" lon="-71.0528303"/>
+  <node id="24" version="1" timestamp="2026-12-08T00:00:00Z" lat="42.3338336" lon="-71.0628303"/>
+  <way id="100" version="1" timestamp="2026-12-08T00:00:00Z">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <nd ref="4"/>
+    <nd ref="1"/>
+  </way>
+  <way id="101" version="1" timestamp="2026-12-08T00:00:00Z">
+    <nd ref="5"/>
+    <nd ref="6"/>
+    <nd ref="7"/>
+    <nd ref="8"/>
+    <nd ref="5"/>
+  </way>
+  <way id="102" version="1" timestamp="2026-12-08T00:00:00Z">
+    <nd ref="9"/>
+    <nd ref="10"/>
+    <nd ref="11"/>
+    <nd ref="12"/>
+    <nd ref="9"/>
+    <tag k="admin_level" v="8"/>
+    <tag k="border_type" v="town"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="name" v="Betatown"/>
+  </way>
+  <way id="103" version="1" timestamp="2026-12-08T00:00:00Z">
+    <nd ref="13"/>
+    <nd ref="14"/>
+    <nd ref="15"/>
+    <nd ref="16"/>
+    <nd ref="13"/>
+    <tag k="admin_level" v="6"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="name" v="Gamma County"/>
+  </way>
+  <way id="104" version="1" timestamp="2026-12-08T00:00:00Z">
+    <nd ref="17"/>
+    <nd ref="18"/>
+    <nd ref="19"/>
+    <nd ref="20"/>
+    <nd ref="17"/>
+    <tag k="admin_level" v="8"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="name" v="Farville"/>
+  </way>
+  <way id="105" version="1" timestamp="2026-12-08T00:00:00Z">
+    <nd ref="21"/>
+    <nd ref="22"/>
+    <nd ref="23"/>
+    <nd ref="24"/>
+    <nd ref="21"/>
+    <tag k="admin_level" v="8"/>
+    <tag k="boundary" v="administrative"/>
+  </way>
+  <relation id="200" version="1" timestamp="2026-12-08T00:00:00Z">
+    <member type="way" ref="100" role="outer"/>
+    <member type="way" ref="101" role="inner"/>
+    <tag k="admin_level" v="8"/>
+    <tag k="border_type" v="city"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="name" v="Alphaville"/>
+    <tag k="type" v="boundary"/>
+  </relation>
+</osm>

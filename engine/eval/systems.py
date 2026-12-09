@@ -131,14 +131,15 @@ def error_text(body: dict) -> str:
 
 
 def check_eval_mode(base_url: str) -> None:
-    """A server with EVAL_MODE=1 rejects an unknown mode; one without ignores it."""
-    status, _ = search(base_url, {"q": "eval mode check", "mode": "bogus"})
-    if status == 422:
-        return
+    """A server with EVAL_MODE=1 takes mode in a URL; one without refuses it as an unknown
+    parameter (422)."""
+    status, body = search(base_url, {"q": "eval mode check", "mode": "lexical"})
     if status == 200:
+        return
+    if status == 422:
         raise EvalSetupError(
-            f"{base_url} ignores eval parameters; start it with EVAL_MODE=1 "
-            "(or leave out --base-url and let the eval start its own server)"
+            f"{base_url} refuses eval parameters ({error_text(body)}); start it with "
+            "EVAL_MODE=1 (or leave out --base-url and let the eval start its own server)"
         )
     raise EvalSetupError(f"{base_url} answered the eval-mode check with HTTP {status}")
 

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { CITIES } from "./config";
+import { CITIES, NEAR_ME } from "./config";
 import { normalize } from "./normalize";
 import { MAX_QUERY_CHARS, parseQuery } from "./parse";
 
@@ -36,6 +36,45 @@ describe("parseQuery", () => {
     expect(pq.unsupportedPlace).toBe("san francisco");
     expect(pq.city).toBeNull();
     expect(pq.matchText).toBe("pizza");
+  });
+
+  it("big cities that local places are named after are outside after \"in\"", () => {
+    for (const [q, place] of [
+      ["pizza in new york", "new york"],
+      ["pizza in Providence", "providence"],
+      ["tacos in paris", "paris"],
+    ]) {
+      const pq = parseQuery(q, CITIES);
+      expect(pq.unsupportedPlace, q).toBe(place);
+      expect(pq.city, q).toBeNull();
+    }
+    // After other words they may be a Boston street or shop, so they stay search words.
+    for (const q of ["coffee near paris", "bagels at new york"]) {
+      const pq = parseQuery(q, CITIES);
+      expect(pq.unsupportedPlace, q).toBeNull();
+      expect(pq.matchText, q).toBe(normalize(q));
+    }
+  });
+
+  it("every near-me phrase asks for a location", () => {
+    expect(NEAR_ME).toContain("near here");
+    for (const q of [...NEAR_ME.map((p) => `coffee ${p}`), "coffee near-me", "Coffee  NEAR  me"]) {
+      const pq = parseQuery(q, CITIES);
+      expect(pq.nearMe, q).toBe(true);
+      expect(pq.matchText, q).toBe("coffee");
+    }
+  });
+
+  it("a state after the place is dropped", () => {
+    for (const q of ["pizza in Boston, MA", "pizza in boston massachusetts", "pizza in Boston, Mass."]) {
+      const pq = parseQuery(q, CITIES);
+      expect(pq.city?.slug, q).toBe("boston");
+      expect(pq.matchText, q).toBe("pizza");
+    }
+    expect(parseQuery("pizza in cambridge ma", CITIES).matchText).toBe("pizza cambridge");
+    expect(parseQuery("pizza in Worcester, MA", CITIES).unsupportedPlace).toBe("worcester");
+    // Not after a place, it stays a search word.
+    expect(parseQuery("pizza ma", CITIES).matchText).toBe("pizza ma");
   });
 
   it("Boston street names are not places outside Boston", () => {

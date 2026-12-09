@@ -66,3 +66,91 @@ def test_overture_skips_rows_without_coordinates(tmp_path):
     places = list(adapter.places(tmp_path))
     assert len(places) == 41
     assert adapter.skipped["no_location"] == 1
+
+
+STATE = ("Massachusetts", "MA", "Mass.")
+
+
+@pytest.mark.parametrize(
+    ("freeform", "locality", "postcode", "expected"),
+    [
+        # Each freeform is from the Overture 2026-11-18 release.
+        ("425 Cambridge St", "Cambridge", None, ("425 Cambridge St, Cambridge", "Cambridge")),
+        (
+            "97 Charles Street, Boston, MA, 02114",
+            None,
+            None,
+            ("97 Charles Street, Boston", "Boston"),
+        ),
+        (
+            "100 CambridgeSide PL, Cambridge MA 02141, Massachusetts, MA 02141",
+            None,
+            None,
+            ("100 CambridgeSide PL, Cambridge", "Cambridge"),
+        ),
+        (
+            "700 Atlantic Ave, Boston, MA, Boston, 02110, Boston, MA 2110, USA",
+            None,
+            None,
+            ("700 Atlantic Ave, Boston", "Boston"),
+        ),
+        (
+            "14 Harvard St, Brookline, MA 02445, United States",
+            "Brookline",
+            "02445",
+            ("14 Harvard St, Brookline", "Brookline"),
+        ),
+        (
+            "Atlantic Ave, 700 Unit Kiosk 2, Boston, Massachusetts, 02110",
+            None,
+            None,
+            ("Atlantic Ave, 700 Unit Kiosk 2, Boston", "Boston"),
+        ),
+        ("150 Huntington Ave #02115", "Boston", "02115", ("150 Huntington Ave, Boston", "Boston")),
+        # Route 9 is a road, not the state.
+        (
+            "Massachusetts 9, Newton, MA 02467",
+            "Newton",
+            "02467",
+            ("Massachusetts 9, Newton", "Newton"),
+        ),
+        (
+            "292 Massachusetts Ave, Cambridge, MA 02139",
+            "Cambridge",
+            "02118",
+            ("292 Massachusetts Ave, Cambridge", "Cambridge"),
+        ),
+        # A locality in another script gives way to the town in the freeform text.
+        (
+            "88 Sleeper St, Boston, MA 02210, United States",
+            "Бостон",
+            "02210",
+            ("88 Sleeper St, Boston", "Boston"),
+        ),
+        # A postal name that isn't the locality stays in the street part.
+        (
+            "Westview St, Dorchester Center, MA 02124, United States",
+            "Boston",
+            "02124",
+            ("Westview St, Dorchester Center, Boston", "Boston"),
+        ),
+        (
+            "The Port Electric, 523 Massachusetts Ave",
+            "Cambridge",
+            None,
+            ("The Port Electric, 523 Massachusetts Ave, Cambridge", "Cambridge"),
+        ),
+        (
+            "100 Main St, Suite 1000, Boston, MA 02110",
+            None,
+            None,
+            ("100 Main St, Suite 1000, Boston", "Boston"),
+        ),
+        (None, "Boston", None, ("Boston", "Boston")),
+        (None, None, None, (None, None)),
+    ],
+)
+def test_clean_address(freeform, locality, postcode, expected):
+    from engine.sources.overture import clean_address
+
+    assert clean_address(freeform, locality, postcode, STATE) == expected

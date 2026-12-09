@@ -1,8 +1,9 @@
 import type { NextRequest } from "next/server";
 
 import { CDN_HOUR, NO_STORE } from "@/lib/api/cache";
-import { apiJson, errorResponse } from "@/lib/api/errors";
+import { apiJson, errorResponse, otherMethods } from "@/lib/api/errors";
 import { readJson, searchFromBody, searchFromQuery } from "@/lib/api/schemas";
+import { voteToken } from "@/lib/api/vote";
 import { search } from "@/lib/search/search";
 import type { SearchResponse } from "@/lib/search/types";
 
@@ -19,10 +20,15 @@ function cacheFor(res: SearchResponse): string {
   return evalMode() || res.hints.includes("lexical_only") ? NO_STORE : CDN_HOUR;
 }
 
+/** Each result with the token a vote on it must send back (POST /feedback). */
+function withVoteTokens(res: SearchResponse) {
+  return { ...res, results: res.results.map((r) => ({ ...r, voteToken: voteToken(res.query, r.key) })) };
+}
+
 export async function GET(request: NextRequest): Promise<Response> {
   try {
     const res = await search(searchFromQuery(request.nextUrl.searchParams, evalMode()));
-    return apiJson(res, { cache: cacheFor(res) });
+    return apiJson(withVoteTokens(res), { cache: cacheFor(res) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -30,8 +36,11 @@ export async function GET(request: NextRequest): Promise<Response> {
 
 export async function POST(request: NextRequest): Promise<Response> {
   try {
-    return apiJson(await search(searchFromBody(await readJson(request), evalMode())));
+    return apiJson(withVoteTokens(await search(searchFromBody(await readJson(request), evalMode()))));
   } catch (err) {
     return errorResponse(err);
   }
 }
+
+// Other methods: a JSON 405 (lib/api/errors.ts).
+export const { PUT, PATCH, DELETE, OPTIONS } = otherMethods(["GET", "POST"]);

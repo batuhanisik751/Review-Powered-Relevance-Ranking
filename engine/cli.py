@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import sys
 from importlib.metadata import version
 
 from dotenv import load_dotenv
 
+from engine.argtypes import count
 from engine.config import ConfigError, load_data_dir, load_json_config, load_settings
 from engine.db import DatabaseUnavailable, MigrationError, connect, migrate
 from engine.eval import cli as eval_cli
@@ -80,7 +80,7 @@ def _parser() -> argparse.ArgumentParser:
     sample_cmd = inspect_commands.add_parser(
         "sample", help="random live places next to their raw source records"
     )
-    sample_cmd.add_argument("--n", type=int, default=10, help="how many places (default 10)")
+    sample_cmd.add_argument("--n", type=count, default=10, help="how many places (default 10)")
     sample_cmd.add_argument("--seed", type=int, default=0, help="same seed, same places")
     legacy = commands.add_parser("legacy", help="the 2025 rankers, as baselines")
     legacy.add_argument("--method", choices=["tfidf", "minilm-location"], required=True)
@@ -239,6 +239,8 @@ def _inspect_sample(n: int, seed: int) -> int:
 def _legacy(method: str, query: str, lat: float | None, lon: float | None, k: int) -> int:
     from engine.legacy import legacy_minilm_location, legacy_tfidf, load_corpus
 
+    if not query.strip():
+        raise ConfigError("--q must not be blank")
     if method == "minilm-location" and (lat is None or lon is None):
         raise ConfigError("minilm-location needs --lat and --lon")
     if lat is not None and not -90 <= lat <= 90:
@@ -275,6 +277,7 @@ def _gazetteer_build() -> int:
         NE_SHA256,
         area_features,
         build_gazetteer,
+        fetch_pinned,
         read_dbf,
         widened_bbox,
         write_gazetteer,
@@ -286,13 +289,7 @@ def _gazetteer_build() -> int:
     cache = load_data_dir() / "cache" / "naturalearth"
     cache.mkdir(parents=True, exist_ok=True)
     for name in NE_FILES:
-        download(NE_BASE + name, cache / name)
-        got = hashlib.sha256((cache / name).read_bytes()).hexdigest()
-        if got != NE_SHA256[name]:
-            raise ConfigError(
-                f"{name} changed upstream (sha256 {got}); check it, then update "
-                "NE_SHA256 in engine/gazetteer.py and docs/DATA_SOURCES.md section 8"
-            )
+        fetch_pinned(NE_BASE + name, cache / name, NE_SHA256[name], download)
     cities = [load_city(c["slug"]) for c in load_json_config("cities")["cities"]]
     pages, local = [], {}
     for city in cities:

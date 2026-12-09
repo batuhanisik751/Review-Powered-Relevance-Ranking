@@ -72,3 +72,21 @@ def test_orphan_labels_reported():
     mapped, orphans = canonical(qrels, aliases)
     assert mapped == {"q1": {"osm:node/7": 2}}
     assert orphans == [("q1", "osm:way/9"), ("q2", "osm:way/9")]
+
+
+def test_a_bom_before_the_header_is_fine(tmp_path, capsys):
+    path = tmp_path / "qrels.tsv"
+    rows = "\t".join(QRELS_HEADER) + "\nq1\tosm:node/1\t2\towner\t2026-12-08T21:00:00-05:00\n"
+    path.write_bytes(b"\xef\xbb\xbf" + rows.encode())
+    assert load_qrels(path) == {"q1": {"osm:node/1": 2}}
+    assert "skipped" not in capsys.readouterr().err
+
+
+def test_a_qrels_file_that_isnt_utf8_is_a_clear_error(tmp_path):
+    from engine.eval.qrels import QrelsError
+
+    path = tmp_path / "qrels.tsv"
+    rows = "\t".join(QRELS_HEADER) + "\nq1\tosm:café\t2\towner\t2026-12-08T21:00:00-05:00\n"
+    path.write_bytes(rows.encode("latin-1"))
+    with pytest.raises(QrelsError, match="is not UTF-8"):
+        load_qrels(path)

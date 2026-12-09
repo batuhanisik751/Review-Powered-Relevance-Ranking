@@ -161,7 +161,9 @@
     "mode": "hybrid"
    },
    "reason": null,
-   "notices": [],
+   "notices": [
+    "loose_matches"
+   ],
    "results": [
     {
      "key": "overture:seed-cafe",

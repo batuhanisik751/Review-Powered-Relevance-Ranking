@@ -61,29 +61,49 @@ export function keyFromPath(pathname: string): string {
 }
 
 /**
+ * The live place a key names: the key itself, in the form sent or composed (NFC, as every
+ * key is stored, so "é" sent as e + an accent still matches), or else the place a merged
+ * key's record went into (`merged`). Null when there is none.
+ */
+export async function resolvePlace(
+  db: Pool,
+  version: number,
+  key: string,
+): Promise<{ id: number; key: string; merged: boolean } | null> {
+  const forms = [...new Set([key, key.normalize("NFC")])];
+  const { rows } = await db.query(
+    "select id, key from place where index_version = $1 and key = any($2) order by key = $3 desc limit 1",
+    [version, forms, key],
+  );
+  if (rows.length) return { id: Number(rows[0].id), key: rows[0].key, merged: false };
+  const colon = key.indexOf(":");
+  if (colon <= 0) return null;
+  const member = await db.query(
+    `select p.id, p.key from place_source ps join place p on p.id = ps.place_id
+     where ps.index_version = $1 and ps.source_id = $2 and ps.source_place_id = any($3)
+     order by p.key limit 1`,
+    [version, key.slice(0, colon), forms.map((k) => k.slice(colon + 1))],
+  );
+  const m = member.rows[0];
+  return m ? { id: Number(m.id), key: m.key, merged: true } : null;
+}
+
+/**
  * A place of the live version by its key. A key that was merged into another place (one
  * of its sources' records) gives the path of that place instead; an unknown key, null.
  */
 export async function place(db: Pool, key: string): Promise<PlaceView | { redirectTo: string } | null> {
   const live = await liveVersion(db);
   if (!live) throw new IndexNotReady("no live index version yet");
+  const found = await resolvePlace(db, live.id, key);
+  if (!found) return null;
+  if (found.merged) return { redirectTo: placePath(found.key) };
   const { rows } = await db.query(
     `select id, key, name, categories, address, city, region, country, lat, lon, attributes,
             rating, rating_count, website, phone, data_as_of::text as data_as_of
-     from place where index_version = $1 and key = $2`,
-    [live.id, key],
+     from place where id = $1`,
+    [found.id],
   );
-  if (rows.length === 0) {
-    const colon = key.indexOf(":");
-    if (colon <= 0) return null;
-    const member = await db.query(
-      `select p.key from place_source ps join place p on p.id = ps.place_id
-       where ps.index_version = $1 and ps.source_id = $2 and ps.source_place_id = $3
-       order by p.key limit 1`,
-      [live.id, key.slice(0, colon), key.slice(colon + 1)],
-    );
-    return member.rows.length ? { redirectTo: placePath(member.rows[0].key) } : null;
-  }
   const row = rows[0];
   const [sources, chunks] = await Promise.all([
     db.query(
