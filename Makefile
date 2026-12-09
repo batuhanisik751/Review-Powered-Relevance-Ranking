@@ -5,7 +5,7 @@ SHELL := /bin/bash
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1
 NPM_STAMP := web/node_modules/.package-lock.json
 
-.PHONY: help links setup up down refresh sample test test-py test-web lint secrets web
+.PHONY: help links setup up down refresh label sample test test-py test-web lint secrets web
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -37,6 +37,9 @@ refresh: up ## Fetch fresh data, rebuild the live index and write the OSM export
 	uv run engine fetch --city $(CITY)
 	uv run engine index build --city $(CITY)
 	uv run engine export osm-attributes
+
+label: up ## Grade pooled places for the eval (resumable)
+	uv run engine eval label
 
 sample: up ## Show 10 random live places next to their source records
 	uv run engine inspect sample --n 10 --seed $(SEED)

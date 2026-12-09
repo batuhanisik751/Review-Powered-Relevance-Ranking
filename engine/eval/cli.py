@@ -9,6 +9,18 @@ from pathlib import Path
 
 import numpy as np
 
+from engine.eval.label import order_items, run_session, terminal_key_reader, terminal_show
+from engine.eval.places import PlaceCard, alias_map, place_cards
+from engine.eval.pool import (
+    POOL_DEPTH,
+    POOL_PATH,
+    LabelStatus,
+    label_status,
+    load_pool,
+    pool_pairs,
+    update_pool,
+)
+from engine.eval.qrels import QRELS_PATH, load_qrels
 from engine.eval.queries import (
     EVAL_DIR,
     INTENTS,
@@ -30,11 +42,13 @@ from engine.eval.systems import (
     EvalSetupError,
     Run,
     check_eval_mode,
+    load_run,
     run_systems,
     save_run,
 )
 
 RUNS_DIR = EVAL_DIR / "runs"
+POOL_RUNS_DIR = RUNS_DIR / "pool"
 
 THIN_INTENT = 5  # warn when an intent has fewer queries than this
 
@@ -68,6 +82,17 @@ def add_parser(commands) -> None:
     # Smoke tests: another query file skips the lock and split-size checks.
     run.add_argument("--queries", type=Path, default=QUERIES_PATH, help=argparse.SUPPRESS)
     run.add_argument("--runs-dir", type=Path, default=RUNS_DIR, help=argparse.SUPPRESS)
+    pool = ev_commands.add_parser(
+        "pool", help="add each system's top places per query to eval/pool.tsv (no metrics)"
+    )
+    pool.add_argument("--depth", type=int, default=POOL_DEPTH, help="top places per system")
+    pool.add_argument(
+        "--add-run", type=Path, nargs="+", metavar="FILE", help="pool these saved runs instead"
+    )
+    pool.add_argument("--base-url", help="use a running server started with EVAL_MODE=1")
+    pool.add_argument("--skip-build", action="store_true", help="reuse the last npm run build")
+    ev_commands.add_parser("label", help="grade pooled places in the terminal (resumable)")
+    ev_commands.add_parser("check", help="pool size, labeled, pending and orphan labels")
 
 
 def _print_counts(queries) -> None:
@@ -157,10 +182,87 @@ def _eval_run(args) -> int:
     return 0
 
 
+def _connect():
+    from engine.config import load_settings
+    from engine.db import connect
+
+    return connect(load_settings().database_url)
+
+
+def _status(conn, queries: list[Query]) -> LabelStatus:
+    return label_status(load_pool(), load_qrels(), alias_map(conn), {q.id for q in queries})
+
+
+def _print_status(status: LabelStatus) -> None:
+    print(f"pool: {status.pool} places, {status.labeled} labeled, {len(status.pending)} to label")
+    if status.missing:
+        print(f"{status.missing} pooled places are no longer in the live index")
+    if status.orphans:
+        print(f"{len(status.orphans)} labels match no place in the live index (decision 4.5)")
+
+
+def _eval_pool(args) -> int:
+    if args.depth < 1:
+        print("engine eval: --depth must be 1 or more", file=sys.stderr)
+        return 2
+    queries = eval_queries(QUERIES_PATH)
+    with _connect() as conn:
+        if args.add_run:
+            runs = [load_run(path) for path in args.add_run]
+        else:
+            with server_for(args.base_url, args.skip_build) as url:
+                check_eval_mode(url)
+                runs = run_systems(list(SYSTEMS), queries, base_url=url, conn=conn, k=RUN_K)
+            for r in runs:
+                save_run(r, POOL_RUNS_DIR)
+        new = update_pool(POOL_PATH, pool_pairs(runs, args.depth))
+        print(f"added {new} new (query, place) pairs from {len(runs)} runs to {POOL_PATH}")
+        _print_status(_status(conn, queries))
+    return 0
+
+
+def _eval_label() -> int:
+    queries = eval_queries(QUERIES_PATH)
+    by_id = {q.id: q for q in queries}
+    with _connect() as conn:
+        status = _status(conn, queries)
+        _print_status(status)
+        items = order_items(status.pending, queries)
+        if not items:
+            print("nothing to label")
+            return 0
+        cards: dict[tuple[str, str], PlaceCard] = {}
+        for query_id in dict.fromkeys(q for q, _ in items):
+            keys = [k for q, k in items if q == query_id]
+            for key, card in place_cards(conn, keys, by_id[query_id].text).items():
+                cards[(query_id, key)] = card
+    items = [item for item in items if item in cards]
+    stats = run_session(items, queries, cards, terminal_key_reader(), terminal_show, QRELS_PATH)
+    left = len(items) - stats.graded
+    print(f"\nsaved {stats.graded} labels this session; {left} left (s skips come back next time)")
+    return 0
+
+
+def _eval_check() -> int:
+    queries = eval_queries(QUERIES_PATH)
+    with _connect() as conn:
+        status = _status(conn, queries)
+    _print_status(status)
+    for query_id, key in status.orphans[:20]:
+        print(f"  orphan label: {query_id} {key}")
+    return 0
+
+
 def run(args) -> int:
     try:
         if args.eval_command == "run":
             return _eval_run(args)
+        if args.eval_command == "pool":
+            return _eval_pool(args)
+        if args.eval_command == "label":
+            return _eval_label()
+        if args.eval_command == "check":
+            return _eval_check()
         if args.eval_command == "queries" and args.queries_command == "check":
             _print_counts(load_queries(args.queries))
             return 0

@@ -1,0 +1,121 @@
+from datetime import datetime, timedelta, timezone
+
+from engine.eval.label import order_items, render_card, run_session
+from engine.eval.places import PlaceCard
+from engine.eval.pool import pending
+from engine.eval.qrels import load_qrels
+from engine.eval.queries import Query
+
+WHEN = datetime(2026, 12, 8, 21, 0, tzinfo=timezone(timedelta(hours=-5)))
+QUERIES = [
+    Query("q1", "quiet cafe", "boston", ("vibe",), "dev", None),
+    Query("q2", "ramen near me", "boston", ("cuisine",), "dev", (42.35, -71.07)),
+]
+POOL = {("q1", "a"), ("q1", "b"), ("q2", "a")}
+
+
+def card(key):
+    return PlaceCard(
+        key=key,
+        name=f"Place {key}",
+        categories=["cafe"],
+        address="1 Main St",
+        attributes=["wifi"],
+        snippet="A calm room with long tables.",
+        osm_url="https://www.openstreetmap.org/?mlat=42.35&mlon=-71.05#map=19/42.35/-71.05",
+    )
+
+
+CARDS = {("q1", "a"): card("a"), ("q1", "b"): card("b"), ("q2", "a"): card("a")}
+
+
+def keys(*pressed):
+    it = iter(pressed)
+
+    def read_key():
+        try:
+            return next(it)
+        except StopIteration:
+            raise EOFError from None
+
+    return read_key
+
+
+def session(path, *pressed, shown=None):
+    items = order_items(pending(POOL, load_qrels(path)), QUERIES)
+    out = shown if shown is not None else []
+    return run_session(items, QUERIES, CARDS, keys(*pressed), out.append, path, now=WHEN), out
+
+
+def test_order_hides_system_and_rank():
+    items = sorted(POOL)
+    assert order_items(items, QUERIES) == order_items(list(reversed(items)), QUERIES)
+    assert [q for q, _ in order_items(items, QUERIES)] == ["q1", "q1", "q2"]
+
+
+def test_card_shows_the_place_not_the_system():
+    text = render_card(QUERIES[1], card("a"), "query 2 of 2")
+    for expected in [
+        "ramen near me",
+        "near 42.35, -71.07",
+        "Place a",
+        "cafe",
+        "wifi",
+        "long tables",
+        "openstreetmap.org",
+        "query 2 of 2",
+    ]:
+        assert expected in text
+    for hidden in ["hybrid", "lexical", "dense", "legacy", "rank", "score"]:
+        assert hidden not in text.lower()
+
+
+def test_session_resumes(tmp_path):
+    path = tmp_path / "qrels.tsv"
+    stats, shown = session(path, "2", "q")
+    assert stats.graded == 1 and stats.stopped
+    assert load_qrels(path) == {"q1": {"a": 2}}
+    _, shown = session(path, "q")
+    assert "Place b" in shown[0]
+
+
+def test_back_regrades(tmp_path):
+    path = tmp_path / "qrels.tsv"
+    session(path, "1", "b", "3", "q")
+    assert load_qrels(path) == {"q1": {"a": 3}}
+
+
+def test_skip_leaves_no_row_and_comes_back(tmp_path):
+    path = tmp_path / "qrels.tsv"
+    stats, _ = session(path, "s", "0", "2")
+    assert stats.skipped == 1 and stats.graded == 2 and not stats.stopped
+    assert load_qrels(path) == {"q1": {"b": 0}, "q2": {"a": 2}}
+    _, shown = session(path, "q")
+    assert "Place a" in shown[0] and "quiet cafe" in shown[0]
+
+
+def test_ctrl_c_keeps_grades(tmp_path):
+    path = tmp_path / "qrels.tsv"
+
+    def interrupted():
+        pressed = iter(["3"])
+
+        def read_key():
+            try:
+                return next(pressed)
+            except StopIteration:
+                raise KeyboardInterrupt from None
+
+        return read_key
+
+    items = order_items(pending(POOL, {}), QUERIES)
+    stats = run_session(items, QUERIES, CARDS, interrupted(), lambda s: None, path, now=WHEN)
+    assert stats.stopped and stats.graded == 1
+    assert load_qrels(path) == {"q1": {"a": 3}}
+
+
+def test_other_keys_are_ignored(tmp_path):
+    path = tmp_path / "qrels.tsv"
+    stats, _ = session(path, "x", "7", "1", "q")
+    assert stats.graded == 1
+    assert load_qrels(path) == {"q1": {"a": 1}}
