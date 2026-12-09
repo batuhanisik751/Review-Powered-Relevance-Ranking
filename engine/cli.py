@@ -62,6 +62,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     sample_cmd.add_argument("--n", type=int, default=10, help="how many places (default 10)")
     sample_cmd.add_argument("--seed", type=int, default=0, help="same seed, same places")
+    legacy = commands.add_parser("legacy", help="the 2025 rankers, as baselines")
+    legacy.add_argument("--method", choices=["tfidf", "minilm-location"], required=True)
+    legacy.add_argument("--q", required=True, help="the query")
+    legacy.add_argument("--lat", type=float, help="user latitude (minilm-location)")
+    legacy.add_argument("--lon", type=float, help="user longitude (minilm-location)")
+    legacy.add_argument("--k", type=int, default=10, help="how many results (default 10)")
     gazetteer = commands.add_parser("gazetteer", help="place names for the query parser")
     gazetteer_commands = gazetteer.add_subparsers(
         dest="gazetteer_command", metavar="<gazetteer command>", required=True
@@ -177,6 +183,29 @@ def _inspect_sample(n: int, seed: int) -> int:
     return 0
 
 
+def _legacy(method: str, query: str, lat: float | None, lon: float | None, k: int) -> int:
+    from engine.legacy import legacy_minilm_location, legacy_tfidf, load_corpus
+
+    if method == "minilm-location" and (lat is None or lon is None):
+        raise ConfigError("minilm-location needs --lat and --lon")
+    with connect(load_settings().database_url) as conn:
+        docs = load_corpus(conn)
+    if not docs:
+        raise ConfigError("no live index version; run engine index build first")
+    if method == "tfidf":
+        ranked = legacy_tfidf(docs, query, k)
+    else:
+        from engine.index.embed import Embedder
+
+        print(f"embedding {len(docs)} places with minilm (the 2025 model)...", file=sys.stderr)
+        embedder = Embedder("minilm", load_data_dir() / "models")
+        ranked = legacy_minilm_location(docs, query, lat, lon, embedder, k)
+    names = {d.key: d.name for d in docs}
+    for i, (key, score) in enumerate(ranked, 1):
+        print(f"{i:>2}. {score:8.4f}  {names[key]}  ({key})")
+    return 0
+
+
 def _gazetteer_build() -> int:
     import json
 
@@ -249,6 +278,8 @@ def main(argv: list[str] | None = None) -> int:
             return _export_osm()
         if args.command == "inspect" and args.inspect_command == "sample":
             return _inspect_sample(args.n, args.seed)
+        if args.command == "legacy":
+            return _legacy(args.method, args.q, args.lat, args.lon, args.k)
         if args.command == "gazetteer" and args.gazetteer_command == "build":
             return _gazetteer_build()
         if args.command == "models" and args.models_command == "fetch":
