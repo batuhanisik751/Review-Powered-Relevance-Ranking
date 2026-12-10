@@ -1,0 +1,192 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { SiteSearch } from "@/lib/site/data";
+import { sitePlacePath } from "@/lib/site/paths";
+
+import { HintLines } from "./HintLines";
+import { Pager } from "./Pager";
+import { ResultCard } from "./ResultCard";
+import { SearchStates } from "./SearchStates";
+import { StatusLine } from "./StatusLine";
+
+type Result = SiteSearch["results"][number];
+
+const RESULT: Result = {
+  placeId: 1,
+  score: 0.8,
+  scoreParts: { relevance: 0.8, distance: 0, rating: 0, attributes: 0 },
+  evidence: [
+    {
+      chunkId: 10,
+      text: "Boston Kitchen Pizza. Pizza restaurant. Takeout, delivery.",
+      highlights: [
+        [15, 20],
+        [22, 27],
+        [40, 47],
+      ],
+      attribution: null,
+    },
+  ],
+  key: "wikivoyage:Boston/Charlestown#Sorelle Bakery and Café",
+  name: "Boston Kitchen Pizza",
+  categories: ["pizza_restaurant", "restaurant", "pizza"],
+  address: "1 Stuart St, Boston",
+  lat: 42.35,
+  lon: -71.06,
+  attributes: ["delivery", "takeout", "wifi"],
+  sources: ["osm", "overture"],
+  voteToken: null,
+};
+
+function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
+  return {
+    query: "pizza with takeout",
+    parsed: { matchText: "pizza", city: "boston", area: null, attributes: ["takeout"], nearMe: false },
+    results: [RESULT],
+    total: 100,
+    hints: [],
+    indexVersion: 6,
+    embedModel: "minilm",
+    dataAsOf: { osm: "2026-12-08" },
+    supportedCities: [{ slug: "boston", name: "Boston" }],
+    ...overrides,
+  };
+}
+
+const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
+
+describe("ResultCard", () => {
+  it("shows name link, categories, address, chips, evidence marks and sources", () => {
+    const out = html(<ResultCard result={RESULT} rank={1} asked={["takeout"]} />);
+    expect(out).toContain(`href="${sitePlacePath(RESULT.key).replace(/&/g, "&amp;")}"`);
+    expect(out).toContain("Boston Kitchen Pizza");
+    expect(out).toContain("Pizza restaurant, restaurant, pizza");
+    expect(out).toContain("1 Stuart St, Boston");
+    expect(out.match(/<mark class="match">/g)).toHaveLength(3);
+    expect(out).toContain("OpenStreetMap");
+    expect(out).toContain("Overture Maps Places");
+    // The attribute the query asked for comes first and is marked as matched.
+    expect(out.indexOf("Takeout")).toBeLessThan(out.indexOf("Delivery"));
+    expect(out).toMatch(/data-asked="true"[^>]*>[^<]*Takeout/);
+  });
+
+  it("shows distance only when present", () => {
+    expect(html(<ResultCard result={RESULT} rank={1} asked={[]} />)).not.toContain(" km");
+    const near = { ...RESULT, distanceKm: 2.44 };
+    expect(html(<ResultCard result={near} rank={1} asked={[]} />)).toContain("2.4 km");
+  });
+
+  it("shows Wikivoyage credit when the snippet has attribution", () => {
+    const credited: Result = {
+      ...RESULT,
+      evidence: [
+        {
+          ...RESULT.evidence[0],
+          attribution: {
+            sourceId: "wikivoyage",
+            url: "https://en.wikivoyage.org/wiki/Boston/Charlestown",
+            license: "CC BY-SA 4.0",
+            licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+          },
+        },
+      ],
+    };
+    const out = html(<ResultCard result={credited} rank={1} asked={[]} />);
+    expect(out).toContain('href="https://en.wikivoyage.org/wiki/Boston/Charlestown"');
+    expect(out).toContain("CC BY-SA 4.0");
+  });
+
+  it("wraps long names and text instead of overflowing", () => {
+    const long = { ...RESULT, name: "Pizza".repeat(24) };
+    const out = html(<ResultCard result={long} rank={1} asked={[]} />);
+    expect(out).toContain("break-words");
+    expect(out).not.toContain("nowrap");
+  });
+});
+
+describe("Pager", () => {
+  it("marks the current page and has no next link on the last page", () => {
+    const out = html(<Pager q="pizza" city="boston" page={5} pages={5} />);
+    expect(out).toMatch(/<nav [^>]*aria-label="Pages"/);
+    expect(out).toMatch(/aria-current="page"[^>]*>5</);
+    expect(out).toContain('href="/search?q=pizza&amp;city=boston&amp;page=4"');
+    expect(out).not.toContain("Next page");
+  });
+
+  it("has no previous link on page 1, and renders nothing for one page", () => {
+    expect(html(<Pager q="pizza" page={1} pages={3} />)).not.toContain("Previous page");
+    expect(html(<Pager q="pizza" page={1} pages={1} />)).toBe("");
+  });
+});
+
+describe("StatusLine", () => {
+  it("says page X of Y, never a match count", () => {
+    const out = html(<StatusLine state={{ kind: "results", res: res(), page: 2, pages: 5 }} />);
+    expect(out).toContain('aria-live="polite"');
+    expect(out).toContain("Page 2 of 5");
+    expect(out).toContain("pizza with takeout");
+    expect(out).not.toContain("100");
+  });
+
+  it("announces the other states", () => {
+    expect(html(<StatusLine state={{ kind: "resting" }} />)).toContain("Search is resting");
+    expect(html(<StatusLine state={{ kind: "invalid", message: "page must be a whole number" }} />)).toContain(
+      "page must be a whole number",
+    );
+    const notice = res({ results: [], notice: { code: "no_matches", message: "Nothing matched." } });
+    expect(html(<StatusLine state={{ kind: "notice", res: notice }} />)).toContain("Nothing matched.");
+  });
+});
+
+describe("SearchStates", () => {
+  it("not covered: lists the supported cities and the API's message", () => {
+    const notice = res({
+      results: [],
+      notice: { code: "city_not_covered", message: '"providence" isn\'t covered yet. Search covers the Boston area.' },
+    });
+    const out = html(<SearchStates state={{ kind: "notice", res: notice }} />);
+    expect(out).toContain("isn&#x27;t covered yet");
+    expect(out).toContain("Boston");
+    expect(out).toMatch(/<h2[^>]*>/);
+  });
+
+  it("no matches: shows the API's message and suggests fewer words", () => {
+    const notice = res({ results: [], notice: { code: "no_matches", message: "Nothing matched pizza." } });
+    const out = html(<SearchStates state={{ kind: "notice", res: notice }} />);
+    expect(out).toContain("Nothing matched pizza.");
+    expect(out).toContain("fewer words");
+  });
+
+  it("resting: says search is resting and to try again shortly", () => {
+    const out = html(<SearchStates state={{ kind: "resting" }} />);
+    expect(out).toContain("Search is resting");
+    expect(out).toContain("Try again");
+  });
+
+  it("invalid: shows the message", () => {
+    const out = html(<SearchStates state={{ kind: "invalid", message: "There is no page 9 for this search." }} />);
+    expect(out).toContain("There is no page 9 for this search.");
+  });
+
+  it("results and blank render nothing here", () => {
+    expect(html(<SearchStates state={{ kind: "blank" }} />)).toBe("");
+    expect(html(<SearchStates state={{ kind: "results", res: res(), page: 1, pages: 1 }} />)).toBe("");
+  });
+});
+
+describe("HintLines", () => {
+  it("explains each hint in plain words", () => {
+    const hints = ["loose_matches", "lexical_only", "location_needed", "location_outside_city"] as const;
+    const out = html(<HintLines res={res({ hints: [...hints] })} />);
+    expect(out).toContain("No place matched every word, so these match some of them.");
+    expect(out).toContain("Showing keyword matches only right now.");
+    expect(out).toContain("Share your location or name an area to sort by distance.");
+    // The API's own words (docs/API.md): outside every covered city, so the default city was searched.
+    expect(out).toContain("Your location is outside every city search covers, so this searched Boston.");
+  });
+
+  it("renders nothing without hints", () => {
+    expect(html(<HintLines res={res()} />)).toBe("");
+  });
+});
