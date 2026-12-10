@@ -72,6 +72,10 @@ def _parser() -> argparse.ArgumentParser:
     index_commands.add_parser(
         "drop-experiments", help="delete every experiment version built with --experiment"
     )
+    index_commands.add_parser(
+        "rollback",
+        help="switch the previous version back live (kept until the next build starts)",
+    )
     export = commands.add_parser("export", help="data files to publish")
     export_commands = export.add_subparsers(
         dest="export_command", metavar="<export command>", required=True
@@ -202,6 +206,19 @@ def _index_promote(version_id: int | None) -> int:
     with connect(load_settings().database_url, autocommit=True) as conn:
         live = promote(conn, version_id)
     print(f"index version {live} is live")
+    return 0
+
+
+def _index_rollback() -> int:
+    from engine.index.build import rollback
+
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        before = conn.execute("select id from index_version where status = 'live'").fetchone()
+        live = rollback(conn)
+    print(
+        f"index version {live} is live again; version {before[0]} is kept, "
+        "so a second rollback goes forward to it"
+    )
     return 0
 
 
@@ -366,6 +383,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         if args.command == "index" and args.index_command == "promote":
             return _index_promote(args.version_id)
+        if args.command == "index" and args.index_command == "rollback":
+            return _index_rollback()
         if args.command == "index" and args.index_command == "drop-experiments":
             return _index_drop_experiments()
         if args.command == "export" and args.export_command == "osm-attributes":

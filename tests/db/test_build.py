@@ -188,10 +188,17 @@ def test_rebuild_replaces_live_version(conn):
     first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
     second = build_index(conn, BOSTON, sample_places("b"), FakeEmbedder())
     assert second.version_id != first.version_id
-    assert conn.execute("select id, status from index_version").fetchall() == [
-        (second.version_id, "live")
+    # The old version is kept, retired, for `engine index rollback` (decision 8.6).
+    assert conn.execute("select id, status from index_version order by id").fetchall() == [
+        (first.version_id, "retired"),
+        (second.version_id, "live"),
     ]
-    keys = {k for (k,) in conn.execute("select key from place")}
+    keys = {
+        k
+        for (k,) in conn.execute(
+            "select key from place where index_version = %s", (second.version_id,)
+        )
+    }
     assert keys == {"overture:o1b", "osm:node/2b"}
 
 
@@ -277,8 +284,9 @@ def test_promote_switches_and_applies_fetched_at(conn):
     )
     assert promote(conn) == second.version_id
     assert live_version(conn) == second.version_id
-    versions = [v for (v,) in conn.execute("select id from index_version")]
-    assert versions == [second.version_id] and first.version_id not in versions
+    versions = dict(conn.execute("select id, status from index_version").fetchall())
+    # The old version is kept, retired, for `engine index rollback` (decision 8.6).
+    assert versions == {first.version_id: "retired", second.version_id: "live"}
     osm = conn.execute("select fetched_at from source where id = 'osm'").fetchone()[0]
     assert osm.isoformat().startswith("2026-12-05")
 
