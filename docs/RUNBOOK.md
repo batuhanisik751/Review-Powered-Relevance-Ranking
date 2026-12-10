@@ -179,3 +179,12 @@ Stop and look before the next refresh if any page shows a charge, a payment meth
 
 | Date | GitHub | Vercel | Neon | Database | Workflows | By |
 |---|---|---|---|---|---|---|
+| 2026-12-10 | No payment method. Repository public, so Actions minutes are free; caches 2.66 GB of the 10 GB per repository | Hobby, active, no trial, no payment method; no billing data for the period | Free (`free_v3`), no payment method; this month 1.08 active hours at 0.25 CU (about 0.27 of 100 CU-hours), 5.5 MB of 5 GB transfer | 94 MB of 700 | CI, Health, Refresh `active` (the schedules start once merged to `main`) | owner (payment methods), agent (the rest) |
+
+### Vercel's limits are shared
+
+bostonbites shares the owner's Vercel Hobby account with other sites. Hobby's included usage is counted per month and enforced on the account (Vercel's "team") as a whole: "Vercel can pause a Hobby team that exceeds its included usage limits", and "a paused Hobby team doesn't resume on its own" (https://vercel.com/docs/limits/fair-use-guidelines, updated 2026-11-12). So bostonbites running out would take the owner's other sites down too. Active CPU (4 CPU-hours a month on Hobby, https://vercel.com/docs/plans/hobby, updated 2026-11-12) is the allowance to watch; while the site is gated, bostonbites uses almost none of it.
+
+What the site uses per request, what the allowance covers, and the guard's settings are in `docs/private/vercel-usage.md` (owner only, not in the repository).
+
+**Before launch:** going public waits for the usage guard (decision 8.10). Attack Mode is the brake: Vercel → the project → Firewall. It's free, and the requests it blocks don't count toward usage (https://vercel.com/docs/vercel-firewall/attack-mode, read 2026-12-10).
