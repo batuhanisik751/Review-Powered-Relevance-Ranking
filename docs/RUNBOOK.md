@@ -17,13 +17,13 @@ The database is a Neon project in the owner's existing org, on the Free plan (de
    - **connection pooling off.** The host must not contain `-pooler`, because a build holds a session-level lock (decision 2.16).
 
    Copy the string, then open `.env.neon` in the repo root and add one line: `DATABASE_URL=` followed by the string. The file already holds `WIKIMEDIA_CONTACT`; `DATA_DIR` defaults to `./data`, as locally.
-3. **The site's role, made with SQL.** Don't use the console's Roles page. Neon puts roles made there into `neon_superuser`, which can read and write every table; `engine db grant-site` refuses such a role.
-   1. In your own terminal, make a password: `openssl rand -hex 24`. That is 48 characters, safe in a URL, well past Neon's 60-bit minimum. Keep it in your password manager; it goes into Vercel later.
-   2. In the console's SQL Editor (database `neondb`), run:
+3. **The site's role, made with SQL.** Don't use the console's Roles page or the API. Neon puts roles made there into `neon_superuser`, which can read and write every table; `engine db grant-site` refuses such a role. In the console's SQL Editor (database `neondb`), run:
 
-      ```sql
-      CREATE ROLE bostonbites_site WITH LOGIN PASSWORD '<the password>';
-      ```
+   ```sql
+   CREATE ROLE bostonbites_site WITH LOGIN;
+   ```
+
+   It has no password yet, so nothing can log in as it. The owner sets one when the site is connected to Vercel: make it in your own terminal with `openssl rand -hex 24` (48 characters, safe in a URL, well past Neon's 60-bit minimum), keep it in your password manager, and run `ALTER ROLE bostonbites_site WITH PASSWORD '<the password>';` in the SQL Editor.
 4. **Tables, grants and the first load.** These need no secrets typed:
 
    ```bash
@@ -37,4 +37,4 @@ The database is a Neon project in the owner's existing org, on the Free plan (de
    - `refresh-remote` runs migrations, fetches the sources, builds a version, gates it, switches it live and exports the OSM data. Until the eval queries are frozen, the gate prints "gate skipped".
    - The database must stay under 700 MB.
 
-**First load:** not done yet.
+**Status:** the project and the site's role were made on 2026-12-09 (steps 1 and 3). First load: not done yet.
