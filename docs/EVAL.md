@@ -68,16 +68,16 @@ The aim is WCAG 2.2 AA (decision 7.1). Three browser suites in `web/e2e` check p
 | Tab, on `/` | the skip link, "Skip to results and content" |
 | Enter | the main content |
 | Tab | the search field |
-| "pizza", Enter | the results page loads and focus moves to its main content |
-| Tab ×4 | the search field, Search, Use my location, then the first result's name |
+| "pizza", Enter | the results page loads and focus moves to its main content; the test waits for the results map to load |
+| Tab ×4 | the search field, Search, Use my location, then the first result's name (the map is beside the list but after it in the page's order, so none of its controls come first) |
 | Enter | the place page, whose heading is that name |
 | Tab ×8 | the map; its attribution toggle and three links (OpenFreeMap, © OpenMapTiles, OpenStreetMap); "Open this spot on OpenStreetMap"; the source's link; the footer's "Sources and licenses" |
 
-Focus moved on every press and left the map after its own controls. The walkthrough found one bug, fixed before this run: after a search or opening a place, focus stayed inside the page just left (Next keeps it, hidden, for going back), so the next Tab jumped to the footer. Focus now moves to the new page's main content after each in-app navigation.
+Focus moved on every press and left the map after its own controls. The walkthrough found two bugs, fixed before this run. After a search or opening a place, focus stayed inside the page just left (Next keeps it, hidden, for going back), so the next Tab jumped to the footer; focus now moves to the new page's main content after each in-app navigation. And once the results map had loaded, its five controls came between the search and the first result; the map now follows the list in the page's order.
 
-**Without JavaScript** (`smoke.spec.ts`): search, results, the next page of results and place pages work. Use my location, votes and the map need scripts and don't appear.
+**Without JavaScript** (`smoke.spec.ts`): search, results, the next page of results and a place opened from a result work. Use my location, votes and the map need scripts and don't appear, nor does an empty map box.
 
-**Screen reader: not tested yet.** A VoiceOver pass over the search flow (search, results, a place, back) needs a person listening. It is the owner's to do and record here before launch.
+**Screen reader: not tested yet.** A VoiceOver pass over the search flow (search, results, a place, back) needs a person listening. It is the owner's to do and record here before launch. Worth listening for: whether the new page's title and the results line ("Page 1 of 2 for …") are read out after a search, since the page changes without a full load.
 
 ## Limits
 

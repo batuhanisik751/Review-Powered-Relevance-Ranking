@@ -22,7 +22,14 @@ async function post<T>(url: string, body: unknown, read: (res: Response) => Prom
   } catch {
     return { ok: false, code: "network", message: NETWORK };
   }
-  if (res.ok) return { ok: true, data: await read(res) };
+  if (res.ok) {
+    try {
+      return { ok: true, data: await read(res) };
+    } catch {
+      // a 200 that isn't the API's JSON (a captive portal's page, a body cut short)
+      return { ok: false, code: "internal", message: UNKNOWN };
+    }
+  }
   try {
     const { error } = (await res.json()) as { error?: { code?: ErrorCode; message?: string } };
     if (error?.code && error.message) return { ok: false, code: error.code, message: error.message };

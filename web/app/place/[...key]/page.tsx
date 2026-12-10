@@ -6,6 +6,11 @@ import { SearchStates } from "@/components/results/SearchStates";
 import { loadPlace } from "@/lib/site/data";
 import { formatCategories } from "@/lib/site/format";
 
+// The page arrives whole, as /search does: a loading boundary would stream it behind a
+// placeholder that only scripts swap out, and without JavaScript the visitor would see
+// "Loading this place…" for ever.
+export const instant = false;
+
 export async function generateMetadata({ params }: PageProps<"/place/[...key]">): Promise<Metadata> {
   const state = await loadPlace((await params).key);
   if (state.kind !== "place") return { title: "Place" };

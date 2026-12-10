@@ -61,6 +61,13 @@ describe("site client", () => {
     expect(await searchWithLocation({ q: "pizza", lat: 1, lon: 2 })).toMatchObject({ ok: false, code: "internal" });
   });
 
+  it("maps a 200 whose body isn't JSON to internal instead of throwing", async () => {
+    // A captive portal's page, or a body cut short: the caller must get an answer, or
+    // "Use my location" stays on "Searching…".
+    vi.stubGlobal("fetch", async () => new Response("<html>portal</html>", { status: 200 }));
+    expect(await searchWithLocation({ q: "pizza", lat: 1, lon: 2 })).toMatchObject({ ok: false, code: "internal" });
+  });
+
   it("sendVote posts the token and answers ok on 204", async () => {
     const calls = stubFetch(204, null);
     const vote = { q: "pizza", place: "osm:node/1", vote: "up" as const, token: "t".repeat(22) };

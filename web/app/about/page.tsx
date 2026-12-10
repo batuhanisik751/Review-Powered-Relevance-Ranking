@@ -124,8 +124,9 @@ export default function About() {
           </li>
           <li>
             Your browser fetches the map tiles from OpenFreeMap, so those requests fall under its{" "}
-            <a href="https://openfreemap.org/privacy/">privacy policy</a>. Your position is never sent there. On phones,
-            the results map loads only when you open it.
+            <a href="https://openfreemap.org/privacy/">privacy policy</a>. Your position is never sent there, but after
+            you use your location, the tiles your browser asks for are around you. On phones, the results map loads only
+            when you open it.
           </li>
           <li>
             The site&apos;s host, Vercel, keeps its own request log for an hour, with each request&apos;s path, the

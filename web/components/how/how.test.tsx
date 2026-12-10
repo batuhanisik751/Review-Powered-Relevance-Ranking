@@ -164,6 +164,8 @@ describe("About", () => {
     expect(out).toMatch(/location[^<]*used for that one search only[^<]*never stored or logged/i);
     expect(out).toMatch(/Votes store the query, the place, the vote and the time/);
     expect(out).toContain("OpenFreeMap");
+    // DATA_SOURCES §4: the position isn't sent, but the tiles asked for show the area.
+    expect(out).toMatch(/after you use your location, the tiles your browser asks for are around you/i);
     expect(out).toContain("WCAG 2.2");
     expect(out).toContain(`href="${REPO}/issues"`);
   });

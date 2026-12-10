@@ -61,6 +61,22 @@ test.describe("without JavaScript", () => {
     await expect(page).toHaveURL(/page=2/);
     await expect(results(page).first()).toHaveAttribute("id", "result-21");
   });
+
+  test("JavaScript-disabled place page works, with no empty map", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
+    // No map without scripts: no empty "Map" landmark on the results either.
+    await expect(page.getByRole("complementary", { name: "Map" })).toHaveCount(0);
+    const link = results(page).first().getByRole("heading", { level: 2 }).getByRole("link");
+    const name = (await link.textContent())!.trim();
+    await link.click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+    await expect(page.getByRole("link", { name: "Open this spot on OpenStreetMap" })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Map of / })).toHaveCount(0);
+    // The map's box stays in the HTML so the page doesn't shift when scripts run; without
+    // them it is hidden.
+    await expect(page.getByRole("complementary", { name: "Map" }).locator(":scope > div").first()).toBeHidden();
+  });
 });
 
 test("location denied keeps city results", async ({ page }) => {
