@@ -56,3 +56,24 @@ def test_test_database_url_wins():
         "TEST_DATABASE_URL": "postgresql://t@10.0.0.5/y",
     }
     assert load_test_database_url(env) == "postgresql://t@10.0.0.5/y"
+
+
+def test_env_file_is_read_instead_of_dotenv(tmp_path, monkeypatch):
+    from engine.config import load_env
+
+    other = tmp_path / ".env.neon"
+    other.write_text("DATABASE_URL=postgresql://owner@remote.example/neondb\n")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://rprr@127.0.0.1:5436/rprr")
+    monkeypatch.setenv("ENV_FILE", str(other))
+    load_env()
+    # The file wins over the shell, so a remote run can't fall back to the local database.
+    assert load_settings().database_url == "postgresql://owner@remote.example/neondb"
+
+
+def test_missing_env_file_names_the_path(tmp_path, monkeypatch):
+    from engine.config import load_env
+
+    missing = tmp_path / ".env.nope"
+    monkeypatch.setenv("ENV_FILE", str(missing))
+    with pytest.raises(ConfigError, match=r"ENV_FILE .*\.env\.nope doesn't exist"):
+        load_env()
