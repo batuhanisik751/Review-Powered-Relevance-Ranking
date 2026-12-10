@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { CDN_HOUR, NO_STORE } from "@/lib/api/cache";
 import { apiJson, errorResponse, otherMethods } from "@/lib/api/errors";
 import { readJson, searchFromBody, searchFromQuery } from "@/lib/api/schemas";
-import { voteToken } from "@/lib/api/vote";
+import { withVoteTokens } from "@/lib/api/vote";
 import { search } from "@/lib/search/search";
 import type { SearchResponse } from "@/lib/search/types";
 
@@ -18,11 +18,6 @@ const evalMode = () => process.env.EVAL_MODE === "1";
 /** GET answers are cached by the CDN, except eval-mode and degraded (keyword-only) ones. */
 function cacheFor(res: SearchResponse): string {
   return evalMode() || res.hints.includes("lexical_only") ? NO_STORE : CDN_HOUR;
-}
-
-/** Each result with the token a vote on it must send back (POST /feedback). */
-function withVoteTokens(res: SearchResponse) {
-  return { ...res, results: res.results.map((r) => ({ ...r, voteToken: voteToken(res.query, r.key) })) };
 }
 
 export async function GET(request: NextRequest): Promise<Response> {

@@ -1,0 +1,124 @@
+import type { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+
+import { createPool } from "@/lib/db";
+
+import { loadCities, loadMetrics, loadPlace, loadSearch, PAGE_SIZE } from "./data";
+
+// The seeded rprr_web_test database (tests/global-setup.ts); `down` is a port nothing
+// listens on, so every query fails as an unavailable database does.
+let seeded: Pool;
+let down: Pool;
+
+beforeAll(() => {
+  seeded = createPool(inject("databaseUrl"));
+  down = createPool("postgresql://x@127.0.0.1:1/x");
+});
+
+afterAll(async () => {
+  await Promise.all([seeded.end(), down.end()]);
+});
+
+describe("loadSearch", () => {
+  it("is blank without q", async () => {
+    expect(await loadSearch({}, { db: seeded })).toEqual({ kind: "blank" });
+    expect(await loadSearch({ q: "   " }, { db: seeded })).toEqual({ kind: "blank" });
+  });
+
+  it("returns results with vote tokens", async () => {
+    const state = await loadSearch({ q: "pizza" }, { db: seeded });
+    if (state.kind !== "results") throw new Error(`expected results, got ${state.kind}`);
+    expect(state.page).toBe(1);
+    expect(state.pages).toBeGreaterThanOrEqual(1);
+    expect(state.res.results.length).toBeGreaterThan(0);
+    expect(state.res.results.length).toBeLessThanOrEqual(PAGE_SIZE);
+    expect(state.res.results[0].voteToken).toMatch(/^[\w-]{22}$/);
+  });
+
+  it("gives a notice for an uncovered city", async () => {
+    const state = await loadSearch({ q: "pizza in providence" }, { db: seeded });
+    if (state.kind !== "notice") throw new Error(`expected a notice, got ${state.kind}`);
+    expect(state.res.notice?.code).toBe("city_not_covered");
+  });
+
+  it("refuses pages that don't exist", async () => {
+    for (const page of ["0", "1.5", "abc", "-1", "6", "99"]) {
+      const state = await loadSearch({ q: "pizza", page }, { db: seeded });
+      expect(state.kind, page).toBe("invalid");
+    }
+    // The seed has fewer than 20 pizza places, so page 2 is past the end.
+    const two = await loadSearch({ q: "pizza", page: "2" }, { db: seeded });
+    expect(two).toMatchObject({ kind: "invalid", message: expect.stringContaining("page 2") });
+  });
+
+  it("refuses a parameter given twice", async () => {
+    const state = await loadSearch({ q: ["pizza", "tacos"] }, { db: seeded });
+    expect(state.kind).toBe("invalid");
+  });
+
+  it("ignores params other than q, city and page", async () => {
+    const state = await loadSearch({ q: "pizza", utm_source: "newsletter", lat: "42" }, { db: seeded });
+    expect(state.kind).toBe("results");
+  });
+
+  it("shows an invalid state for a query over 200 characters", async () => {
+    const state = await loadSearch({ q: "pizza ".repeat(40) }, { db: seeded });
+    expect(state.kind).toBe("invalid");
+  });
+
+  it("rests when the database is unavailable", async () => {
+    expect(await loadSearch({ q: "pizza" }, { db: down })).toEqual({ kind: "resting" });
+  });
+});
+
+describe("loadPlace", () => {
+  it("finds a place", async () => {
+    const state = await loadPlace(["overture:seed-pizza"], { db: seeded });
+    if (state.kind !== "place") throw new Error(`expected a place, got ${state.kind}`);
+    expect(state.place.key).toBe("overture:seed-pizza");
+  });
+
+  it("moves a merged key to its place's page", async () => {
+    const { rows } = await seeded.query(
+      "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
+        "and v.status = 'live' where p.key = 'overture:seed-pizza'",
+    );
+    await seeded.query(
+      "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', 'node/43')",
+      [rows[0].id, rows[0].index_version],
+    );
+    try {
+      expect(await loadPlace(["osm:node", "43"], { db: seeded })).toEqual({
+        kind: "moved",
+        to: "/place/overture:seed-pizza",
+      });
+    } finally {
+      await seeded.query("delete from place_source where source_id = 'osm' and source_place_id = 'node/43'");
+    }
+  });
+
+  it("is missing for an unknown key or one that isn't a key", async () => {
+    expect(await loadPlace(["osm:node", "999999999"], { db: seeded })).toEqual({ kind: "missing" });
+    expect(await loadPlace(["x".repeat(300)], { db: seeded })).toEqual({ kind: "missing" });
+  });
+
+  it("returns resting when the database is unavailable", async () => {
+    expect(await loadPlace(["overture:seed-pizza"], { db: down })).toEqual({ kind: "resting" });
+  });
+});
+
+describe("loadCities and loadMetrics", () => {
+  it("lists the supported cities with their data dates", async () => {
+    const cities = await loadCities({ db: seeded });
+    expect(cities?.map((c) => c.slug)).toEqual(["boston"]);
+    expect(Object.keys(cities![0].dataAsOf).length).toBeGreaterThan(0);
+  });
+
+  it("loadCities returns null when the database is unavailable", async () => {
+    expect(await loadCities({ db: down })).toBeNull();
+  });
+
+  it("reads the metrics file", () => {
+    expect(["pending", "ready"]).toContain(loadMetrics().status);
+  });
+});

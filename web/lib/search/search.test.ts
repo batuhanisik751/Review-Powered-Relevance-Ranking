@@ -393,4 +393,14 @@ describe("search", () => {
     const res = await search({ q: "food restaurant cafe bar", limit: 2 }, { db });
     expect(res.results.length).toBeLessThanOrEqual(2);
   }, 30_000);
+
+  it("results carry the place's true attributes, sorted", async () => {
+    const res = await search({ q: "cafe with wifi and outdoor seating" }, { db });
+    const cafe = res.results.find((r) => r.name === "Corner Byte Cafe");
+    expect(cafe?.attributes).toEqual(["outdoor_seating", "wifi"]);
+    const pizza = (await search({ q: "pizza" }, { db })).results.find((r) => r.name === "Slice Theory Pizza");
+    expect(pizza?.attributes).toEqual(["takeout"]);
+    const none = (await search({ q: "noodles" }, { db })).results.find((r) => r.name === "Long Thread Noodle House");
+    expect(none?.attributes).toEqual([]);
+  }, 30_000);
 });

@@ -38,9 +38,14 @@ export function isPlaceKey(key: string): boolean {
   return key.length > 0 && [...key].length <= MAX_KEY_CHARS && !CONTROL.test(key);
 }
 
-/** The API path for a place key: each part encoded, ":" and "/" kept readable. */
+/** A place key as a URL path: each part encoded, ":" and "/" kept readable. */
+export function encodeKeyPath(key: string): string {
+  return key.split("/").map((part) => encodeURIComponent(part).replace(/%3A/gi, ":")).join("/");
+}
+
+/** The API path for a place key. */
 export function placePath(key: string): string {
-  return PREFIX + key.split("/").map((part) => encodeURIComponent(part).replace(/%3A/gi, ":")).join("/");
+  return PREFIX + encodeKeyPath(key);
 }
 
 /**

@@ -154,7 +154,7 @@ async function views(
   const chunkIds = ranked.flatMap((r) => r.chunkIds.slice(0, SNIPPETS_PER_RESULT));
   const [places, chunks] = await Promise.all([
     db.query(
-      `select p.id, p.key, p.name, p.categories, p.address, p.lat, p.lon,
+      `select p.id, p.key, p.name, p.categories, p.address, p.lat, p.lon, p.attributes,
               array(select distinct ps.source_id from place_source ps
                     where ps.place_id = p.id order by 1) as sources
        from place p where p.id = any($1::bigint[])`,
@@ -192,10 +192,19 @@ async function views(
       address: place.address,
       lat: place.lat,
       lon: place.lon,
+      attributes: trueAttributes(place.attributes),
       sources: place.sources,
     });
   }
   return out;
+}
+
+/** The attributes a place has (true, or "yes" as OSM's wheelchair tag says it), sorted. */
+function trueAttributes(attributes: Record<string, unknown> | null): string[] {
+  return Object.entries(attributes ?? {})
+    .filter(([, v]) => v === true || v === "yes")
+    .map(([k]) => k)
+    .sort();
 }
 
 export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise<SearchResponse> {
