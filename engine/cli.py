@@ -103,6 +103,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     sample_cmd.add_argument("--n", type=count, default=10, help="how many places (default 10)")
     sample_cmd.add_argument("--seed", type=int, default=0, help="same seed, same places")
+    drift_cmd = inspect_commands.add_parser(
+        "embed-drift",
+        help="how far the same chunk text's embedding moved between two index versions",
+    )
+    drift_cmd.add_argument("--a", type=int, required=True, help="one index version id")
+    drift_cmd.add_argument("--b", type=int, required=True, help="the other index version id")
     legacy = commands.add_parser("legacy", help="the 2025 rankers, as baselines")
     legacy.add_argument("--method", choices=["tfidf", "minilm-location"], required=True)
     legacy.add_argument("--q", required=True, help="the query")
@@ -285,6 +291,22 @@ def _inspect_sample(n: int, seed: int) -> int:
     return 0
 
 
+def _inspect_embed_drift(a: int, b: int) -> int:
+    from engine.inspect import embed_drift
+
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        try:
+            report = embed_drift(conn, a, b)
+        except ValueError as exc:
+            print(f"engine: {exc}", file=sys.stderr)
+            return 1
+    print(
+        f"versions {a} and {b}: {report.pairs} chunk texts in both, "
+        f"largest cosine distance {report.max_cos_distance:.1e}"
+    )
+    return 0
+
+
 def _legacy(method: str, query: str, lat: float | None, lon: float | None, k: int) -> int:
     from engine.legacy import legacy_minilm_location, legacy_tfidf, load_corpus
 
@@ -425,6 +447,8 @@ def main(argv: list[str] | None = None) -> int:
             return _export_osm()
         if args.command == "inspect" and args.inspect_command == "sample":
             return _inspect_sample(args.n, args.seed)
+        if args.command == "inspect" and args.inspect_command == "embed-drift":
+            return _inspect_embed_drift(args.a, args.b)
         if args.command == "legacy":
             return _legacy(args.method, args.q, args.lat, args.lon, args.k)
         if args.command == "gazetteer" and args.gazetteer_command == "build":

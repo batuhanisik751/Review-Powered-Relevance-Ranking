@@ -1,14 +1,48 @@
-"""Spot checks: random live places next to the raw source records they were built from."""
+"""Spot checks: random live places next to the raw source records they were built from, and
+how far embeddings moved between two index versions."""
 
 from __future__ import annotations
 
 import json
 import math
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from psycopg import Connection
 
 from engine.sources.base import RawPlace
+
+
+@dataclass(frozen=True)
+class DriftReport:
+    pairs: int  # chunk texts found in both versions
+    max_cos_distance: float
+
+
+def embed_drift(conn: Connection, a: int, b: int) -> DriftReport:
+    """The largest cosine distance between the embeddings one chunk text has in versions `a`
+    and `b`. The same model on another machine should give the same vectors up to float
+    noise. Each text counts once per version (its first chunk)."""
+    row = conn.execute(
+        """
+        with a as (
+            select distinct on (text) text, embedding from chunk
+            where index_version = %(a)s and embedding is not null order by text, id
+        ), b as (
+            select distinct on (text) text, embedding from chunk
+            where index_version = %(b)s and embedding is not null order by text, id
+        )
+        select count(*), coalesce(max(a.embedding <=> b.embedding), 0)
+        from a join b using (text)
+        """,
+        {"a": a, "b": b},
+    ).fetchone()
+    pairs, distance = row
+    if pairs == 0:
+        raise ValueError(
+            f"index versions {a} and {b} share no chunk text, so there is nothing to compare"
+        )
+    return DriftReport(pairs=pairs, max_cos_distance=float(distance))
 
 
 def sample(conn: Connection, n: int, seed: int) -> list[dict]:
