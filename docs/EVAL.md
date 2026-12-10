@@ -55,6 +55,30 @@ Pending: the 20 test queries, run once with the frozen configuration (`engine ev
 
 Budget (decision 5.2): warm p95 under 500 ms over 200 hybrid requests (`engine eval latency`), measured on the deployed site. Each request asks for 20 results, what the site asks for, sent explicitly so a change to the API's default can't change what is timed (decision C.12). Pending: measured on the deployed database in Phase 8. The wake-up, the first request after the free database has idled, is measured and reported apart, since the free tier suspends the database when idle.
 
+## Accessibility
+
+The aim is WCAG 2.2 AA (decision 7.1). Three browser suites in `web/e2e` check part of it on every push (`make e2e`; CI's `e2e` job). They run against a production build and a made-up seed (`tests/fixtures/e2e_seed.json`), locally in the installed Google Chrome and in CI in Playwright's Chromium. The rest needs a person.
+
+**axe** (`a11y.spec.ts`: axe-core 4.14.1, the WCAG 2.0, 2.1 and 2.2 A and AA rules) covers the home page, a results page, a not-covered page, a place page, How it works, About and a 404, each at 1280 px and 375 px. The suite fails on any serious or critical violation. Run 2026-12-09: none on all 14. axe catches missing names, roles, contrast and structure. It can't judge whether the order, wording or announcements make sense.
+
+**Keyboard walkthrough** (`keyboard.spec.ts`, at 1280 px). Each step checks what has focus. Run 2026-12-09:
+
+| Pressed | Focus |
+|---|---|
+| Tab, on `/` | the skip link, "Skip to results and content" |
+| Enter | the main content |
+| Tab | the search field |
+| "pizza", Enter | the results page loads and focus moves to its main content; the test waits for the results map to load |
+| Tab ×4 | the search field, Search, Use my location, then the first result's name (the map is beside the list but after it in the page's order, so none of its controls come first) |
+| Enter | the place page, whose heading is that name |
+| Tab ×8 | the map; its attribution toggle and three links (OpenFreeMap, © OpenMapTiles, OpenStreetMap); "Open this spot on OpenStreetMap"; the source's link; the footer's "Sources and licenses" |
+
+Focus moved on every press and left the map after its own controls. The walkthrough found two bugs, fixed before this run. After a search or opening a place, focus stayed inside the page just left (Next keeps it, hidden, for going back), so the next Tab jumped to the footer; focus now moves to the new page's main content after each in-app navigation. And once the results map had loaded, its five controls came between the search and the first result; the map now follows the list in the page's order.
+
+**Without JavaScript** (`smoke.spec.ts`): search, results, the next page of results and a place opened from a result work. Use my location, votes and the map need scripts and don't appear, nor does an empty map box.
+
+**Screen reader: not tested yet.** A VoiceOver pass over the search flow (search, results, a place, back) needs a person listening. It is the owner's to do and record here before launch. Worth listening for: whether the new page's title and the results line ("Page 1 of 2 for …") are read out after a search, since the page changes without a full load.
+
 ## Limits
 
 - One labeler, so the grades reflect one person's judgment. There is no inter-annotator agreement.

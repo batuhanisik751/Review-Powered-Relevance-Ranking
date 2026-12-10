@@ -105,6 +105,57 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  e2e:
+    # The browser suites (web/e2e): smoke, accessibility (axe) and keyboard, against a
+    # production build on a seeded throwaway database.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg16
+        env:
+          POSTGRES_USER: rprr
+          POSTGRES_PASSWORD: rprr_ci_only
+          POSTGRES_DB: rprr
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U rprr -d rprr"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # The suite makes and drops its own database (rprr_web_e2e_test) on this server.
+      DATABASE_URL: postgresql://rprr:rprr_ci_only@localhost:5432/rprr
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      # The suite seeds its database with the engine (uv run engine db seed-test --seed).
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+        working-directory: .
+      - uses: actions/cache@v6.1.0
+        with:
+          path: data/models
+          key: models-minilm-${{ hashFiles('config/models.json') }}
+      - name: Fetch the default embedding model
+        run: uv run engine models fetch minilm
+        working-directory: .
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-fund --no-audit
+      - run: npm run fetch-model
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -83,6 +83,7 @@ export type ResultView = Omit<Result, "distanceKm"> & {
   address: string | null;
   lat: number;
   lon: number;
+  attributes: string[]; // the place's attributes that are true (or "yes"), sorted
   sources: string[];
 };
 

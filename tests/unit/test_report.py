@@ -29,7 +29,7 @@ def row(report: str, first_cell: str) -> list[str]:
 
 
 def test_report_tables_from_fixtures(report):
-    # Hand-computed nDCG@10: hybrid (1 + 0.796713 + 1) / 3, legacy (0.393578 + 0.413118 + 0) / 3.
+    # Hand-computed nDCG@10: hybrid (1 + 0.796708 + 1) / 3, legacy (0.393578 + 0.413118 + 0) / 3.
     hybrid, legacy = row(report, "hybrid"), row(report, "legacy_minilm_location")
     assert hybrid[1].startswith("0.932 (")
     assert legacy[1].startswith("0.269 (")
@@ -98,3 +98,58 @@ def test_metrics_summary_matches_the_report(report):
         cell = row(report, name)[1]  # the report's nDCG@10 cell for the same run
         assert cell.startswith(f"{ndcg['mean']:.3f} ({ndcg['ciLow']:.3f}")
     json.dumps(summary, allow_nan=False)  # a metric with no value is null, never NaN
+
+
+def _dev_summary(**kwargs) -> dict:
+    queries = [q for q in load_queries(FIX / "queries.yaml", {}) if q.split == "dev"]
+    runs = [load_run(FIX / "run_hybrid.json"), load_run(FIX / "run_legacy.json")]
+    return metrics_summary(runs, load_qrels(FIX / "qrels.tsv"), queries, **kwargs)
+
+
+def test_summary_has_by_intent_means():
+    # f01 cuisine; f02 attribute+dish; f03 vibe+attribute (the fixture's per-query nDCG@10:
+    # hybrid 1, 0.796708, 1; legacy 0.393578, 0.413118, 0).
+    by_intent = _dev_summary()["byIntent"]
+    assert [b["intent"] for b in by_intent] == [
+        "cuisine",
+        "attribute",
+        "vibe",
+        "dish",
+        "location",
+        "combined",
+    ]
+    rows = {b["intent"]: b for b in by_intent}
+    assert rows["cuisine"]["queries"] == 1
+    assert rows["cuisine"]["systems"]["hybrid"] == pytest.approx(1.0)
+    assert rows["cuisine"]["systems"]["legacy_minilm_location"] == pytest.approx(0.393578, abs=1e-6)
+    assert rows["attribute"]["queries"] == 2
+    assert rows["attribute"]["systems"]["hybrid"] == pytest.approx((0.796708 + 1) / 2, abs=1e-6)
+    legacy_attribute = rows["attribute"]["systems"]["legacy_minilm_location"]
+    assert legacy_attribute == pytest.approx(0.413118 / 2, abs=1e-6)
+    assert rows["vibe"]["systems"]["legacy_minilm_location"] == 0.0
+    assert list(rows["dish"]["systems"]) == ["hybrid", "legacy_minilm_location"]
+
+
+def test_summary_by_intent_null_when_no_labeled_query():
+    summary = _dev_summary()
+    rows = {b["intent"]: b for b in summary["byIntent"]}
+    assert rows["location"] == {
+        "intent": "location",
+        "queries": 0,
+        "systems": {"hybrid": None, "legacy_minilm_location": None},
+    }
+    json.dumps(summary, allow_nan=False)
+
+
+def test_summary_lists_worst_queries_with_text(report):
+    worst = _dev_summary()["worst"]
+    # Same order as the report: lowest hybrid nDCG@10 first, ties by query id.
+    assert [w["queryId"] for w in worst] == ["f02", "f01", "f03"]
+    assert worst[0] == {
+        "queryId": "f02",
+        "text": "vegan brunch",
+        "ndcg10": pytest.approx(0.796708, abs=1e-6),
+    }
+    section = report[report.index("## Worst") :]
+    assert section.index('"vegan brunch"') < section.index('"tacos"') < section.index('"quiet cafe')
+    assert len(worst) <= 5

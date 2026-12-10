@@ -44,7 +44,8 @@ export function apiJson(body: unknown, init: JsonInit = {}): Response {
   });
 }
 
-function toApiError(err: unknown): ApiError {
+/** The API's error for anything thrown: the same mapping the routes and the site pages use. */
+export function apiErrorFor(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
   if (err instanceof ZodError) {
     const issue = err.issues[0];
@@ -63,7 +64,7 @@ function toApiError(err: unknown): ApiError {
 
 /** The response for anything a route throws. Never logs the request. */
 export function errorResponse(err: unknown, extraHeaders: Record<string, string> = {}): Response {
-  const e = toApiError(err);
+  const e = apiErrorFor(err);
   if (e.status === 500 || e.code === "db_unavailable") console.error("api:", e.code, errorLogLine(err));
   const headers: Record<string, string> =
     e.code === "db_unavailable" ? { "Retry-After": String(RETRY_AFTER_S), ...extraHeaders } : extraHeaders;

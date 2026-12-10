@@ -32,4 +32,23 @@ describe("GET /api/v1/metrics", () => {
     if (body.status === "pending") expect(body).toEqual({ status: "pending" });
     else expect(body.status).toBe("ready");
   });
+
+  it("a ready file carries, per split, nDCG@10 by intent and the worst queries", async () => {
+    const body = await (await GET(new NextRequest("http://localhost/api/v1/metrics"))).json();
+    if (body.status === "pending") return; // checked from the first real eval run on
+    type Split = {
+      systems: { system: string }[];
+      byIntent: { intent: string; queries: number; systems: object }[];
+      worst: { queryId: string; text: string; ndcg10: number }[];
+    };
+    for (const split of Object.values(body.splits) as Split[]) {
+      const systems = split.systems.map((s) => s.system).sort();
+      // engine/eval/queries.py INTENTS, in order.
+      const intents = ["cuisine", "attribute", "vibe", "dish", "location", "combined"];
+      expect(split.byIntent.map((b) => b.intent)).toEqual(intents);
+      for (const b of split.byIntent) expect(Object.keys(b.systems).sort()).toEqual(systems);
+      expect(split.worst.length).toBeLessThanOrEqual(5);
+      for (const w of split.worst) expect(Object.keys(w).sort()).toEqual(["ndcg10", "queryId", "text"]);
+    }
+  });
 });
