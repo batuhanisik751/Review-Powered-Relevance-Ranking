@@ -45,6 +45,8 @@ describe("loadSearch", () => {
     for (const page of ["0", "1.5", "abc", "-1", "6", "99"]) {
       const state = await loadSearch({ q: "pizza", page }, { db: seeded });
       expect(state.kind, page).toBe("invalid");
+      if (page !== "6" && page !== "99") continue;
+      expect(state).toMatchObject({ message: "The page must be a whole number from 1 to 5." });
     }
     // The seed has fewer than 20 pizza places, so page 2 is past the end.
     const two = await loadSearch({ q: "pizza", page: "2" }, { db: seeded });
