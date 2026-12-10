@@ -1,6 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { bypassSiteOnly, deployedTarget } from "./deployed";
 import { TWO_PAGE_QUERY } from "./fixtures";
+
+const target = deployedTarget();
+
+test.beforeEach(async ({ context }) => {
+  if (target) await bypassSiteOnly(context, target);
+});
 
 /** What has focus: its tag, role, accessible text and where it sits. */
 async function focused(page: Page) {
