@@ -38,6 +38,27 @@ def _mean(values: list[float]) -> str:
     return f"{sum(values) / len(values):.3f}" if values else DASH
 
 
+def _intent_ndcg(
+    runs: list[Run], values: dict[str, dict[str, dict[str, float]]], queries: list[Query]
+) -> list[tuple[str, int, dict[str, list[float]]]]:
+    """(intent, n, each run's per-query nDCG@10 for that intent's queries), in INTENTS
+    order. n counts the intent's queries the first run has an nDCG@10 for."""
+    rows = []
+    for intent in INTENTS:
+        ids = {q.id for q in queries if intent in q.intents}
+        n = len(ids & set(values[runs[0].system]["ndcg@10"])) if runs else 0
+        scores = {
+            r.system: [v for q, v in values[r.system]["ndcg@10"].items() if q in ids] for r in runs
+        }
+        rows.append((intent, n, scores))
+    return rows
+
+
+def _worst(values: dict[str, dict[str, dict[str, float]]], focus: str) -> list[tuple[str, float]]:
+    """The focus run's WORST lowest nDCG@10 queries, ties broken by query id."""
+    return sorted(values[focus]["ndcg@10"].items(), key=lambda kv: (kv[1], kv[0]))[:WORST]
+
+
 def build_report(
     runs: list[Run],
     qrels: dict[str, dict[str, int]],
@@ -135,19 +156,14 @@ def build_report(
         "| Intent | n | " + " | ".join(r.system for r in runs) + " |",
         "|---" * (len(runs) + 2) + "|",
     ]
-    for intent in INTENTS:
-        ids = {q.id for q in queries if intent in q.intents}
-        n = len(ids & set(values[runs[0].system]["ndcg@10"])) if runs else 0
-        means = [
-            _mean([v for q, v in values[r.system]["ndcg@10"].items() if q in ids]) for r in runs
-        ]
+    for intent, n, scores in _intent_ndcg(runs, values, queries):
+        means = [_mean(scores[r.system]) for r in runs]
         out.append(f"| {intent} | {n} | " + " | ".join(means) + " |")
 
     if focus in by_system:
         text = {q.id: q.text for q in queries}
-        worst = sorted(values[focus]["ndcg@10"].items(), key=lambda kv: (kv[1], kv[0]))[:WORST]
         out += ["", f"## Worst {WORST} queries ({focus}, nDCG@10)", ""]
-        for i, (query_id, score) in enumerate(worst, 1):
+        for i, (query_id, score) in enumerate(_worst(values, focus), 1):
             top = []
             for key in list(dict.fromkeys(by_system[focus].results.get(query_id, [])))[:3]:
                 grade = scored[query_id].get(key)
@@ -167,11 +183,18 @@ def metrics_summary(
     queries: list[Query],
     *,
     baseline: str = "legacy_minilm_location",
+    focus: str = "hybrid",
 ) -> dict:
     """One split's results for the site (GET /api/v1/metrics): the report's table metrics
-    with their 95% CIs for each run. A metric with no value is None, never NaN."""
+    with their 95% CIs for each run, mean nDCG@10 per intent, and the focus run's worst
+    queries, as the report has them. A metric with no value is None, never NaN."""
     query_ids = {q.id for q in queries}
     scored = {q: g for q, g in qrels.items() if q in query_ids and g}
+    by_system = {r.system: r for r in runs}
+    if focus not in by_system and runs:
+        focus = runs[0].system
+    values = {r.system: per_query(r.results, scored) for r in runs}
+    text = {q.id: q.text for q in queries}
     systems = []
     for run in runs:
         summaries = evaluate(run.results, scored)
@@ -193,4 +216,18 @@ def metrics_summary(
         "queries": len(scored),
         "baseline": baseline,
         "systems": systems,
+        "byIntent": [
+            {
+                "intent": intent,
+                "queries": n,
+                "systems": {
+                    system: _number(sum(v) / len(v)) if v else None for system, v in scores.items()
+                },
+            }
+            for intent, n, scores in _intent_ndcg(runs, values, queries)
+        ],
+        "worst": [
+            {"queryId": query_id, "text": text[query_id], "ndcg10": _number(score)}
+            for query_id, score in (_worst(values, focus) if runs else [])
+        ],
     }
