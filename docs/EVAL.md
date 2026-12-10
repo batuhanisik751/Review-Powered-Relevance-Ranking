@@ -53,7 +53,18 @@ Pending: the 20 test queries, run once with the frozen configuration (`engine ev
 
 ## Latency
 
-Budget (decision 5.2): warm p95 under 500 ms over 200 hybrid requests (`engine eval latency`), measured on the deployed site. Each request asks for 20 results, what the site asks for, sent explicitly so a change to the API's default can't change what is timed (decision C.12). Pending: measured on the deployed database in Phase 8. The wake-up, the first request after the free database has idled, is measured and reported apart, since the free tier suspends the database when idle.
+Budget (decision 5.2): warm p95 under 500 ms over 200 hybrid requests (`engine eval latency`), measured on the deployed site. Each request asks for 20 results, what the site asks for, sent explicitly so a change to the API's default can't change what is timed (decision C.12). Pending: it needs the dev queries (Phase 5), then runs against the deployed site. The wake-up, the first request after the free database has idled, is measured and reported apart, since the free tier suspends the database when idle.
+
+**The wake-up**, measured 2026-12-10 on production (Vercel `iad1`; Neon `aws-us-east-1` at 0.25 CU) from the owner's Mac in Boston, on `/api/v1/health?db=1`, which runs one small query. Five rounds. Before each, Neon's API reported the compute suspended (it suspends about 5 minutes after the last query), and nothing else had used the site for at least 6 minutes. Each round sent one cold request, then three warm ones straight after:
+
+| Request | Median | Worst |
+|---|---|---|
+| Cold (database asleep, site idle) | 3.68 s | 3.76 s |
+| Warm (right after) | 187 ms | 210 ms |
+
+The five cold requests took 3,432, 3,558, 3,678, 3,714 and 3,762 ms. Every request opened a new connection, so each time includes the network from Boston and a TLS handshake.
+
+One more round, after the same idle wait, separated the two parts. `/api/v1/health` without the database answered in 2.6 s, so Vercel had to start the function too. `?db=1` straight after, with the function warm and the database still asleep, took 1.4 s, about 1.2 s over a warm request. So in that round most of the cold wait was the function starting, not the database waking. One round only: it shows the split, not its spread.
 
 ## Accessibility
 
