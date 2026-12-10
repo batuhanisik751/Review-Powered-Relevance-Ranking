@@ -54,7 +54,7 @@ export async function loadSearch(params: Params, deps: Deps = {}): Promise<Searc
   let pageNo = 1;
   if (page !== undefined) {
     if (!/^[1-9]\d*$/.test(page as string) || Number(page) > MAX_PAGES) {
-      return { kind: "invalid", message: `page must be a whole number from 1 to ${MAX_PAGES}.` };
+      return { kind: "invalid", message: `The page must be a whole number from 1 to ${MAX_PAGES}.` };
     }
     pageNo = Number(page);
   }
