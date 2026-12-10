@@ -104,6 +104,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # Each server function's size against Vercel's 250 MB limit (decision 8.5).
+      - run: node scripts/function-size.mjs
 
   e2e:
     # The browser suites (web/e2e): smoke, accessibility (axe) and keyboard, against a

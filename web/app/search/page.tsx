@@ -10,7 +10,8 @@ import { Examples } from "@/components/search/Examples";
 import { SearchForm } from "@/components/search/SearchForm";
 import { UseMyLocation } from "@/components/search/UseMyLocation";
 import { SITE_CITIES } from "@/lib/site/cities";
-import { loadSearch, PAGE_SIZE } from "@/lib/site/data";
+import { PAGE_SIZE } from "@/lib/site/data";
+import { loadSearch } from "@/lib/site/search-data";
 
 // Results render per request and the page arrives whole: a loading boundary would stream
 // them in behind a placeholder that only scripts swap out, so without JavaScript the
