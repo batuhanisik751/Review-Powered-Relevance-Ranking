@@ -178,6 +178,13 @@ def grant_site(conn: psycopg.Connection, role: str) -> None:
         raise ValueError(f"bad role name {role!r}: use lowercase letters, digits and _")
     if not conn.execute("select 1 from pg_roles where rolname = %s", (role,)).fetchone():
         raise GrantError(f"role {role} doesn't exist; create it first (docs/RUNBOOK.md)")
+    wide = _too_powerful(conn, role)
+    if wide:
+        raise GrantError(
+            f"role {role} {wide}, so it can't be the site's; make it with SQL "
+            "(CREATE ROLE ... WITH LOGIN PASSWORD ...), not in Neon's console, which "
+            "puts roles in neon_superuser (docs/RUNBOOK.md)"
+        )
     name = sql.Identifier(role)
     for statement in (
         "grant usage on schema public to {}",
@@ -187,6 +194,30 @@ def grant_site(conn: psycopg.Connection, role: str) -> None:
         "alter role {} set statement_timeout = '3s'",
     ):
         conn.execute(sql.SQL(statement).format(name))
+
+
+def _too_powerful(conn: psycopg.Connection, role: str) -> str | None:
+    """Why the role has more power than a website should, or None."""
+    row = conn.execute(
+        """
+        select r.rolsuper, r.rolcreaterole, r.rolbypassrls,
+               pg_has_role(r.oid, 'pg_write_all_data', 'MEMBER'),
+               exists (select 1 from pg_roles s where s.rolname = 'neon_superuser'
+                       and pg_has_role(r.oid, s.oid, 'MEMBER'))
+        from pg_roles r where r.rolname = %s
+        """,
+        (role,),
+    ).fetchone()
+    superuser, createrole, bypassrls, write_all, neon_superuser = row
+    if superuser or neon_superuser:
+        return "is a superuser (or in neon_superuser)"
+    if write_all:
+        return "can write every table (pg_write_all_data)"
+    if createrole:
+        return "can create roles"
+    if bypassrls:
+        return "bypasses row-level security"
+    return None
 
 
 def database_size(conn: psycopg.Connection) -> int:
