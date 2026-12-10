@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { HintLines } from "@/components/results/HintLines";
 import { Pager } from "@/components/results/Pager";
 import { ResultCard } from "@/components/results/ResultCard";
+import { ResultsWithMap } from "@/components/results/ResultsWithMap";
 import { SearchStates } from "@/components/results/SearchStates";
 import { StatusLine } from "@/components/results/StatusLine";
 import { Examples } from "@/components/search/Examples";
@@ -36,14 +37,16 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           <div className="space-y-6">
             <StatusLine state={state} />
             <HintLines res={state.res} />
-            <ol start={first} className="divide-y divide-rule">
-              {state.res.results.map((r, i) => (
-                <li key={r.key} className="py-6">
-                  <ResultCard result={r} rank={first + i} asked={state.res.parsed.attributes} q={state.res.query} />
-                </li>
-              ))}
-            </ol>
-            <Pager q={q} city={city} page={state.page} pages={state.pages} />
+            <ResultsWithMap results={state.res.results} first={first}>
+              <ol start={first} className="divide-y divide-rule">
+                {state.res.results.map((r, i) => (
+                  <li key={r.key} id={`result-${first + i}`} className="py-6 first:pt-0">
+                    <ResultCard result={r} rank={first + i} asked={state.res.parsed.attributes} q={state.res.query} />
+                  </li>
+                ))}
+              </ol>
+              <Pager q={q} city={city} page={state.page} pages={state.pages} />
+            </ResultsWithMap>
           </div>
         </UseMyLocation>
       ) : (

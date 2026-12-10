@@ -38,6 +38,20 @@ const ATTRIBUTE_WORDS: Record<string, string> = Object.fromEntries(
   }),
 );
 
+// Each attribute's words by value ("true", "yes", "limited"); values with none aren't shown.
+const WORDS_BY_VALUE: Record<string, Partial<Record<string, string>>> = Object.fromEntries(
+  attributesJson.attributes.map((a) => [a.key, a.words as Partial<Record<string, string>>]),
+);
+
+/** A place's attributes as words: {wifi: true, wheelchair: "limited"} -> ["Wifi", "Limited wheelchair access"]. */
+export function placeAttributeLabels(attributes: Record<string, string | boolean>): string[] {
+  return Object.entries(attributes)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => WORDS_BY_VALUE[k]?.[String(v)])
+    .filter((w): w is string => Boolean(w))
+    .map(sentence);
+}
+
 /** "outdoor_seating" -> "Outdoor seating", in config/attributes.json's words. */
 export function attributeLabel(key: string): string {
   return sentence(ATTRIBUTE_WORDS[key] ?? key.replace(/_/g, " "));

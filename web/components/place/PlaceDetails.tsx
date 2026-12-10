@@ -1,0 +1,103 @@
+import { PlaceMap } from "@/components/map/PlaceMap";
+import { Evidence } from "@/components/results/Evidence";
+import type { PlaceView } from "@/lib/api/place";
+import { formatCategories, formatDay, placeAttributeLabels } from "@/lib/site/format";
+import { osmPinUrl } from "@/lib/site/map";
+
+/** The website to link: http and https only, so no data's "javascript:" ever becomes a link. */
+function safeWebsite(url: string | null): URL | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:" ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "© OpenStreetMap contributors. License: ODbL-1.0." The license only when the credit doesn't name it. */
+function sourceCredit(s: { license: string; attribution: string }): string {
+  const credit = s.attribution.replace(/\.$/, "");
+  return credit.includes(s.license) ? `${credit}.` : `${credit}. License: ${s.license}.`;
+}
+
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <h2 id={id} className="text-lg">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** Everything the index has on one place, with where each part came from. */
+export function PlaceDetails({ place }: { place: PlaceView }) {
+  const kinds = formatCategories(place.categories);
+  const attributes = placeAttributeLabels(place.attributes);
+  const website = safeWebsite(place.website);
+  const tel = place.phone?.replace(/[^\d+]/g, "") || null;
+  const evidence = place.evidence.map((e) => ({ ...e, highlights: [] as [number, number][] }));
+  return (
+    <article className="space-y-8">
+      <header className="space-y-2">
+        <h1 className="text-3xl leading-tight break-words">{place.name}</h1>
+        {kinds && <p className="text-muted">{kinds}</p>}
+        {place.address && <p className="break-words">{place.address}</p>}
+      </header>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <aside aria-label="Map" className="space-y-2 lg:col-start-2 lg:row-start-1">
+          <PlaceMap lat={place.lat} lon={place.lon} name={place.name} />
+          <p className="text-sm">
+            <a href={osmPinUrl(place.lat, place.lon)}>Open this spot on OpenStreetMap</a>
+          </p>
+        </aside>
+        <div className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
+          {(website || tel) && (
+            <Section id="contact" title="Contact">
+              <ul className="space-y-1 break-words">
+                {website && (
+                  <li>
+                    Website: <a href={website.href} rel="nofollow noopener noreferrer">{website.host}</a>
+                  </li>
+                )}
+                {tel && (
+                  <li>
+                    Phone: <a href={`tel:${tel}`}>{place.phone}</a>
+                  </li>
+                )}
+              </ul>
+            </Section>
+          )}
+          {attributes.length > 0 && (
+            <Section id="features" title="Good to know">
+              <ul className="flex flex-wrap gap-1.5">
+                {attributes.map((a) => (
+                  <li key={a} className="rounded-full border border-field px-2 py-0.5 text-sm">
+                    {a}
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+          {evidence.length > 0 && (
+            <Section id="evidence" title="What the sources say">
+              <Evidence snippets={evidence} />
+            </Section>
+          )}
+          <Section id="sources" title="Sources">
+            <ul className="space-y-1 text-sm">
+              {place.sources.map((s) => (
+                <li key={s.id}>
+                  <a href={s.url}>{s.name}</a>: {sourceCredit(s)}
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-muted">Data as of {formatDay(place.dataAsOf)}.</p>
+          </Section>
+        </div>
+      </div>
+    </article>
+  );
+}

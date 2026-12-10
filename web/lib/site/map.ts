@@ -1,0 +1,46 @@
+// The maps: OpenFreeMap's tiles (docs/DATA_SOURCES.md §4, decision 7.3), drawn by MapLibre.
+
+/** OpenFreeMap's dark style; it answered 200 with a style JSON on 2026-12-09. */
+export const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
+/** OpenFreeMap's credit. MapLibre shows it from the tiles' TileJSON; pages may quote it. */
+export const MAP_ATTRIBUTION = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";
+/** MapLibre's worker, copied into public/ when Next starts (next.config.ts). */
+export const MAP_WORKER_PATH = "/maplibre-gl-worker.mjs";
+/** Half the side of the box drawn around a single point, in degrees (about 450 m). */
+export const ONE_POINT_PAD_DEG = 0.004;
+
+export type LatLon = { lat: number; lon: number };
+export type Bounds = [[number, number], [number, number]]; // [[west, south], [east, north]]
+
+/** The box around the points (finite ones only); null for none; one spot gets padded. */
+export function boundsFor(points: LatLon[]): Bounds | null {
+  let w = Infinity;
+  let s = Infinity;
+  let e = -Infinity;
+  let n = -Infinity;
+  for (const p of points) {
+    if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
+    w = Math.min(w, p.lon);
+    e = Math.max(e, p.lon);
+    s = Math.min(s, p.lat);
+    n = Math.max(n, p.lat);
+  }
+  if (w === Infinity) return null;
+  if (w === e && s === n) {
+    return [
+      [w - ONE_POINT_PAD_DEG, s - ONE_POINT_PAD_DEG],
+      [e + ONE_POINT_PAD_DEG, n + ONE_POINT_PAD_DEG],
+    ];
+  }
+  return [
+    [w, s],
+    [e, n],
+  ];
+}
+
+/** The point on openstreetmap.org, with a marker. */
+export function osmPinUrl(lat: number, lon: number): string {
+  const a = lat.toFixed(5);
+  const b = lon.toFixed(5);
+  return `https://www.openstreetmap.org/?mlat=${a}&mlon=${b}#map=18/${a}/${b}`;
+}
