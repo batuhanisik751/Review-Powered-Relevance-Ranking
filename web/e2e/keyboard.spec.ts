@@ -62,11 +62,16 @@ test("the main flow works with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/search\?q=pizza$/);
   await expect(page.locator("li#result-1")).toBeVisible();
+  // Let the results map load, so its controls are in the page while we Tab.
+  await page.getByRole("complementary", { name: "Map" }).locator(".maplibregl-canvas").waitFor({ timeout: 15_000 });
 
   // 3. Tab to the first result's link. Focus starts at the top of the new page, so every
   //    stop on the way is in the main content (none in the footer or the page left behind).
   const path = await tabUntil(page, (f) => f.resultLink);
   expect(path.every((f) => f.inMain), describe(path)).toBe(true);
+  // The map sits beside the list but after it in the page's order: none of its
+  // controls stand between the search and the first result.
+  expect(path.some((f) => f.inMap), describe(path)).toBe(false);
   expect(path[0], describe(path)).toMatchObject({ tag: "input", name: "q" });
   const first = path.at(-1);
   expect(path.length).toBeLessThan(25);

@@ -42,10 +42,11 @@ describe("map helpers", () => {
   });
 
   it("no user position is passed to the map", () => {
-    // ResultsMap takes the results and their first rank, and nothing that could carry the
-    // visitor's position.
+    // ResultsMap takes the results, their first rank and which placement it is, and
+    // nothing that could carry the visitor's position.
     type Props = Parameters<typeof ResultsMap>[0];
-    expectTypeOf<keyof Props>().toEqualTypeOf<"results" | "first">();
+    expectTypeOf<keyof Props>().toEqualTypeOf<"results" | "first" | "layout">();
+    expectTypeOf<Props["layout"]>().toEqualTypeOf<"phone" | "wide">();
     expectTypeOf<Props>().not.toHaveProperty("lat");
     expectTypeOf<Props>().not.toHaveProperty("lon");
   });

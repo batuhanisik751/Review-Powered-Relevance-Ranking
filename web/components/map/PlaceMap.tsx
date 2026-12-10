@@ -8,11 +8,16 @@ const MapView = dynamic(() => import("./MapView"), {
   loading: () => <div className="h-full rounded border border-rule bg-panel" />,
 });
 
-/** One place on the map. */
+/**
+ * One place on the map. The box is in the server's HTML so the page doesn't shift when
+ * the map loads, and hidden when scripts are off (`noscript:`, CSS's `scripting: none`),
+ * since then there is no map. (A <noscript> stylesheet in the layout stopped RouteFocus
+ * from moving focus after navigation, so it's done in CSS.)
+ */
 export function PlaceMap({ lat, lon, name }: { lat: number; lon: number; name: string }) {
   const pins = useMemo(() => [{ lat, lon, label: "" }], [lat, lon]);
   return (
-    <div className="h-64 sm:h-80">
+    <div className="h-64 sm:h-80 noscript:hidden">
       <MapView label={`Map of ${name}`} pins={pins} maxZoom={16} />
     </div>
   );

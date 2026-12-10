@@ -6,6 +6,7 @@ import type { PlaceView } from "@/lib/api/place";
 import { osmPinUrl } from "@/lib/site/map";
 
 import { MapFrame } from "./MapFrame";
+import { PlaceMap } from "./PlaceMap";
 import { ResultsMap } from "./ResultsMap";
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
@@ -99,15 +100,22 @@ describe("ResultsMap", () => {
       sources: ["osm"],
       voteToken: null,
     };
-    const out = html(<ResultsMap results={[result]} first={21} />);
-    // Without JavaScript the button would do nothing, so it appears only after hydration.
-    expect(out).not.toContain("<button");
-    expect(out).toMatch(/<div[^>]*hidden=""/);
-    expect(out).not.toContain("Map of these results");
+    // Without JavaScript there is no map, so no button, no box and no empty "Map"
+    // landmark: both placements render only after hydration.
+    expect(html(<ResultsMap results={[result]} first={21} layout="phone" />)).toBe("");
+    expect(html(<ResultsMap results={[result]} first={21} layout="wide" />)).toBe("");
+  });
+
+  it("the place map's box is hidden without JavaScript and holds no map on the server", () => {
+    // The box stays in the server's HTML so the page doesn't shift when the map loads;
+    // noscript:hidden (CSS's scripting: none) hides it when scripts are off.
+    const out = html(<PlaceMap lat={42.36} lon={-71.06} name="A" />);
+    expect(out).toMatch(/^<div class="[^"]*h-64[^"]*noscript:hidden/);
+    expect(out).not.toContain("Map of A");
   });
 
   it("renders nothing without results", () => {
-    expect(html(<ResultsMap results={[]} first={1} />)).toBe("");
+    expect(html(<ResultsMap results={[]} first={1} layout="wide" />)).toBe("");
   });
 });
 

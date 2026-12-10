@@ -31,15 +31,20 @@ function useWide(): boolean {
 type Props = {
   results: SiteSearch["results"];
   first: number; // the rank of results[0], as the list numbers it
+  // Where this copy sits: "phone" before the list, "wide" after it (shown beside it).
+  // Each renders only on its own kind of screen, so the page's order matches what you
+  // see: on phones "Show map" comes before the results, on wide screens the map's
+  // controls come after them rather than between the search and result 1.
+  layout: "phone" | "wide";
 };
 
 /**
  * The results on a map, pins numbered as the list is. Beside the list on wide screens;
  * on phones behind "Show map", so tiles load only when asked for. Without JavaScript there
- * is no map and no button. It takes the results only: the visitor's position never
- * reaches the map.
+ * is no map, no button and no "Map" landmark. It takes the results only: the visitor's
+ * position never reaches the map.
  */
-export function ResultsMap({ results, first }: Props) {
+export function ResultsMap({ results, first, layout }: Props) {
   const wide = useWide();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
@@ -49,24 +54,30 @@ export function ResultsMap({ results, first }: Props) {
       results.map((r, i) => ({ lat: r.lat, lon: r.lon, label: String(first + i), href: `#result-${first + i}` })),
     [results, first],
   );
-  if (results.length === 0) return null;
-  const show = wide || open;
+  if (results.length === 0 || !hydrated || wide !== (layout === "wide")) return null;
+  if (layout === "wide") {
+    return (
+      <aside aria-label="Map" className="sticky top-4 col-start-2 row-start-1 self-start">
+        <div className="h-[calc(100vh-6rem)]">
+          <MapView label="Map of these results" pins={pins} />
+        </div>
+      </aside>
+    );
+  }
   return (
-    <div className="space-y-2">
-      {hydrated && (
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen((o) => !o)}
-          className="rounded border border-field px-3 py-1.5 text-sm hover:border-accent lg:hidden"
-        >
-          {open ? "Hide map" : "Show map"}
-        </button>
-      )}
-      <div id={id} hidden={!show} className="h-72 lg:h-[calc(100vh-6rem)]">
-        {show && <MapView label="Map of these results" pins={pins} />}
+    <aside aria-label="Map" className="space-y-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+        className="rounded border border-field px-3 py-1.5 text-sm hover:border-accent"
+      >
+        {open ? "Hide map" : "Show map"}
+      </button>
+      <div id={id} hidden={!open} className="h-72">
+        {open && <MapView label="Map of these results" pins={pins} />}
       </div>
-    </div>
+    </aside>
   );
 }

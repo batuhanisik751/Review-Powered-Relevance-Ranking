@@ -21,6 +21,15 @@ try {
   console.warn("maplibre worker not copied:", (err as Error).message);
 }
 
+const EMBEDDING_FILES = [
+  "./models/**/*",
+  "./node_modules/onnxruntime-node/package.json",
+  "./node_modules/onnxruntime-node/dist/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**/*",
+  "./node_modules/onnxruntime-common/package.json",
+  "./node_modules/onnxruntime-common/dist/cjs/**/*",
+];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -29,17 +38,12 @@ const nextConfig: NextConfig = {
   experimental: { agentUpgrade: false },
   outputFileTracingRoot: repoRoot,
   // transformers.js loads onnxruntime-node through createRequire, which tracing can't
-  // follow, so the search route lists it (Linux x64 binaries only: Vercel's runtime) and
-  // the model files (npm run fetch-model). Decision 3.3.
+  // follow, so every route that embeds a query lists it (Linux x64 binaries only:
+  // Vercel's runtime) and the model files (npm run fetch-model): the search API and the
+  // results page, which calls search() on the server. Decision 3.3.
   outputFileTracingIncludes: {
-    "/api/v1/search": [
-      "./models/**/*",
-      "./node_modules/onnxruntime-node/package.json",
-      "./node_modules/onnxruntime-node/dist/**/*",
-      "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**/*",
-      "./node_modules/onnxruntime-common/package.json",
-      "./node_modules/onnxruntime-common/dist/cjs/**/*",
-    ],
+    "/api/v1/search": EMBEDDING_FILES,
+    "/search": EMBEDDING_FILES,
   },
   turbopack: {
     root: repoRoot,
