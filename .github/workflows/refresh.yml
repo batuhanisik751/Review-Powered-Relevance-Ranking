@@ -9,8 +9,6 @@ on:
   schedule:
     - cron: "0 9 25 * *"
   workflow_dispatch:
-  push:
-    branches: [phase-8] # temporary: the Phase 8 dry run; removed in the next commit
 
 permissions:
   contents: write # the ODbL data release
@@ -90,5 +88,5 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" "$csv" --clobber
           else
-            gh release create "$tag" "$csv" --title "Data $tag" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release create "$tag" "$csv" --title "Data ${tag#data-}" --notes-file "$RUNNER_TEMP/notes.md"
           fi
