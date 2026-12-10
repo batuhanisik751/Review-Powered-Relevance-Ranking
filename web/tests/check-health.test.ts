@@ -8,7 +8,7 @@ import { assessHealth } from "../scripts/check-health.mjs";
 const SCRIPT = path.join(__dirname, "..", "scripts", "check-health.mjs");
 
 function run(env: Record<string, string>) {
-  const clean = { PATH: process.env.PATH ?? "" };
+  const clean = { PATH: process.env.PATH ?? "", NODE_ENV: "test" as const };
   return spawnSync(process.execPath, [SCRIPT], { env: { ...clean, ...env }, encoding: "utf8" });
 }
 
