@@ -60,7 +60,7 @@ Neon's pooler accepts a client's `statement_timeout` startup setting but ignores
 
 ## The monthly refresh
 
-`.github/workflows/refresh.yml` runs at 09:00 UTC on the 25th of each month, about a week after Overture's mid-month release, and by hand from the Actions tab (Run workflow). It does what `make refresh-remote` does: migrate, fetch every source, build a new index version beside the live one, gate it on the eval, switch to it, export the OSM-derived data, and publish that CSV as the release `data-<date>` with the OpenStreetMap credit and the ODbL as its notes (decision 0.8). Any failed step stops the run, and the live version stays as it was.
+`.github/workflows/refresh.yml` runs at 09:23 UTC on the 25th of each month, about a week after Overture's mid-month release, and by hand from the Actions tab (Run workflow). It does what `make refresh-remote` does: migrate, fetch every source, build a new index version beside the live one, gate it on the eval, switch to it, export the OSM-derived data, and publish that CSV as the release `data-<date>` with the OpenStreetMap credit and the ODbL as its notes (decision 0.8). Any failed step stops the run, and the live version stays as it was.
 
 - **Its secret.** `NEON_WRITER_URL` is the owner's direct connection string (no `-pooler`; a build holds a session lock). Set it once from the repo folder, without the value appearing anywhere: `printf %s "$(sed -n 's/^DATABASE_URL=//p' .env.neon)" | gh secret set NEON_WRITER_URL --repo batuhanisik751/Review-Powered-Relevance-Ranking`. Only the five steps that use the database get it.
 - **Its actions** are pinned by commit and the checkout keeps no token, because the job holds that password.

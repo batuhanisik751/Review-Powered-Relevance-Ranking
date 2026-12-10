@@ -4,10 +4,11 @@ name: Refresh
 # index version beside the live one, gate it on the eval, switch to it, and publish the
 # OSM-derived data under ODbL as a release (decision 0.8). The 25th falls about a week after
 # Overture's mid-month releases. The previous version is kept, so `engine index rollback`
-# can switch back (decision 8.6).
+# can switch back (decision 8.6). Off the hour: GitHub says "High load times include the start
+# of every hour" and delayed schedules may be dropped (decision 8.9).
 on:
   schedule:
-    - cron: "0 9 25 * *"
+    - cron: "23 9 25 * *"
   workflow_dispatch:
 
 permissions:
