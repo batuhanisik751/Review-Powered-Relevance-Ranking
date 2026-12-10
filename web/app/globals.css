@@ -1,1 +1,82 @@
 @import "tailwindcss";
+
+/* Amber Glow (decision 7.1). WCAG contrast on --color-page (on --color-panel): ink 16.0 (14.8),
+   muted 6.95 (6.43), accent 8.64 (7.99), accent-text 11.1 (10.3); page text on accent 8.64. */
+@theme inline {
+  --color-page: #15130f;
+  --color-panel: #1e1b16;
+  --color-rule: #2a261f;
+  --color-field: #3a352c;
+  --color-ink: #f2eee6;
+  --color-muted: #a39e93;
+  --color-accent: #f59e0b;
+  --color-accent-text: #fbbf24;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--color-page);
+    color: var(--color-ink);
+    color-scheme: dark;
+  }
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.6;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-mono);
+    font-weight: 500;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  /* Links are underlined, so they don't differ by color alone (WCAG 1.4.1). */
+  a {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  main:focus {
+    outline: none;
+  }
+}
+
+@layer components {
+  .skip-link {
+    position: absolute;
+    left: 1rem;
+    top: -4rem;
+    z-index: 50;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.375rem;
+    background: var(--color-accent);
+    color: var(--color-page);
+  }
+  .skip-link:focus {
+    top: 1rem;
+  }
+  /* A matched word: color plus an underline, so color isn't the only cue. */
+  mark.match {
+    background: transparent;
+    color: var(--color-accent-text);
+    border-bottom: 2px solid var(--color-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

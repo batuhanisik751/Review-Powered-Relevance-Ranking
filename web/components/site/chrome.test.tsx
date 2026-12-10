@@ -1,0 +1,84 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { formatDay, sourceName } from "@/lib/site/format";
+
+import { SiteFooter } from "./SiteFooter";
+import { SiteHeader } from "./SiteHeader";
+import { SiteShell } from "./SiteShell";
+
+const DATES = { osm: "2026-12-08", overture: "2026-11-18" };
+
+describe("site chrome", () => {
+  it("layout has a skip link first and one main landmark", () => {
+    const html = renderToStaticMarkup(
+      <SiteShell dates={DATES}>
+        <p>content</p>
+      </SiteShell>,
+    );
+    const firstLink = html.match(/<a [^>]*>/)?.[0] ?? "";
+    expect(firstLink).toContain('href="#main"');
+    expect(html).toContain("Skip to results and content");
+    expect(html.match(/<main/g)).toHaveLength(1);
+    expect(html).toContain('<main id="main"');
+    expect(html).toMatch(/<header[\s>]/);
+    expect(html).toMatch(/<footer[\s>]/);
+  });
+
+  it("header links home and to the two other pages", () => {
+    const html = renderToStaticMarkup(<SiteHeader />);
+    expect(html).toContain('href="/"');
+    expect(html).toContain("bostonbites");
+    expect(html).toContain('href="/how-it-works"');
+    expect(html).toContain('href="/about"');
+    expect(html).toMatch(/<nav [^>]*aria-label="Site"/);
+  });
+
+  it("footer lists each source's date", () => {
+    const html = renderToStaticMarkup(<SiteFooter dates={DATES} />);
+    expect(html).toContain("Data as of");
+    expect(html).toContain("OpenStreetMap: Dec 8, 2026");
+    expect(html).toContain("Overture Maps Places: Nov 18, 2026");
+  });
+
+  it("footer renders without dates", () => {
+    const html = renderToStaticMarkup(<SiteFooter dates={null} />);
+    expect(html).not.toContain("Data as of");
+    expect(html).toMatch(/<footer[\s>]/);
+  });
+
+  it("footer credits OpenStreetMap under the ODbL", () => {
+    const html = renderToStaticMarkup(<SiteFooter dates={null} />);
+    expect(html).toContain("© OpenStreetMap contributors");
+    expect(html).toContain("ODbL");
+    expect(html).toContain('href="/about#data"');
+  });
+});
+
+describe("formatDay", () => {
+  const tz = process.env.TZ;
+  afterEach(() => {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  });
+
+  it("never shifts the day", () => {
+    process.env.TZ = "America/Los_Angeles";
+    expect(formatDay("2026-01-01")).toBe("Jan 1, 2026");
+    process.env.TZ = "Pacific/Kiritimati";
+    expect(formatDay("2026-12-31")).toBe("Dec 31, 2026");
+  });
+
+  it("leaves text that isn't a date alone", () => {
+    expect(formatDay("soon")).toBe("soon");
+  });
+});
+
+describe("sourceName", () => {
+  it("names sources as config/sources.json does, and falls back to the id", () => {
+    expect(sourceName("osm")).toBe("OpenStreetMap");
+    expect(sourceName("overture")).toBe("Overture Maps Places");
+    expect(sourceName("wikivoyage")).toBe("Wikivoyage");
+    expect(sourceName("other")).toBe("other");
+  });
+});
