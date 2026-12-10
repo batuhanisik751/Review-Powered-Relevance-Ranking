@@ -1,6 +1,5 @@
+import { RESTING } from "@/lib/site/copy";
 import type { SearchState } from "@/lib/site/data";
-
-const RESTING = "Search is resting. Try again in a moment.";
 
 function statusText(state: SearchState): string {
   switch (state.kind) {

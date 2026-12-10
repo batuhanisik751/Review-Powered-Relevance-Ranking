@@ -1,4 +1,4 @@
-import { encodeKeyPath } from "@/lib/api/place";
+import { encodeKeyPath } from "@/lib/keys";
 
 /** The site's page for a place key, encoded as the API encodes keys. */
 export function sitePlacePath(key: string): string {
