@@ -179,3 +179,19 @@ Stop and look before the next refresh if any page shows a charge, a payment meth
 
 | Date | GitHub | Vercel | Neon | Database | Workflows | By |
 |---|---|---|---|---|---|---|
+| 2026-12-10 | No payment method. Repository public, so Actions minutes are free; caches 2.66 GB of the 10 GB per repository | Hobby, active, no trial, no payment method; no billing data for the period | Free (`free_v3`), no payment method; this month 1.08 active hours at 0.25 CU (about 0.27 of 100 CU-hours), 5.5 MB of 5 GB transfer | 94 MB of 700 | CI, Health, Refresh `active` (the schedules start once merged to `main`) | owner (payment methods), agent (the rest) |
+
+### Vercel's limits are shared
+
+The owner's Vercel account holds six projects (bostonbites and five other sites), and Hobby's included usage is counted per month and enforced on the account (Vercel's "team") as a whole. "Vercel can pause a Hobby team that exceeds its included usage limits", and "a paused Hobby team doesn't resume on its own" (https://vercel.com/docs/limits/fair-use-guidelines, updated 2026-11-12). So bostonbites running out would take the other five sites down too. The allowances that matter here (https://vercel.com/docs/plans/hobby, updated 2026-11-12): Active CPU 4 CPU-hours, Provisioned Memory 360 GB-hours, Function Invocations 1,000,000, Fast Data Transfer 100 GB.
+
+What bostonbites uses, measured 2026-12-10 on production with `vercel metrics`, which on Hobby covers only the last 30 minutes: 20 searches and 8 page views.
+
+| Route | Active CPU per request | Notes |
+|---|---|---|
+| `/search` | 114 ms on average warm (median 110); 1,060 ms on a cold start (it loads the model) | 2 GB provisioned, 462 MB peak |
+| place, home, About, How it works | 20–40 ms | |
+
+So the 4 CPU-hours cover about 126,000 warm searches a month, or about 13,600 if every search started cold, and that allowance is shared with the other sites. Memory (360 GB-hours at 2 GB × about 0.33 s a search) and invocations allow more, so Active CPU is the limit to watch. While the site is gated, bostonbites uses almost none of it: the daily health check and occasional test runs.
+
+**Before launch:** the firewall lets one address make 100 searches a minute. At 114 ms each, one address held at that rate would spend the whole account's 4 CPU-hours in about 21 hours. Going public needs a tighter ceiling first (decided in Phase 9).
