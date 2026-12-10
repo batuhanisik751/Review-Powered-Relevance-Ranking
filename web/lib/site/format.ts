@@ -76,3 +76,15 @@ const LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
 export function formatList(items: string[]): string {
   return LIST.format(items);
 }
+
+/** An eval score to 3 places, or "—" when there is none. */
+export function formatScore(value: number | null | undefined): string {
+  return value === null || value === undefined || !Number.isFinite(value) ? "—" : value.toFixed(3);
+}
+
+/** "0.612 (0.540–0.680)": the mean and its 95% interval; the mean alone without one. */
+export function formatInterval(m: { mean: number | null; ciLow: number | null; ciHigh: number | null }): string {
+  const mean = formatScore(m.mean);
+  if (mean === "—" || m.ciLow === null || m.ciHigh === null) return mean;
+  return `${mean} (${formatScore(m.ciLow)}–${formatScore(m.ciHigh)})`;
+}

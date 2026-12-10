@@ -63,6 +63,46 @@
     top: 1rem;
   }
   /* A matched word: color plus an underline, so color isn't the only cue. */
+  /* Data tables (how-it-works): figures right-aligned in tabular numerals. */
+  table.data-table {
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+  table.data-table caption {
+    caption-side: top;
+    padding-bottom: 0.5rem;
+    text-align: left;
+    color: var(--color-muted);
+  }
+  table.data-table th,
+  table.data-table td {
+    padding: 0.4rem 0.6rem;
+    border-bottom: 1px solid var(--color-rule);
+    text-align: left;
+    white-space: nowrap;
+  }
+  table.data-table th:first-child,
+  table.data-table td:first-child {
+    padding-left: 0;
+  }
+  table.data-table thead th {
+    font-weight: 500;
+    color: var(--color-muted);
+    white-space: normal;
+    vertical-align: bottom;
+  }
+  table.data-table tbody th {
+    font-weight: 400;
+  }
+  table.data-table td {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  table.data-table td[colspan] {
+    text-align: left;
+    color: var(--color-muted);
+  }
+
   /* Map pins: the result's rank, as the list shows it. */
   .map-pin {
     display: grid;
