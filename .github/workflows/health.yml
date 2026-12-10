@@ -15,8 +15,6 @@ on:
         description: "Also open this month's cost-audit issue now (if there isn't one)"
         type: boolean
         default: false
-  push:
-    branches: [phase-8] # temporary: the Phase 8 test run; removed in the next commit
 
 permissions:
   contents: read
