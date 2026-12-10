@@ -58,7 +58,7 @@ const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
 
 describe("ResultCard", () => {
   it("shows name link, categories, address, chips, evidence marks and sources", () => {
-    const out = html(<ResultCard result={RESULT} rank={1} asked={["takeout"]} />);
+    const out = html(<ResultCard result={RESULT} rank={1} asked={["takeout"]} q="pizza with takeout" />);
     expect(out).toContain(`href="${sitePlacePath(RESULT.key).replace(/&/g, "&amp;")}"`);
     expect(out).toContain("Boston Kitchen Pizza");
     expect(out).toContain("Pizza restaurant, restaurant, pizza");
@@ -72,9 +72,9 @@ describe("ResultCard", () => {
   });
 
   it("shows distance only when present", () => {
-    expect(html(<ResultCard result={RESULT} rank={1} asked={[]} />)).not.toContain(" km");
+    expect(html(<ResultCard result={RESULT} rank={1} asked={[]} q="pizza" />)).not.toContain(" km");
     const near = { ...RESULT, distanceKm: 2.44 };
-    expect(html(<ResultCard result={near} rank={1} asked={[]} />)).toContain("2.4 km");
+    expect(html(<ResultCard result={near} rank={1} asked={[]} q="pizza" />)).toContain("2.4 km");
   });
 
   it("shows Wikivoyage credit when the snippet has attribution", () => {
@@ -92,14 +92,14 @@ describe("ResultCard", () => {
         },
       ],
     };
-    const out = html(<ResultCard result={credited} rank={1} asked={[]} />);
+    const out = html(<ResultCard result={credited} rank={1} asked={[]} q="pizza" />);
     expect(out).toContain('href="https://en.wikivoyage.org/wiki/Boston/Charlestown"');
     expect(out).toContain("CC BY-SA 4.0");
   });
 
   it("wraps long names and text instead of overflowing", () => {
     const long = { ...RESULT, name: "Pizza".repeat(24) };
-    const out = html(<ResultCard result={long} rank={1} asked={[]} />);
+    const out = html(<ResultCard result={long} rank={1} asked={[]} q="pizza" />);
     expect(out).toContain("break-words");
     expect(out).not.toContain("nowrap");
   });

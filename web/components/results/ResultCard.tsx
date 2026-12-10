@@ -7,15 +7,17 @@ import { sitePlacePath } from "@/lib/site/paths";
 import { Chips } from "./Chips";
 import { Evidence } from "./Evidence";
 import { SourceList } from "./SourceList";
+import { VoteButtons } from "./VoteButtons";
 
 type Props = {
   result: SiteSearch["results"][number];
   rank: number; // the number the map's marker shows too
   asked: string[]; // the attributes the query asked for (parsed.attributes)
+  q: string; // the search answer's query, which a vote must send back
 };
 
 /** One result: its rank, name (a link to its page), what it is, where, and why it matched. */
-export function ResultCard({ result, rank, asked }: Props) {
+export function ResultCard({ result, rank, asked, q }: Props) {
   const where = [result.address, result.distanceKm === undefined ? "" : `${formatDistance(result.distanceKm)} away`]
     .filter(Boolean)
     .join(", ");
@@ -40,6 +42,7 @@ export function ResultCard({ result, rank, asked }: Props) {
         <Chips attributes={result.attributes} asked={asked} />
         <Evidence snippets={result.evidence} />
         <SourceList sources={result.sources} />
+        <VoteButtons q={q} place={result.key} token={result.voteToken} />
       </div>
     </article>
   );

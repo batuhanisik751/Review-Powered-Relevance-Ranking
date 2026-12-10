@@ -7,6 +7,7 @@ import { SearchStates } from "@/components/results/SearchStates";
 import { StatusLine } from "@/components/results/StatusLine";
 import { Examples } from "@/components/search/Examples";
 import { SearchForm } from "@/components/search/SearchForm";
+import { UseMyLocation } from "@/components/search/UseMyLocation";
 import { SITE_CITIES } from "@/lib/site/cities";
 import { loadSearch, PAGE_SIZE } from "@/lib/site/data";
 
@@ -30,21 +31,27 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
     <div className="space-y-6">
       <h1 className="sr-only">{q.trim() ? `Search results for ${q.trim()}` : "Search"}</h1>
       <SearchForm q={q} city={city} cities={SITE_CITIES} />
-      <StatusLine state={state} />
-      {(state.kind === "results" || state.kind === "notice") && <HintLines res={state.res} />}
       {state.kind === "results" ? (
-        <>
-          <ol start={first} className="divide-y divide-rule">
-            {state.res.results.map((r, i) => (
-              <li key={r.key} className="py-6">
-                <ResultCard result={r} rank={first + i} asked={state.res.parsed.attributes} />
-              </li>
-            ))}
-          </ol>
-          <Pager q={q} city={city} page={state.page} pages={state.pages} />
-        </>
+        <UseMyLocation q={q} city={city} area={state.res.parsed.area}>
+          <div className="space-y-6">
+            <StatusLine state={state} />
+            <HintLines res={state.res} />
+            <ol start={first} className="divide-y divide-rule">
+              {state.res.results.map((r, i) => (
+                <li key={r.key} className="py-6">
+                  <ResultCard result={r} rank={first + i} asked={state.res.parsed.attributes} q={state.res.query} />
+                </li>
+              ))}
+            </ol>
+            <Pager q={q} city={city} page={state.page} pages={state.pages} />
+          </div>
+        </UseMyLocation>
       ) : (
-        <SearchStates state={state} />
+        <>
+          <StatusLine state={state} />
+          {state.kind === "notice" && <HintLines res={state.res} />}
+          <SearchStates state={state} />
+        </>
       )}
       {state.kind === "blank" && <Examples />}
     </div>
