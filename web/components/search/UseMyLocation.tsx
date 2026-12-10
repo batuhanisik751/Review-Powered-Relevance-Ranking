@@ -4,6 +4,7 @@ import { type ReactNode, useReducer, useRef, useSyncExternalStore } from "react"
 
 import { HintLines } from "@/components/results/HintLines";
 import { ResultCard } from "@/components/results/ResultCard";
+import { ResultsWithMap } from "@/components/results/ResultsWithMap";
 import { MAX_WINDOW } from "@/lib/search/limits";
 import { LOCATION_PRIVACY } from "@/lib/site/copy";
 import { type Coords, locationReducer, locationStatus, searchMore, searchNearMe } from "@/lib/site/location";
@@ -68,24 +69,26 @@ export function UseMyLocation({ q, city, area, children }: Props) {
       {state.kind === "done" ? (
         <div className="space-y-6">
           <HintLines res={state.res} />
-          <ol className="divide-y divide-rule">
-            {state.res.results.map((r, i) => (
-              <li key={r.key} className="py-6">
-                <ResultCard result={r} rank={i + 1} asked={state.res.parsed.attributes} q={state.res.query} />
-              </li>
-            ))}
-          </ol>
-          {state.res.results.length < Math.min(state.res.total, MAX_WINDOW) && (
-            <button
-              type="button"
-              onClick={more}
-              aria-disabled={state.loadingMore}
-              className="rounded border border-field px-3 py-1.5 text-sm hover:border-accent"
-            >
-              More results
-            </button>
-          )}
-          {state.moreError && <p role="alert">{state.moreError}</p>}
+          <ResultsWithMap results={state.res.results} first={1}>
+            <ol className="divide-y divide-rule">
+              {state.res.results.map((r, i) => (
+                <li key={r.key} id={`result-${i + 1}`} className="py-6 first:pt-0">
+                  <ResultCard result={r} rank={i + 1} asked={state.res.parsed.attributes} q={state.res.query} />
+                </li>
+              ))}
+            </ol>
+            {state.res.results.length < Math.min(state.res.total, MAX_WINDOW) && (
+              <button
+                type="button"
+                onClick={more}
+                aria-disabled={state.loadingMore}
+                className="rounded border border-field px-3 py-1.5 text-sm hover:border-accent"
+              >
+                More results
+              </button>
+            )}
+            {state.moreError && <p role="alert">{state.moreError}</p>}
+          </ResultsWithMap>
         </div>
       ) : (
         children

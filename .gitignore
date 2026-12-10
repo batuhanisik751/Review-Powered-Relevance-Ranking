@@ -20,3 +20,6 @@ docs/private/
 
 # macOS
 .DS_Store
+
+# MapLibre worker, copied from node_modules when Next starts (web/next.config.ts)
+web/public/maplibre-gl-worker.mjs

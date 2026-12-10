@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Build output behind the iCloud-safe link (scripts/local_storage.sh).
     ".next.nosync/**",
+    // MapLibre's minified worker, copied in when Next starts (next.config.ts).
+    "public/maplibre-gl-worker.mjs",
   ]),
 ]);
 

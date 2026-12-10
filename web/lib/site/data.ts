@@ -2,6 +2,8 @@
 // call, not the API over HTTP, and turn errors into page states with the API's own rules
 // (lib/api/errors.ts).
 
+import { cache } from "react";
+
 import metricsJson from "@/data/metrics.json";
 import { cities, type CityView } from "@/lib/api/cities";
 import { apiErrorFor } from "@/lib/api/errors";
@@ -75,12 +77,15 @@ export async function loadSearch(params: Params, deps: Deps = {}): Promise<Searc
   return { kind: "results", res, page: pageNo, pages };
 }
 
+// One lookup per request: the page and its metadata both ask.
+const livePlace = cache((key: string) => place(getPool(), key));
+
 /** A place page's state from its path segments. */
 export async function loadPlace(segments: string[], deps: Pick<Deps, "db"> = {}): Promise<PlaceState> {
   const key = keyFromSegments(segments);
   if (!isPlaceKey(key)) return { kind: "missing" };
   try {
-    const found = await place(deps.db ?? getPool(), key);
+    const found = deps.db ? await place(deps.db, key) : await livePlace(key);
     if (!found) return { kind: "missing" };
     if ("redirectTo" in found) return { kind: "moved", to: sitePlacePath(keyFromPath(found.redirectTo)) };
     return { kind: "place", place: found };
