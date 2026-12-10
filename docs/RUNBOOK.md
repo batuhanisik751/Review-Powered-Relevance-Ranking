@@ -86,7 +86,7 @@ Actions → Refresh → Run workflow, on `main`, or from the repo folder:
 gh workflow run refresh.yml --ref main --repo batuhanisik751/Review-Powered-Relevance-Ranking
 ```
 
-Two runs never overlap: a second one waits for the first (the workflow's concurrency group, and the build's lock in the database). A second run on the same day replaces the CSV in that day's `data-<date>` release.
+Two workflow runs never overlap: a second one waits for the first (the workflow's concurrency group). A refresh from the Mac (`make refresh-remote`) isn't in that group, and the database lock only keeps two builds, or two switches, from running at the same moment, not a whole refresh. So a Mac run during a workflow run can drop the workflow's new version or switch to it before its gate. Check that no Refresh run is in progress first: `gh run list --workflow refresh.yml --limit 1 --repo batuhanisik751/Review-Powered-Relevance-Ranking`. A second run on the same day replaces the CSV in that day's `data-<date>` release.
 
 ### When it fails
 
@@ -98,7 +98,7 @@ A failed refresh changes nothing visitors see: the live version stays live, and 
 - **The build refused the data.** A source gave no places, or the new version has more than 20% fewer places than the live one (`MIN_KEEP`, `engine/index/build.py`). Usually a source's bad month; wait for its next release. If the drop is real, build by hand with `--force`.
 - **The database would be too big.** The build stops if the database would pass 700 MB during the build (Neon Free allows 1 GB, decision 8.4). Check `ENV_FILE=.env.neon uv run engine db size`.
 - **The gate refused the build** (once the eval queries are frozen). Its dev nDCG@10 fell more than the gate allows; the step prints by how much. Look at what changed in the sources before forcing anything.
-- **The export or release step failed** after the switch. The new data is live, and only the CSV is missing; run the whole refresh again by hand.
+- **The export or release step failed** after the switch. The new data is live, and only the CSV is missing. A rerun builds again, and a build first drops the version kept for rollback, so after it last month's data is gone. Check the new data first (the site, or `make e2e-deployed`). If it's wrong, roll it back (below) before you run the refresh again by hand.
 
 A refused or failed version needs no cleanup: the next build drops it.
 
@@ -108,7 +108,9 @@ Each build starts by dropping the retired version, so after a failed refresh the
 
 ### The data
 
-One previous version is kept after each switch, until the next build starts (decision 8.6). If a refresh made search worse:
+One previous version is kept after each switch, until the next build starts (decision 8.6). The site ships only the default embedding model in `config/models.json` (decision 8.5). A version built with another model can't be searched by meaning, so rolling back across a model change leaves search keyword-only ("Showing keyword matches only right now."), and the health check doesn't notice. Roll the code back too (below), or refresh. For the same reason, a change of the default model is merged and refreshed together.
+
+If a refresh made search worse:
 
 ```bash
 ENV_FILE=.env.neon uv run engine index rollback
@@ -183,15 +185,8 @@ Stop and look before the next refresh if any page shows a charge, a payment meth
 
 ### Vercel's limits are shared
 
-The owner's Vercel account holds six projects (bostonbites and five other sites), and Hobby's included usage is counted per month and enforced on the account (Vercel's "team") as a whole. "Vercel can pause a Hobby team that exceeds its included usage limits", and "a paused Hobby team doesn't resume on its own" (https://vercel.com/docs/limits/fair-use-guidelines, updated 2026-11-12). So bostonbites running out would take the other five sites down too. The allowances that matter here (https://vercel.com/docs/plans/hobby, updated 2026-11-12): Active CPU 4 CPU-hours, Provisioned Memory 360 GB-hours, Function Invocations 1,000,000, Fast Data Transfer 100 GB.
+bostonbites shares the owner's Vercel Hobby account with other sites. Hobby's included usage is counted per month and enforced on the account (Vercel's "team") as a whole: "Vercel can pause a Hobby team that exceeds its included usage limits", and "a paused Hobby team doesn't resume on its own" (https://vercel.com/docs/limits/fair-use-guidelines, updated 2026-11-12). So bostonbites running out would take the owner's other sites down too. Active CPU (4 CPU-hours a month on Hobby, https://vercel.com/docs/plans/hobby, updated 2026-11-12) is the allowance to watch; while the site is gated, bostonbites uses almost none of it.
 
-What bostonbites uses, measured 2026-12-10 on production with `vercel metrics`, which on Hobby covers only the last 30 minutes: 20 searches and 8 page views.
+What the site uses per request, what the allowance covers, and the guard's settings are in `docs/private/vercel-usage.md` (owner only, not in the repository).
 
-| Route | Active CPU per request | Notes |
-|---|---|---|
-| `/search` | 114 ms on average warm (median 110); 1,060 ms on a cold start (it loads the model) | 2 GB provisioned, 462 MB peak |
-| place, home, About, How it works | 20–40 ms | |
-
-So the 4 CPU-hours cover about 126,000 warm searches a month, or about 13,600 if every search started cold, and that allowance is shared with the other sites. Memory (360 GB-hours at 2 GB × about 0.33 s a search) and invocations allow more, so Active CPU is the limit to watch. While the site is gated, bostonbites uses almost none of it: the daily health check and occasional test runs.
-
-**Before launch:** the firewall lets one address make 100 searches a minute. At 114 ms each, one address held at that rate would spend the whole account's 4 CPU-hours in about 21 hours. Going public therefore waits for the usage guard (decision 8.10): a daily budget of full searches, a tighter firewall rule, the CDN in front of every page, a check every 2 hours, and Attack Mode as the brake (Vercel → the project → Firewall; free, and the requests it blocks don't count toward usage).
+**Before launch:** going public waits for the usage guard (decision 8.10). Attack Mode is the brake: Vercel → the project → Firewall. It's free, and the requests it blocks don't count toward usage (https://vercel.com/docs/vercel-firewall/attack-mode, read 2026-12-10).
