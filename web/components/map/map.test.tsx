@@ -83,7 +83,7 @@ describe("MapFrame", () => {
 });
 
 describe("ResultsMap", () => {
-  it("renders on the server as a closed 'Show map' button, without the map", () => {
+  it("renders on the server without the map or its button, which needs scripts", () => {
     const result = {
       placeId: 1,
       score: 1,
@@ -100,7 +100,8 @@ describe("ResultsMap", () => {
       voteToken: null,
     };
     const out = html(<ResultsMap results={[result]} first={21} />);
-    expect(out).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Show map<\/button>/);
+    // Without JavaScript the button would do nothing, so it appears only after hydration.
+    expect(out).not.toContain("<button");
     expect(out).toMatch(/<div[^>]*hidden=""/);
     expect(out).not.toContain("Map of these results");
   });

@@ -24,6 +24,8 @@
   body {
     font-family: var(--font-sans);
     line-height: 1.6;
+    /* A long unbroken word (a query, a name) breaks rather than widening the page. */
+    overflow-wrap: break-word;
   }
   h1,
   h2,

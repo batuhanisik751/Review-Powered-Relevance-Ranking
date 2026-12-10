@@ -30,6 +30,13 @@ describe("SearchForm", () => {
     expect(out).toMatch(/<button[^>]*type="submit"/);
   });
 
+  it("has a submit button reading Search and an empty polite status for the pending search", () => {
+    const out = html(<SearchForm cities={[BOSTON]} />);
+    expect(out).toMatch(/<button[^>]*type="submit"[^>]*>Search<\/button>/);
+    // While a scripted search runs, the button reads "Searching…" and this region says so.
+    expect(out).toMatch(/<p[^>]*role="status"[^>]*aria-live="polite"[^>]*class="sr-only"[^>]*><\/p>/);
+  });
+
   it("keeps the query in the input", () => {
     const out = html(<SearchForm q={'pizza "with" takeout'} cities={[BOSTON]} />);
     expect(out).toContain('value="pizza &quot;with&quot; takeout"');

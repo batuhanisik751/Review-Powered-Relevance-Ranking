@@ -12,6 +12,11 @@ import { UseMyLocation } from "@/components/search/UseMyLocation";
 import { SITE_CITIES } from "@/lib/site/cities";
 import { loadSearch, PAGE_SIZE } from "@/lib/site/data";
 
+// Results render per request and the page arrives whole: a loading boundary would stream
+// them in behind a placeholder that only scripts swap out, so without JavaScript the
+// visitor would see "Searching…" for ever. The form's button shows the pending search.
+export const instant = false;
+
 function one(v: string | string[] | undefined): string | undefined {
   return typeof v === "string" ? v : undefined;
 }

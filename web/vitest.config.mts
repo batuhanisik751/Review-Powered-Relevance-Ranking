@@ -10,6 +10,6 @@ export default defineConfig({
     environment: "node",
     globalSetup: ["./tests/global-setup.ts"],
     include: ["**/*.test.ts", "**/*.test.tsx"],
-    exclude: ["node_modules/**", "node_modules.nosync/**", ".next/**"],
+    exclude: ["node_modules/**", "node_modules.nosync/**", ".next/**", "e2e/**"],
   },
 });
