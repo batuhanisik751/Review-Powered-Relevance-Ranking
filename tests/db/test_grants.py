@@ -100,3 +100,24 @@ def test_grant_site_and_size_commands(conn, fresh_db_url, monkeypatch, capsys):
     assert main(["db", "size"]) == 0
     out = capsys.readouterr().out
     assert " MB" in out and "postgresql://" not in out
+
+
+# Neon puts roles made in its console into neon_superuser, which reads and writes every
+# table; such a role must never be the site's (docs/RUNBOOK.md makes it with SQL).
+WIDE = "rprr_site_wide_test"
+
+
+def test_grant_site_refuses_a_role_that_can_write_everything(conn):
+    if not conn.execute("select 1 from pg_roles where rolname = %s", (WIDE,)).fetchone():
+        conn.execute(sql.SQL("create role {} nologin").format(sql.Identifier(WIDE)))
+    conn.execute(sql.SQL("grant pg_write_all_data to {}").format(sql.Identifier(WIDE)))
+    with pytest.raises(GrantError, match="can write every table"):
+        grant_site(conn, WIDE)
+
+
+def test_grant_site_refuses_a_role_that_can_make_roles(conn):
+    name = "rprr_site_createrole_test"
+    if not conn.execute("select 1 from pg_roles where rolname = %s", (name,)).fetchone():
+        conn.execute(sql.SQL("create role {} nologin createrole").format(sql.Identifier(name)))
+    with pytest.raises(GrantError, match="can create roles"):
+        grant_site(conn, name)
