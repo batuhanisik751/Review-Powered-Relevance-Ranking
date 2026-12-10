@@ -1,4 +1,5 @@
-"""Load tests/fixtures/search_seed.json into a test database, for the web search tests.
+"""Load tests/fixtures/search_seed.json into a test database, for the web search tests
+(or another seed file of the same shape, such as the end-to-end suite's e2e_seed.json).
 
 Goes through the real merge and build_index, so the seeded rows look exactly like a
 real build's. Refuses any database whose name doesn't end in _test.
@@ -34,13 +35,13 @@ def load_seed(path: Path = SEED) -> tuple[list[RawPlace], list[RawText]]:
     return places, texts
 
 
-def seed_test_database(conn: Connection, city: City, embedder) -> BuildReport:
-    """Build the seed as the live index version. conn needs autocommit (build_index)."""
+def seed_test_database(conn: Connection, city: City, embedder, seed: Path = SEED) -> BuildReport:
+    """Build a seed file as the live index version. conn needs autocommit (build_index)."""
     name = conn.execute("select current_database()").fetchone()[0]
     if not name.endswith("_test"):
         raise ConfigError(
             f"refusing to seed database {name!r}: seed-test only writes to a database "
             "whose name ends in _test"
         )
-    places, texts = load_seed()
+    places, texts = load_seed(seed)
     return build_index(conn, city, merge(places, texts), embedder, force=True)

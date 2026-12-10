@@ -74,7 +74,10 @@ These pages were read on 2026-12-08, and the open **verify** items were checked 
 
 ## 4. OpenFreeMap (map tiles)
 
-- **Docs:** [openfreemap.org](https://openfreemap.org); the terms page at `/tos/` hasn't been read (**verify**).
+- **Docs:** [openfreemap.org](https://openfreemap.org), [terms](https://openfreemap.org/tos/) (updated 2026-11-24) and [privacy](https://openfreemap.org/privacy/) (updated 2026-12-05), read 2026-12-09.
+- **Terms:** a free service provided "as-is", with no warranties; the site "may discontinue it at any time without notice". It may use Cloudflare as a CDN. Integrators must be 18 or older. Hungarian law governs.
+- **Privacy:** access logs hold no IP addresses by default. Error logs may hold the IP address and the requested URL, and are deleted after 7 days. During abuse or a security incident, IP logging may be turned on for up to 30 days. A map on this site sends the visitor's browser to tiles.openfreemap.org, so these apply to those requests. The visitor's position is never sent there: the map shows only the results, though after "Use my location" those results, and so the tiles asked for, are near the visitor. On phones the map loads only after "Show map".
+- **Style:** the dark style, `https://tiles.openfreemap.org/styles/dark` (answered 200 with a style JSON on 2026-12-09). The tiles' TileJSON carries the credit, which MapLibre shows on the map.
 - **Cost/limits:** free, no API keys or registration, "no limits on the number of map views or requests". Commercial use is allowed. There's no SLA, so the results list must work without the map.
 - **Attribution:** "OpenFreeMap © OpenMapTiles Data from OpenStreetMap". MapLibre shows it automatically.
 

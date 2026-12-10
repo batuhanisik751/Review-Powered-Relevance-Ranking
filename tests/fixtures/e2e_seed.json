@@ -1,0 +1,380 @@
+{
+ "note": "Made-up places for the web end-to-end suite (web/e2e), the repo's own (MIT): more than one page of results, and a Wikivoyage key with '#', '/', spaces and an accent. Offsets are from Boston's center in config/cities.json; engine db seed-test --seed loads it into a database whose name ends in _test.",
+ "places": [
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-01",
+   "name": "Harborlight Pizza",
+   "lat": 42.347834,
+   "lon": -71.07283,
+   "categories": [
+    "pizza_restaurant"
+   ],
+   "attributes": {
+    "takeout": true,
+    "delivery": true
+   },
+   "address": "1 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-02",
+   "name": "Brick Oven Thirteen",
+   "lat": 42.347834,
+   "lon": -71.06533,
+   "categories": [
+    "pizza_restaurant"
+   ],
+   "attributes": {
+    "takeout": true
+   },
+   "address": "2 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-03",
+   "name": "Slice Lane Pizzeria",
+   "lat": 42.347834,
+   "lon": -71.05783,
+   "categories": [
+    "pizza_restaurant"
+   ],
+   "attributes": {
+    "vegan": true,
+    "takeout": true
+   },
+   "address": "3 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-04",
+   "name": "Corner Crust",
+   "lat": 42.347834,
+   "lon": -71.05033,
+   "categories": [
+    "pizza_restaurant"
+   ],
+   "attributes": {
+    "delivery": true
+   },
+   "address": "4 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-05",
+   "name": "Pie Theory Kitchen",
+   "lat": 42.347834,
+   "lon": -71.04283,
+   "categories": [
+    "pizza_restaurant",
+    "italian_restaurant"
+   ],
+   "attributes": {
+    "outdoor_seating": true
+   },
+   "address": "5 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-06",
+   "name": "Tidewater Coffee",
+   "lat": 42.353334,
+   "lon": -71.07283,
+   "categories": [
+    "coffee_shop"
+   ],
+   "attributes": {
+    "wifi": true
+   },
+   "address": "6 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-07",
+   "name": "Morning Ledger Cafe",
+   "lat": 42.353334,
+   "lon": -71.06533,
+   "categories": [
+    "cafe"
+   ],
+   "attributes": {
+    "wifi": true,
+    "vegan": true
+   },
+   "address": "7 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-08",
+   "name": "Quiet Grain Bakery",
+   "lat": 42.353334,
+   "lon": -71.05783,
+   "categories": [
+    "bakery"
+   ],
+   "attributes": {
+    "gluten_free": true
+   },
+   "address": "8 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-09",
+   "name": "Long Pull Noodles",
+   "lat": 42.353334,
+   "lon": -71.05033,
+   "categories": [
+    "noodles_restaurant"
+   ],
+   "attributes": {
+    "takeout": true
+   },
+   "address": "9 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-10",
+   "name": "Steam Basket Dumplings",
+   "lat": 42.353334,
+   "lon": -71.04283,
+   "categories": [
+    "chinese_restaurant"
+   ],
+   "attributes": {
+    "takeout": true
+   },
+   "address": "10 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-11",
+   "name": "Saltmarsh Oyster Bar",
+   "lat": 42.358834,
+   "lon": -71.07283,
+   "categories": [
+    "seafood_restaurant"
+   ],
+   "attributes": {
+    "outdoor_seating": true
+   },
+   "address": "11 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-12",
+   "name": "Chowder Wharf",
+   "lat": 42.358834,
+   "lon": -71.06533,
+   "categories": [
+    "seafood_restaurant"
+   ],
+   "attributes": {
+    "wheelchair": "yes"
+   },
+   "address": "12 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-13",
+   "name": "Green Fork Kitchen",
+   "lat": 42.358834,
+   "lon": -71.05783,
+   "categories": [
+    "vegan_restaurant"
+   ],
+   "attributes": {
+    "vegan": true,
+    "gluten_free": true
+   },
+   "address": "13 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-14",
+   "name": "Two Lamps Tavern",
+   "lat": 42.358834,
+   "lon": -71.05033,
+   "categories": [
+    "bar"
+   ],
+   "attributes": {
+    "outdoor_seating": true
+   },
+   "address": "14 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-15",
+   "name": "Ledger Line Cocktails",
+   "lat": 42.358834,
+   "lon": -71.04283,
+   "categories": [
+    "cocktail_bar"
+   ],
+   "attributes": {},
+   "address": "15 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-16",
+   "name": "Basil and Brine",
+   "lat": 42.364334,
+   "lon": -71.07283,
+   "categories": [
+    "italian_restaurant"
+   ],
+   "attributes": {
+    "vegetarian": true
+   },
+   "address": "16 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-17",
+   "name": "Taco Window North",
+   "lat": 42.364334,
+   "lon": -71.06533,
+   "categories": [
+    "mexican_restaurant"
+   ],
+   "attributes": {
+    "takeout": true
+   },
+   "address": "17 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-18",
+   "name": "Masa Lantern",
+   "lat": 42.364334,
+   "lon": -71.05783,
+   "categories": [
+    "mexican_restaurant"
+   ],
+   "attributes": {
+    "vegan": true
+   },
+   "address": "18 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-19",
+   "name": "Burger Signal",
+   "lat": 42.364334,
+   "lon": -71.05033,
+   "categories": [
+    "burger_restaurant"
+   ],
+   "attributes": {
+    "takeout": true,
+    "delivery": true
+   },
+   "address": "19 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-20",
+   "name": "Sesame Hour",
+   "lat": 42.364334,
+   "lon": -71.04283,
+   "categories": [
+    "middle_eastern_restaurant"
+   ],
+   "attributes": {
+    "vegetarian": true
+   },
+   "address": "20 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-21",
+   "name": "Rice Bell Sushi",
+   "lat": 42.369834,
+   "lon": -71.07283,
+   "categories": [
+    "sushi_restaurant"
+   ],
+   "attributes": {
+    "takeout": true
+   },
+   "address": "21 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-22",
+   "name": "Cold Spoon Creamery",
+   "lat": 42.369834,
+   "lon": -71.06533,
+   "categories": [
+    "ice_cream_shop"
+   ],
+   "attributes": {
+    "wheelchair": "limited"
+   },
+   "address": "22 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-23",
+   "name": "Deli Index",
+   "lat": 42.369834,
+   "lon": -71.05783,
+   "categories": [
+    "sandwich_shop"
+   ],
+   "attributes": {
+    "takeout": true
+   },
+   "address": "23 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-24",
+   "name": "Pho Meridian",
+   "lat": 42.369834,
+   "lon": -71.05033,
+   "categories": [
+    "vietnamese_restaurant"
+   ],
+   "attributes": {
+    "gluten_free": true
+   },
+   "address": "24 Fixture Street"
+  },
+  {
+   "source_id": "overture",
+   "source_place_id": "e2e-25",
+   "name": "Curry Atlas",
+   "lat": 42.369834,
+   "lon": -71.04283,
+   "categories": [
+    "indian_restaurant"
+   ],
+   "attributes": {
+    "vegetarian": true,
+    "delivery": true
+   },
+   "address": "25 Fixture Street"
+  },
+  {
+   "source_id": "wikivoyage",
+   "source_place_id": "Test/Charlestown#Petite Étoile Bakery and Café",
+   "name": "Petite Étoile Bakery and Café",
+   "lat": 42.372834,
+   "lon": -71.05883,
+   "categories": [
+    "eat"
+   ],
+   "attributes": {},
+   "address": "1 Fixture Square"
+  }
+ ],
+ "texts": [
+  {
+   "source_id": "wikivoyage",
+   "source_place_id": "Test/Charlestown#Petite Étoile Bakery and Café",
+   "kind": "description",
+   "text": "A made-up bakery and cafe for the site's end-to-end tests: croissants, almond cake and espresso by the window."
+  }
+ ]
+}

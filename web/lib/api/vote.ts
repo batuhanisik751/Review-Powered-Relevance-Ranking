@@ -1,5 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+import type { ResultView, SearchResponse } from "@/lib/search/types";
+
 // Every search result carries a vote token: an HMAC of the query and the place key. A vote
 // must send it back, so votes only ever pair a query with a place that query returned
 // (decision C.8). The key is FEEDBACK_SECRET; in development and tests, a random one per
@@ -39,4 +41,13 @@ export function isVoteToken(q: string, place: string, token: string): boolean {
   const given = Buffer.from(token, "base64url");
   const expected = sign(key, q, place);
   return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/** A result as the API and the site send it: with the token a vote on it must carry. */
+export type VotedResult = ResultView & { voteToken: string | null };
+export type SiteSearch = Omit<SearchResponse, "results"> & { results: VotedResult[] };
+
+/** Each result with the token a vote on it must send back (POST /feedback). */
+export function withVoteTokens(res: SearchResponse): SiteSearch {
+  return { ...res, results: res.results.map((r) => ({ ...r, voteToken: voteToken(res.query, r.key) })) };
 }

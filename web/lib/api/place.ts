@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 
 import { liveVersion } from "@/lib/db";
+import { encodeKeyPath } from "@/lib/keys";
 import { attributionFor } from "@/lib/search/attribution";
 import { IndexNotReady } from "@/lib/search/errors";
 import type { Attribution } from "@/lib/search/types";
@@ -38,9 +39,9 @@ export function isPlaceKey(key: string): boolean {
   return key.length > 0 && [...key].length <= MAX_KEY_CHARS && !CONTROL.test(key);
 }
 
-/** The API path for a place key: each part encoded, ":" and "/" kept readable. */
+/** The API path for a place key. */
 export function placePath(key: string): string {
-  return PREFIX + key.split("/").map((part) => encodeURIComponent(part).replace(/%3A/gi, ":")).join("/");
+  return PREFIX + encodeKeyPath(key);
 }
 
 /**

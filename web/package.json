@@ -9,10 +9,13 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "e2e": "playwright test",
+    "e2e:screenshots": "E2E_SCREENSHOTS=1 playwright test e2e/screenshots.spec.ts",
     "fetch-model": "node scripts/fetch-model.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.2",
+    "maplibre-gl": "6.21.0",
     "next": "16.5.1",
     "pg": "8.23.1",
     "react": "19.3.1",
@@ -20,6 +23,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
     "@types/pg": "8.23.1",
