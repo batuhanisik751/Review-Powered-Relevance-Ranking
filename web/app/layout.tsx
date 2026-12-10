@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 
+import { Suspense } from "react";
+
+import { LiveFooter } from "@/components/site/LiveFooter";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteShell } from "@/components/site/SiteShell";
 
 import "./globals.css";
@@ -19,7 +23,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${mono.variable}`}>
       <body className="flex min-h-screen flex-col">
-        <SiteShell dates={null}>{children}</SiteShell>
+        <SiteShell
+          footer={
+            <Suspense fallback={<SiteFooter dates={null} />}>
+              <LiveFooter />
+            </Suspense>
+          }
+        >
+          {children}
+        </SiteShell>
       </body>
     </html>
   );

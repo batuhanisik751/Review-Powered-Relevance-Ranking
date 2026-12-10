@@ -61,6 +61,7 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
       "address": "69 Salem St, Boston",
       "lat": 42.36338806152344,
       "lon": -71.05588150024414,
+      "attributes": [],
       "sources": ["osm", "overture"]
     }
   ],
@@ -74,7 +75,7 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
 ```
 
 - `query`: the search as asked (trimmed). `parsed`: what was understood: the text matched, the city, the neighborhood or square searched around (`area`, or null), the attributes asked for, and whether "near me" was said.
-- `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text, in UTF-16 code units as JavaScript counts them: `text.slice(start, end)`; a Python client converts, since an emoji counts as two). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version. `voteToken` is what a vote on that result sends back (see [Feedback](#feedback)).
+- `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon`, `attributes` (the place's attributes that are true, such as `takeout` or `wifi`, sorted; `wheelchair` counts when it is "yes") and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text, in UTF-16 code units as JavaScript counts them: `text.slice(start, end)`; a Python client converts, since an emoji counts as two). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version. `voteToken` is what a vote on that result sends back (see [Feedback](#feedback)).
 - `total`: how many places were ranked, at most 100; page through them with `offset`.
 - `notice`, only when there are no results: `{code, message}` with code `city_not_covered` (the query names a place outside the covered cities), `empty_query` (nothing to search for) or `no_matches`. The message can be shown as it is.
 - `hints`: `lexical_only` (keyword matching only: embedding the query or the vector search failed), `location_needed` ("near me" with no location), `location_outside_city` (the location is outside every covered city, so the default city was searched) or `loose_matches` (no word of the query matched any place, so every result came from meaning alone and may be only loosely related).
