@@ -13,6 +13,7 @@ import {
 import { AREA, CITIES, DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
 import { boxAround, haversineKm, widenedBox } from "./geo";
 import { parseQuery } from "./parse";
+import seed from "../../../tests/fixtures/search_seed.json";
 
 // Runs against the seeded rprr_web_test database (tests/global-setup.ts).
 
@@ -69,9 +70,10 @@ describe("candidates", () => {
     const lexical = await lexicalCandidates(db, pq, version);
     const dense = await denseCandidates(db, await embedQuery(pq.matchText), pq, version);
     expect(nameOf(lexical[0].placeId)).toBe("Green Patty Burger Bar");
-    // Every seeded place but the one 30 km out is in the box, so dense returns those 6.
+    // Every seeded place but the one 30 km out is in the box, so dense returns those 6. The
+    // names come from the fixture: other test files add places to this database for a moment.
     expect(dense.map((c) => nameOf(c.placeId)).sort()).toEqual(
-      [...names.values()].filter((n) => n !== "Far Field Vegan Burger").sort(),
+      seed.places.map((p) => p.name).filter((n) => n !== "Far Field Vegan Burger").sort(),
     );
     for (const c of [...lexical, ...dense]) {
       expect(nameOf(c.placeId)).not.toBe("Far Field Vegan Burger");
