@@ -37,4 +37,4 @@ The database is a Neon project in the owner's existing org, on the Free plan (de
    - `refresh-remote` runs migrations, fetches the sources, builds a version, gates it, switches it live and exports the OSM data. Until the eval queries are frozen, the gate prints "gate skipped".
    - The database must stay under 700 MB.
 
-**Status:** the project and the site's role were made on 2026-12-09 (steps 1 and 3). First load: not done yet.
+**Status:** the project and the site's role were made on 2026-12-09 (steps 1 and 3). First load on 2026-12-10 with `make refresh-remote`: about 2 minutes, 8,013 places, index version 1 live, 49 MB during the build and 52 MB at rest; the gate was skipped because the eval queries aren't frozen yet.
