@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import psycopg
+from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
 from engine.config import REPO_ROOT
@@ -23,6 +24,10 @@ _MALFORMED = (
 
 class DatabaseUnavailable(RuntimeError):
     """Postgres can't be reached. The message never contains the password."""
+
+
+class GrantError(RuntimeError):
+    """The website's role can't be granted its access."""
 
 
 class MigrationError(RuntimeError):
@@ -157,3 +162,33 @@ def migrate(conn: psycopg.Connection, migrations_dir: Path = MIGRATIONS_DIR) -> 
                 conn.execute("select pg_advisory_unlock(%s)", (_MIGRATION_LOCK,))
             except psycopg.Error:
                 pass  # the lock ends with the session anyway; keep the original error
+
+
+SITE_ROLE = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+
+
+def grant_site(conn: psycopg.Connection, role: str) -> None:
+    """Give the website's role what it needs and nothing more: read every table (and any
+    a later migration adds), add votes to feedback, and a 3 s statement timeout on the
+    role itself, which holds even where a connection pooler drops the client's startup
+    setting. Safe to run again. The role and its password are made by the owner
+    (Neon's console generates the password); this never handles one.
+    """
+    if not SITE_ROLE.fullmatch(role):
+        raise ValueError(f"bad role name {role!r}: use lowercase letters, digits and _")
+    if not conn.execute("select 1 from pg_roles where rolname = %s", (role,)).fetchone():
+        raise GrantError(f"role {role} doesn't exist; create it first (docs/RUNBOOK.md)")
+    name = sql.Identifier(role)
+    for statement in (
+        "grant usage on schema public to {}",
+        "grant select on all tables in schema public to {}",
+        "grant insert on feedback to {}",
+        "alter default privileges in schema public grant select on tables to {}",
+        "alter role {} set statement_timeout = '3s'",
+    ):
+        conn.execute(sql.SQL(statement).format(name))
+
+
+def database_size(conn: psycopg.Connection) -> int:
+    """The current database's size on disk, in bytes."""
+    return int(conn.execute("select pg_database_size(current_database())").fetchone()[0])

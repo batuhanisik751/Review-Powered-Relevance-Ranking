@@ -7,11 +7,17 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 from engine.argtypes import count
-from engine.config import ConfigError, load_data_dir, load_json_config, load_settings
-from engine.db import DatabaseUnavailable, MigrationError, connect, migrate
+from engine.config import ConfigError, load_data_dir, load_env, load_json_config, load_settings
+from engine.db import (
+    DatabaseUnavailable,
+    GrantError,
+    MigrationError,
+    connect,
+    database_size,
+    grant_site,
+    migrate,
+)
 from engine.eval import cli as eval_cli
 from engine.index.build import BuildRefused
 from engine.ingest.snapshots import SOURCES
@@ -27,6 +33,11 @@ def _parser() -> argparse.ArgumentParser:
     db = commands.add_parser("db", help="database tasks")
     db_commands = db.add_subparsers(dest="db_command", metavar="<db command>", required=True)
     db_commands.add_parser("migrate", help="apply new files in db/migrations")
+    grant_site_cmd = db_commands.add_parser(
+        "grant-site", help="give the website's role read access and votes (Phase 8)"
+    )
+    grant_site_cmd.add_argument("role", help="the role the site connects as")
+    db_commands.add_parser("size", help="the database's size on disk")
     seed_test = db_commands.add_parser(
         "seed-test", help="load the web tests' seed places (only into a *_test database)"
     )
@@ -117,6 +128,21 @@ def _parser() -> argparse.ArgumentParser:
     which.add_argument("--all", action="store_true", help="every model in config/models.json")
     eval_cli.add_parser(commands)
     return parser
+
+
+def _db_grant_site(role: str) -> int:
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        grant_site(conn, role)
+    print(f"granted {role}: reads every table, adds votes, statement_timeout 3s")
+    return 0
+
+
+def _db_size() -> int:
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        size = database_size(conn)
+        name = conn.execute("select current_database()").fetchone()[0]
+    print(f"{size / 1e6:.0f} MB ({name})")
+    return 0
 
 
 def _db_migrate() -> int:
@@ -360,13 +386,21 @@ def _models_fetch(key: str | None, every: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    load_dotenv()
+    try:
+        load_env()
+    except ConfigError as exc:
+        print(f"engine: {exc}", file=sys.stderr)
+        return 1
     parser = _parser()
     args = parser.parse_args(argv)
     try:
         if args.command is None:
             parser.print_help()
             return 0
+        if args.command == "db" and args.db_command == "grant-site":
+            return _db_grant_site(args.role)
+        if args.command == "db" and args.db_command == "size":
+            return _db_size()
         if args.command == "db" and args.db_command == "migrate":
             return _db_migrate()
         if args.command == "db" and args.db_command == "seed-test":
@@ -400,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "eval":
             return eval_cli.run(args)
         parser.error(f"unknown command {args.command}")
-    except (ConfigError, DatabaseUnavailable, MigrationError, BuildRefused) as exc:
+    except (ConfigError, DatabaseUnavailable, GrantError, MigrationError, BuildRefused) as exc:
         print(f"engine: {exc}", file=sys.stderr)
         return 1
     return 0
