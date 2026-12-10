@@ -3,6 +3,8 @@ import path from "node:path";
 
 import type { NextConfig } from "next";
 
+import models from "../config/models.json";
+
 // The repo root, so the app can read the shared config/*.json files later on.
 const repoRoot = path.join(__dirname, "..");
 
@@ -21,8 +23,28 @@ try {
   console.warn("maplibre worker not copied:", (err as Error).message);
 }
 
+/**
+ * The files of the live model only: the one config/models.json names as default, which
+ * index builds use too. Any other model fetched into web/models (an experiment's) stays
+ * out, or each search function would pass Vercel's 250 MB limit (decision 8.5).
+ */
+export function modelTraceGlob(): string {
+  const live = models.models.find((m) => m.key === models.default);
+  if (!live) throw new Error(`config/models.json: default ${models.default} isn't listed`);
+  return `./models/${live.repo}/**/*`;
+}
+
+/**
+ * Every other model fetched into web/models: lib/embed.ts builds the folder's path from
+ * process.cwd(), so the tracer takes the whole folder. These excludes never match the
+ * live model, so they can't undo its include (Next applies excludes after includes).
+ */
+function otherModelGlobs(): string[] {
+  return models.models.filter((m) => m.key !== models.default).map((m) => `./models/${m.repo}/**/*`);
+}
+
 const EMBEDDING_FILES = [
-  "./models/**/*",
+  modelTraceGlob(),
   "./node_modules/onnxruntime-node/package.json",
   "./node_modules/onnxruntime-node/dist/**/*",
   "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**/*",
@@ -45,6 +67,7 @@ const nextConfig: NextConfig = {
     "/api/v1/search": EMBEDDING_FILES,
     "/search": EMBEDDING_FILES,
   },
+  outputFileTracingExcludes: { "*": otherModelGlobs() },
   turbopack: {
     root: repoRoot,
     rules: {
