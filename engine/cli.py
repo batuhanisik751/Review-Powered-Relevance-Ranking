@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from importlib.metadata import version
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -26,8 +27,13 @@ def _parser() -> argparse.ArgumentParser:
     db = commands.add_parser("db", help="database tasks")
     db_commands = db.add_subparsers(dest="db_command", metavar="<db command>", required=True)
     db_commands.add_parser("migrate", help="apply new files in db/migrations")
-    db_commands.add_parser(
+    seed_test = db_commands.add_parser(
         "seed-test", help="load the web tests' seed places (only into a *_test database)"
+    )
+    seed_test.add_argument(
+        "--seed",
+        type=Path,
+        help="another seed file of the same shape (default: tests/fixtures/search_seed.json)",
     )
     fetch_cmd = commands.add_parser("fetch", help="save a new raw snapshot of each source")
     fetch_cmd.add_argument("--city", required=True, help="city slug from config/cities.json")
@@ -119,15 +125,15 @@ def _db_migrate() -> int:
     return 0
 
 
-def _db_seed_test() -> int:
+def _db_seed_test(seed: Path | None = None) -> int:
     from engine.index.embed import Embedder
-    from engine.seed import seed_test_database
+    from engine.seed import SEED, seed_test_database
     from engine.sources.base import load_city
 
     city = load_city(load_json_config("cities")["cities"][0]["slug"])
     with connect(load_settings().database_url, autocommit=True) as conn:
         embedder = Embedder(load_json_config("models")["default"], load_data_dir() / "models")
-        report = seed_test_database(conn, city, embedder)
+        report = seed_test_database(conn, city, embedder, seed or SEED)
     print(f"seeded {report.places} places, {report.chunks} chunks (version {report.version_id})")
     return 0
 
@@ -347,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "db" and args.db_command == "migrate":
             return _db_migrate()
         if args.command == "db" and args.db_command == "seed-test":
-            return _db_seed_test()
+            return _db_seed_test(args.seed)
         if args.command == "fetch":
             return _fetch(args.city, args.source)
         if args.command == "index" and args.index_command == "build":

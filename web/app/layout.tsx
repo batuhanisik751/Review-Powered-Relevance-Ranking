@@ -4,6 +4,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { Suspense } from "react";
 
 import { LiveFooter } from "@/components/site/LiveFooter";
+import { RouteFocus } from "@/components/site/RouteFocus";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteShell } from "@/components/site/SiteShell";
 
@@ -32,6 +33,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           {children}
         </SiteShell>
+        {/* Reads the URL, so it renders after scripts load; no fallback is needed. */}
+        <Suspense fallback={null}>
+          <RouteFocus />
+        </Suspense>
       </body>
     </html>
   );

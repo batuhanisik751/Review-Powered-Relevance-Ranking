@@ -1,5 +1,7 @@
 import Form from "next/form";
 
+import { SearchButton } from "./SearchButton";
+
 export type FormCity = { slug: string; name: string; coverage: string };
 
 type Props = { q?: string; city?: string; cities: FormCity[] | null };
@@ -43,12 +45,7 @@ export function SearchForm({ q, city, cities }: Props) {
             </select>
           </>
         )}
-        <button
-          type="submit"
-          className="rounded bg-accent px-4 py-2 font-medium text-page hover:bg-accent-text"
-        >
-          Search
-        </button>
+        <SearchButton />
       </div>
       {list.length === 1 && <p className="text-sm text-muted">Search covers {list[0].coverage}.</p>}
     </Form>

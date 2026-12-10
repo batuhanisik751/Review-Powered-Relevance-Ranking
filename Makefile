@@ -5,7 +5,7 @@ SHELL := /bin/bash
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1
 NPM_STAMP := web/node_modules/.package-lock.json
 
-.PHONY: help links setup up down refresh label sample test test-py test-web lint secrets web
+.PHONY: help links setup up down refresh label sample test test-py test-web e2e lint secrets web
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -53,6 +53,13 @@ test-py: links .env
 
 test-web: $(NPM_STAMP) .env
 	cd web && npm run fetch-model && npm test
+
+# The e2e suites run in the installed Google Chrome; PW_CHANNEL= (empty) uses Playwright's
+# own Chromium instead (npx playwright install chromium), as CI does.
+PW_CHANNEL ?= chrome
+
+e2e: $(NPM_STAMP) .env ## Run the browser suites: smoke, accessibility, keyboard (needs make up)
+	cd web && npm run fetch-model && PW_CHANNEL=$(PW_CHANNEL) npm run e2e
 
 lint: links $(NPM_STAMP) ## Lint and format-check Python and TypeScript
 	uv run ruff check .

@@ -1,0 +1,134 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import {
+  AWKWARD_NAME,
+  AWKWARD_PATH,
+  AWKWARD_PATH_NFD,
+  CENTER,
+  LONG_QUERY,
+  TWO_PAGE_QUERY,
+  UNCOVERED_QUERY,
+} from "./fixtures";
+
+// Visible ones only: Next keeps the page you came from in the DOM, hidden, for going back.
+const results = (page: Page) => page.locator("main ol > li[id^='result-']").filter({ visible: true });
+const status = (page: Page, text: string) => page.getByText(text, { exact: false }).filter({ visible: true });
+
+test("search → results → place", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Describe the place you want").fill(TWO_PAGE_QUERY);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=pizza$/);
+  await expect(status(page, "Page 1 of 2 for “pizza”")).toBeVisible();
+  const first = results(page).first().getByRole("heading", { level: 2 }).getByRole("link");
+  const name = (await first.textContent())!.trim();
+  await first.click();
+  await expect(page).toHaveURL(/\/place\//);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+});
+
+test("pagination to page 2", async ({ page }) => {
+  await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
+  await page.getByRole("link", { name: "Next page" }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(status(page, "Page 2 of 2 for “pizza”")).toBeVisible();
+  await expect(page.locator("main ol[start='21']")).toBeVisible();
+  await expect(results(page).first()).toHaveAttribute("id", "result-21");
+});
+
+test("uncovered city message", async ({ page }) => {
+  await page.goto(`/search?q=${encodeURIComponent(UNCOVERED_QUERY)}`);
+  await expect(page.getByRole("heading", { name: "Not covered yet" })).toBeVisible();
+  await expect(results(page)).toHaveCount(0);
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("JavaScript-disabled search works", async ({ page }) => {
+    // Phone width, where the map's "Show map" button would show if it were rendered.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/");
+    await page.getByLabel("Describe the place you want").fill(TWO_PAGE_QUERY);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/search\?q=pizza$/);
+    await expect(results(page)).toHaveCount(20);
+    // Location, votes and the map need JavaScript, so none of their controls show.
+    await expect(page.getByRole("button", { name: "Use my location" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Good match" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /map/i })).toHaveCount(0);
+    await page.getByRole("link", { name: "Next page" }).click();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(results(page).first()).toHaveAttribute("id", "result-21");
+  });
+});
+
+test("location denied keeps city results", async ({ page }) => {
+  await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
+  await expect(results(page)).toHaveCount(20);
+  await page.getByRole("button", { name: "Use my location" }).click();
+  await expect(page.getByText("Location is off, so these results are for the whole city.")).toBeVisible();
+  await expect(results(page)).toHaveCount(20);
+});
+
+test.describe("with location allowed", () => {
+  test.use({ permissions: ["geolocation"], geolocation: CENTER });
+
+  test("location allowed posts without lat in the URL", async ({ page }) => {
+    const urls: string[] = [];
+    const bodies: string[] = [];
+    page.on("request", (r) => {
+      urls.push(r.url());
+      if (r.method() === "POST" && r.url().includes("/api/v1/search")) bodies.push(r.postData() ?? "");
+    });
+    await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
+    await page.getByRole("button", { name: "Use my location" }).click();
+    await expect(page.getByText("These results now use your location.")).toBeVisible();
+    expect(bodies).toHaveLength(1);
+    expect(JSON.parse(bodies[0])).toMatchObject({ lat: CENTER.latitude, lon: CENTER.longitude });
+    for (const url of [...urls, page.url()]) {
+      expect(url).not.toMatch(/[?&](lat|lon)=/);
+      expect(url).not.toContain("42.358");
+    }
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie)).not.toContain("42.358");
+  });
+});
+
+test("tile failure shows map unavailable", async ({ page }) => {
+  await page.route("https://tiles.openfreemap.org/**", (route) => route.fulfill({ status: 503, body: "" }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
+  await expect(page.getByText("Map unavailable. The same places are in the list.")).toBeVisible();
+  await expect(results(page)).toHaveCount(20);
+});
+
+test("no sideways scroll at 375 px", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  for (const path of [
+    "/",
+    `/search?q=${encodeURIComponent(LONG_QUERY)}`,
+    `/search?q=${TWO_PAGE_QUERY}`,
+    AWKWARD_PATH,
+    "/how-it-works",
+    "/about",
+    "/nowhere",
+  ]) {
+    await page.goto(path);
+    const [scroll, client] = await page.evaluate(() => [
+      document.documentElement.scrollWidth,
+      document.documentElement.clientWidth,
+    ]);
+    expect(scroll, path).toBeLessThanOrEqual(client);
+  }
+});
+
+test("awkward key opens", async ({ page }) => {
+  await page.goto("/search?q=almond+croissant+bakery");
+  await page.getByRole("link", { name: AWKWARD_NAME }).first().click();
+  await expect(page).toHaveURL(new RegExp(`${AWKWARD_PATH.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(AWKWARD_NAME);
+  await expect(page.getByRole("article").getByText("croissants, almond cake and espresso")).toBeVisible();
+  // The same key with decomposed accents resolves too.
+  await page.goto(AWKWARD_PATH_NFD);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(AWKWARD_NAME);
+});

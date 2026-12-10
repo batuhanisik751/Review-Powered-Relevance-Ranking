@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
 
 import type { SiteSearch } from "@/lib/site/data";
+import { useHydrated } from "@/lib/site/hydrated";
 
 const MapView = dynamic(() => import("./MapView"), {
   ssr: false,
@@ -34,11 +35,13 @@ type Props = {
 
 /**
  * The results on a map, pins numbered as the list is. Beside the list on wide screens;
- * on phones behind "Show map", so tiles load only when asked for. It takes the results
- * only: the visitor's position never reaches the map.
+ * on phones behind "Show map", so tiles load only when asked for. Without JavaScript there
+ * is no map and no button. It takes the results only: the visitor's position never
+ * reaches the map.
  */
 export function ResultsMap({ results, first }: Props) {
   const wide = useWide();
+  const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const id = useId();
   const pins = useMemo(
@@ -50,15 +53,17 @@ export function ResultsMap({ results, first }: Props) {
   const show = wide || open;
   return (
     <div className="space-y-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((o) => !o)}
-        className="rounded border border-field px-3 py-1.5 text-sm hover:border-accent lg:hidden"
-      >
-        {open ? "Hide map" : "Show map"}
-      </button>
+      {hydrated && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((o) => !o)}
+          className="rounded border border-field px-3 py-1.5 text-sm hover:border-accent lg:hidden"
+        >
+          {open ? "Hide map" : "Show map"}
+        </button>
+      )}
       <div id={id} hidden={!show} className="h-72 lg:h-[calc(100vh-6rem)]">
         {show && <MapView label="Map of these results" pins={pins} />}
       </div>

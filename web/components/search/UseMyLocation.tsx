@@ -1,24 +1,15 @@
 "use client";
 
-import { type ReactNode, useReducer, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useReducer, useRef } from "react";
 
 import { HintLines } from "@/components/results/HintLines";
 import { ResultCard } from "@/components/results/ResultCard";
 import { ResultsWithMap } from "@/components/results/ResultsWithMap";
 import { MAX_WINDOW } from "@/lib/search/limits";
 import { LOCATION_PRIVACY } from "@/lib/site/copy";
+import { useHydrated } from "@/lib/site/hydrated";
 import { type Coords, locationReducer, locationStatus, searchMore, searchNearMe } from "@/lib/site/location";
 
-const noSubscribe = () => () => {};
-
-/** False in the server's HTML and while hydrating, then true: the button needs scripts. */
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    noSubscribe,
-    () => true,
-    () => false,
-  );
-}
 
 type Props = {
   q: string;

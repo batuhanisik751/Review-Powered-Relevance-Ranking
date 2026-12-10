@@ -25,11 +25,14 @@ make refresh # download Boston's data, build a new index, gate it on the eval, s
 make sample  # 10 random places next to the source records they came from (SEED=n for others)
 make label   # grade pooled search results for the eval (resumable; see Evaluation)
 make test    # Python and web tests
+make e2e     # browser suites: smoke, accessibility (axe) and keyboard, on a production build
 make web     # Next.js dev server on :3000 (the API: docs/API.md; GET /api/v1/health checks it)
 make down    # stop Postgres
 ```
 
 Other targets: `make setup` (install everything), `make lint`, `make secrets` (gitleaks over the full git history) and `make help`.
+
+`make e2e` needs `make up` and runs in your installed Google Chrome; `make e2e PW_CHANNEL=` uses Playwright's own Chromium instead (`cd web && npx playwright install chromium` first). It makes a database `rprr_web_e2e_test` from the made-up places in `tests/fixtures/e2e_seed.json`, builds the site and serves it on 127.0.0.1:3231. `cd web && npm run e2e:screenshots` saves every page at 1280 px and 375 px to `web/e2e/screenshots/`.
 
 `make refresh` downloads about 400 MB the first time (the Massachusetts OpenStreetMap extract and the MiniLM model) into `data/`, then only what changed; after that a refresh takes about a minute. Fetching Wikivoyage needs `WIKIMEDIA_CONTACT` in `.env` (see `.env.example`). The other models in `config/models.json` download with `uv run engine models fetch --all`; tests that need a model skip until it is there.
 

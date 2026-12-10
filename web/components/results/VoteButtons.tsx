@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { sendVote } from "@/lib/site/client";
+import { useHydrated } from "@/lib/site/hydrated";
 
 type Vote = "up" | "down";
 export type VoteState =
@@ -63,10 +64,14 @@ export function VoteView({ state, onVote }: { state: VoteState; onVote: (v: Vote
   );
 }
 
-/** Votes on a result (decision 6.1). None when the search gave no token: votes are off. */
+/**
+ * Votes on a result (decision 6.1). None when the search gave no token (votes are off),
+ * and none until scripts run: a vote is sent with fetch.
+ */
 export function VoteButtons({ q, place, token }: { q: string; place: string; token: string | null }) {
   const [state, setState] = useState<VoteState>({ kind: "idle" });
-  if (!token) return null;
+  const hydrated = useHydrated();
+  if (!token || !hydrated) return null;
   const vote = async (v: Vote) => {
     setState({ kind: "sending", vote: v });
     setState(await castVote({ q, place, vote: v, token }));

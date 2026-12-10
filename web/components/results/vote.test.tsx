@@ -15,8 +15,12 @@ describe("VoteButtons", () => {
     expect(html(<VoteButtons q="pizza" place="osm:node/1" token={null} />)).toBe("");
   });
 
+  it("renders nothing in the server's HTML even with a token: votes need scripts", () => {
+    expect(html(<VoteButtons q="pizza" place="osm:node/1" token={"t".repeat(22)} />)).toBe("");
+  });
+
   it('buttons are labelled "Good match" and "Not a match" with aria-pressed', () => {
-    const out = html(<VoteButtons q="pizza" place="osm:node/1" token={"t".repeat(22)} />);
+    const out = html(<VoteView state={{ kind: "idle" }} onVote={noop} />);
     expect(out).toMatch(/<button[^>]*type="button"[^>]*aria-pressed="false"[^>]*>Good match<\/button>/);
     expect(out).toMatch(/<button[^>]*type="button"[^>]*aria-pressed="false"[^>]*>Not a match<\/button>/);
   });
