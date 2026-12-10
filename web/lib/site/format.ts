@@ -1,5 +1,6 @@
 // Small formatting helpers the pages share.
 
+import attributesJson from "../../../config/attributes.json";
 import sourcesJson from "../../../config/sources.json";
 
 const NAMES: Record<string, string> = Object.fromEntries(
@@ -23,4 +24,41 @@ export function formatDay(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return iso;
   return DAY.format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))));
+}
+
+function sentence(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// An attribute's words when the place has it, as config/attributes.json gives them.
+const ATTRIBUTE_WORDS: Record<string, string> = Object.fromEntries(
+  attributesJson.attributes.map((a) => {
+    const words: Partial<Record<string, string>> = a.words;
+    return [a.key, words.true ?? words.yes ?? a.key];
+  }),
+);
+
+/** "outdoor_seating" -> "Outdoor seating", in config/attributes.json's words. */
+export function attributeLabel(key: string): string {
+  return sentence(ATTRIBUTE_WORDS[key] ?? key.replace(/_/g, " "));
+}
+
+/** The first three distinct categories, readable: "Pizza restaurant, restaurant, pizza". */
+export function formatCategories(categories: string[]): string {
+  const words = [...new Set(categories.map((c) => c.replace(/_/g, " ").trim()).filter(Boolean))];
+  return sentence(words.slice(0, 3).join(", "));
+}
+
+/** Under 1 km in metres, rounded to 50 m ("350 m"); otherwise one decimal ("2.4 km"). */
+export function formatDistance(km: number): string {
+  const m = Math.round((km * 1000) / 50) * 50;
+  if (m < 1000) return `${Math.max(m, 50)} m`;
+  return `${km.toFixed(1)} km`;
+}
+
+const LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
+
+/** ["a", "b", "c"] -> "a, b, and c". */
+export function formatList(items: string[]): string {
+  return LIST.format(items);
 }
