@@ -86,7 +86,7 @@ Actions → Refresh → Run workflow, on `main`, or from the repo folder:
 gh workflow run refresh.yml --ref main --repo batuhanisik751/Review-Powered-Relevance-Ranking
 ```
 
-Two runs never overlap: a second one waits for the first (the workflow's concurrency group, and the build's lock in the database). A second run on the same day replaces the CSV in that day's `data-<date>` release.
+Two workflow runs never overlap: a second one waits for the first (the workflow's concurrency group). A refresh from the Mac (`make refresh-remote`) isn't in that group, and the database lock only keeps two builds, or two switches, from running at the same moment, not a whole refresh. So a Mac run during a workflow run can drop the workflow's new version or switch to it before its gate. Check that no Refresh run is in progress first: `gh run list --workflow refresh.yml --limit 1 --repo batuhanisik751/Review-Powered-Relevance-Ranking`. A second run on the same day replaces the CSV in that day's `data-<date>` release.
 
 ### When it fails
 
@@ -98,7 +98,7 @@ A failed refresh changes nothing visitors see: the live version stays live, and 
 - **The build refused the data.** A source gave no places, or the new version has more than 20% fewer places than the live one (`MIN_KEEP`, `engine/index/build.py`). Usually a source's bad month; wait for its next release. If the drop is real, build by hand with `--force`.
 - **The database would be too big.** The build stops if the database would pass 700 MB during the build (Neon Free allows 1 GB, decision 8.4). Check `ENV_FILE=.env.neon uv run engine db size`.
 - **The gate refused the build** (once the eval queries are frozen). Its dev nDCG@10 fell more than the gate allows; the step prints by how much. Look at what changed in the sources before forcing anything.
-- **The export or release step failed** after the switch. The new data is live, and only the CSV is missing; run the whole refresh again by hand.
+- **The export or release step failed** after the switch. The new data is live, and only the CSV is missing. A rerun builds again, and a build first drops the version kept for rollback, so after it last month's data is gone. Check the new data first (the site, or `make e2e-deployed`). If it's wrong, roll it back (below) before you run the refresh again by hand.
 
 A refused or failed version needs no cleanup: the next build drops it.
 
@@ -108,7 +108,9 @@ Each build starts by dropping the retired version, so after a failed refresh the
 
 ### The data
 
-One previous version is kept after each switch, until the next build starts (decision 8.6). If a refresh made search worse:
+One previous version is kept after each switch, until the next build starts (decision 8.6). The site ships only the default embedding model in `config/models.json` (decision 8.5). A version built with another model can't be searched by meaning, so rolling back across a model change leaves search keyword-only ("Showing keyword matches only right now."), and the health check doesn't notice. Roll the code back too (below), or refresh. For the same reason, a change of the default model is merged and refreshed together.
+
+If a refresh made search worse:
 
 ```bash
 ENV_FILE=.env.neon uv run engine index rollback
