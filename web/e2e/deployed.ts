@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
 
-import type { APIRequestContext, BrowserContext } from "@playwright/test";
+import type { APIRequestContext, APIResponse, BrowserContext } from "@playwright/test";
 
 import { sitePlacePath } from "../lib/site/paths";
 import { AWKWARD_PATH, TWO_PAGE_QUERY } from "./fixtures";
@@ -48,13 +48,26 @@ export async function bypassSiteOnly(context: BrowserContext, target: DeployedTa
 /**
  * A place page to visit: the first result of a pizza search on a deployed site, whose data
  * isn't the e2e seed; the seed's awkward key locally.
+ *
+ * The request carries the secret, so it follows no redirect (Playwright would send the
+ * header on to the next host), and a failure's message has the secret taken out: Playwright
+ * prints every request header in a failed request's call log.
  */
-export async function placePath(request: APIRequestContext): Promise<string> {
-  const target = deployedTarget();
+export async function placePath(
+  request: APIRequestContext,
+  target: DeployedTarget | null = deployedTarget(),
+): Promise<string> {
   if (!target) return AWKWARD_PATH;
-  const res = await request.get(`${target.baseURL}/api/v1/search?q=${TWO_PAGE_QUERY}`, {
-    headers: { [BYPASS_HEADER]: target.secret },
-  });
+  let res: APIResponse;
+  try {
+    res = await request.get(`${target.baseURL}/api/v1/search?q=${TWO_PAGE_QUERY}`, {
+      headers: { [BYPASS_HEADER]: target.secret },
+      maxRedirects: 0,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`a place to visit: the search failed: ${message.replaceAll(target.secret, "[secret]")}`);
+  }
   if (!res.ok()) throw new Error(`a place to visit: the search answered HTTP ${res.status()}`);
   const first = (await res.json()).results?.[0];
   if (!first?.key) throw new Error("a place to visit: the search returned no places");
