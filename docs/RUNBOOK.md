@@ -38,3 +38,22 @@ The database is a Neon project in the owner's existing org, on the Free plan (de
    - The database must stay under 700 MB.
 
 **Status:** the project and the site's role were made on 2026-12-09 (steps 1 and 3). First load on 2026-12-10 with `make refresh-remote`: about 2 minutes, 8,013 places, index version 1 live, 49 MB during the build and 52 MB at rest; the gate was skipped because the eval queries aren't frozen yet.
+
+## First setup: the site on Vercel
+
+The site is the Vercel project `bostonbites` on the Hobby plan, gated behind Vercel login until launch (decisions 8.2 and 8.8).
+
+1. **The project.** `vercel project add bostonbites` creates it without deploying. Its settings, made through `vercel api` on 2026-12-10:
+   - Root Directory `web`, with files outside it readable (the site reads `../config/models.json`);
+   - framework Next.js, Node 22 (as `web/.nvmrc` and CI);
+   - Vercel Authentication on **All Deployments**, production included;
+   - one firewall rule: `/search`, `/api/v1/search` and `/api/v1/feedback`, 100 requests per 60 s per IP, answered with 429.
+2. **The site role's password.** Make one in your own terminal with `openssl rand -hex 24`, keep it in your password manager, and run `ALTER ROLE bostonbites_site WITH PASSWORD '<the password>';` in Neon's SQL Editor.
+3. **Environment variables** (Vercel → the project → **Environment Variables** in the sidebar), each with Type **Secret**, so the value can't be read back (Vercel's docs, updated 2026-08-28, renamed Sensitive to Secret):
+   - `DATABASE_URL`, for Production and Preview: `postgresql://bostonbites_site:<the password>@<pooled host>/neondb?sslmode=verify-full`. The pooled host is the endpoint's host with `-pooler` after its first part (Neon's Connect dialog shows it with pooling on). `verify-full` checks Neon's certificate and stops a warning from `pg`.
+   - `FEEDBACK_SECRET`, for **Production only**, so previews can't record votes: the output of `openssl rand -hex 32`.
+4. **The bypass secret for automated tests.** Vercel → the project → Settings → Deployment Protection → Protection Bypass for Automation: add a secret. Put it in `.env.deploy` after `VERCEL_AUTOMATION_BYPASS_SECRET=`, and in GitHub with `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET --repo batuhanisik751/Review-Powered-Relevance-Ranking`, which asks for the value.
+5. **Git.** Connect the GitHub repository last, once steps 2–4 are done, so the first build already has its settings. Done on 2026-12-10 with `vercel git connect <repo URL> --cwd <a scratch folder holding .vercel/project.json>`, which links without adding a `.vercel` folder to the repository; the production branch is `main`, and connecting deployed nothing.
+6. **The first build.** A new project's first deployment is always production, whatever the branch (Vercel's docs), so the first push of `phase-8` on 2026-12-10 went to production, behind the gate. To check a deployment: without the bypass secret, `/` must answer 302 to Vercel's login; with the `x-vercel-protection-bypass` header, `/api/v1/health?db=1` must answer 200 with the live `indexVersion`, and a search must return places. A vote with a made-up token must get 422.
+
+Neon's pooler accepts a client's `statement_timeout` startup setting but ignores it (measured 2026-12-10: `show statement_timeout` gave 0 through the pooler). The site's 3 s limit therefore comes from the role itself (`engine db grant-site`), which Postgres applies when the pooler logs in as `bostonbites_site`.
