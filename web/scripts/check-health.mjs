@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The daily health check (.github/workflows/health.yml): the site, its database, the data's
-// age and the gate, seen from outside. It fails with the problems listed, and GitHub emails
-// the owner. The bypass secret goes only to SITE_URL's own origin, and no redirect is
+// age, whether search can use the live version's model, and the gate, seen from outside.
+// It fails with the problems listed, and GitHub emails the owner. The bypass secret goes only to SITE_URL's own origin, and no redirect is
 // followed, so it can't travel on to another host.
 //
 //   SITE_URL=https://… SITE_GATED=true VERCEL_AUTOMATION_BYPASS_SECRET=… node scripts/check-health.mjs
@@ -55,6 +55,12 @@ export function assessHealth(input, today, opts) {
   } else if (db.body.db !== "ok") {
     problems.push(`the database is down: /api/v1/health?db=1 said db ${JSON.stringify(db.body.db)}`);
   } else {
+    if (db.body.search === "keyword_only") {
+      problems.push(
+        `search is keyword-only: the live index was built with ${db.body.embedModel}, which this deployment ` +
+          `doesn't ship (roll back the code too, or refresh; RUNBOOK "The data")`,
+      );
+    }
     const dates = Object.entries(isObject(db.body.dataAsOf) ? db.body.dataAsOf : {});
     if (dates.length === 0) {
       problems.push("/api/v1/health?db=1 gave no data dates");

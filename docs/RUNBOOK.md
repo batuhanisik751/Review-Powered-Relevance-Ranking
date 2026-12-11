@@ -112,7 +112,7 @@ Each build starts by dropping the retired version, so after a failed refresh the
 
 ### The data
 
-One previous version is kept after each switch, until the next build starts (decision 8.6). The site ships only the default embedding model in `config/models.json` (decision 8.5). A version built with another model can't be searched by meaning, so rolling back across a model change leaves search keyword-only ("Showing keyword matches only right now."), and the health check doesn't notice. Roll the code back too (below), or refresh. For the same reason, a change of the default model is merged and refreshed together.
+One previous version is kept after each switch, until the next build starts (decision 8.6). The site ships only the default embedding model in `config/models.json` (decision 8.5). A version built with another model can't be searched by meaning, so rolling back across a model change leaves search keyword-only ("Showing keyword matches only right now."), and the health check fails with "search is keyword-only". Roll the code back too (below), or refresh. For the same reason, a change of the default model is merged and refreshed together.
 
 If a refresh made search worse:
 
@@ -137,6 +137,7 @@ After a rollback, Vercel stops assigning the production domain to new deployment
 - `/` without the bypass secret must not answer 2xx while the repository variable `SITE_GATED` is `true`. At launch, set it to `false`; from then on `/` must answer 200.
 - `/api/v1/health`, with the bypass header, must answer `"status": "ok"`.
 - `/api/v1/health?db=1` must reach the database, and the oldest source's data must be under 62 days old: two missed monthly refreshes (decision 8.9).
+- `/api/v1/health?db=1` must say `"search": "hybrid"`: the live version's embedding model ships with this deployment.
 
 Its settings are the repository variables `SITE_URL` and `SITE_GATED` and the secret `VERCEL_AUTOMATION_BYPASS_SECRET`. The secret goes only to `SITE_URL`'s own address, and the check follows no redirect.
 
@@ -146,6 +147,7 @@ A failed run lists its problems at the top of the run, and GitHub emails it like
 - **"the bypass secret didn't get past the gate"**: the secret in GitHub no longer matches Vercel's. See Rotating secrets.
 - **"the site is down"**: look at the latest production deployment in Vercel. If a merge caused it, roll the code back.
 - **"the database is down"**: look at the project in Neon's console. At a Free limit Neon suspends the compute (decision 8.4).
+- **"search is keyword-only"**: the live index was built with a model this deployment doesn't ship, usually after a rollback across a model change. Roll the code back to match, or refresh (see The data).
 - **"the data is N days old"**: the refresh hasn't succeeded for two months. Look at the Refresh runs, and whether the workflow is still enabled.
 
 Each check wakes the database for about 5 minutes, about 0.02 CU-hours: some 0.65 a month of Neon Free's 100 (decision 8.9). On days 1 to 3 of each month the same workflow also opens the issue "Monthly cost audit (YYYY-MM)", once per month.
