@@ -2,13 +2,17 @@
 // How big each server route's function would be: its own file plus every file its
 // .nft.json trace lists, each counted once. Vercel limits a function to 250 MB
 // uncompressed (decision 8.5), so CI runs this after the build and fails over the limit.
+// It also fails when it finds no traces, or none for a route that must have one (the
+// search routes, which carry the model), since then it has measured nothing that matters.
 //
 //   node scripts/function-size.mjs [--dir .next/server/app] [--limit-mb 250]
+//                                  [--require search/page,api/v1/search/route]
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const NFT = ".nft.json";
+const REQUIRED = "search/page,api/v1/search/route";
 
 function* nftFiles(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -47,13 +51,20 @@ function main(argv) {
     return 2;
   }
   const sizes = routeSizes(realpathSync(dir));
+  if (sizes.length === 0) {
+    console.error(`no .nft.json traces under ${dir}; did the build run with output tracing?`);
+    return 2;
+  }
+  const required = arg("--require", REQUIRED).split(",").filter(Boolean);
+  const missing = required.filter((route) => !sizes.some((s) => s.route === route));
+  for (const route of missing) console.error(`${route} has no trace under ${dir}, so its size is unknown`);
   const mb = (bytes) => (bytes / 1e6).toFixed(1);
   for (const { route, bytes } of sizes.slice(0, 8)) console.log(`${mb(bytes).padStart(7)} MB  ${route}`);
   const over = sizes.filter((s) => s.bytes > limitMb * 1e6);
   for (const { route, bytes } of over) {
     console.error(`${route} is ${mb(bytes)} MB, over the ${limitMb} MB function limit`);
   }
-  return over.length > 0 ? 1 : 0;
+  return over.length > 0 || missing.length > 0 ? 1 : 0;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
