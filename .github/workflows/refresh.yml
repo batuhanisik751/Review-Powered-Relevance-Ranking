@@ -32,8 +32,10 @@ jobs:
       WIKIMEDIA_CONTACT: https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking
       HF_HUB_DISABLE_TELEMETRY: "1"
     # This job holds the database owner's password, so: actions pinned by commit, no token
-    # left in .git, and DATABASE_URL only on the steps that use the database (npm ci runs
-    # packages' install scripts and never sees it).
+    # left in .git, and DATABASE_URL only on the steps that use the database, so it isn't
+    # in the environment of npm ci, which runs packages' install scripts. That's not a
+    # wall: those scripts run earlier in the same job and could change files a later step
+    # runs. What guards against that is the lockfile, whose hashes npm ci checks.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
