@@ -3,7 +3,7 @@ import pytest
 from engine.cli import main
 from engine.db import MigrationError, connect, migrate
 
-TABLES = {"source", "index_version", "place", "chunk", "place_source", "feedback"}
+TABLES = {"source", "index_version", "place", "chunk", "place_source", "feedback", "search_budget"}
 
 
 def test_migrate_is_idempotent(fresh_db_url):
@@ -14,6 +14,7 @@ def test_migrate_is_idempotent(fresh_db_url):
             "0003_chunk_sources.sql",
             "0004_experiment_versions.sql",
             "0005_feedback.sql",
+            "0006_search_budget.sql",
         ]
         assert migrate(conn) == []
         tables = {

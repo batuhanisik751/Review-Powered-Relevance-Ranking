@@ -139,7 +139,7 @@ def _parser() -> argparse.ArgumentParser:
 def _db_grant_site(role: str) -> int:
     with connect(load_settings().database_url, autocommit=True) as conn:
         grant_site(conn, role)
-    print(f"granted {role}: reads every table, adds votes, statement_timeout 3s")
+    print(f"granted {role}: reads every table, adds votes, counts searches, statement_timeout 3s")
     return 0
 
 

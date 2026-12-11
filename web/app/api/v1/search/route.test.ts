@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import type { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
-import { CDN_HOUR, NO_STORE } from "@/lib/api/cache";
+import { CDN_FIVE_MIN, CDN_HOUR, NO_STORE } from "@/lib/api/cache";
 import { MAX_Q_CHARS } from "@/lib/api/schemas";
 import { voteToken } from "@/lib/api/vote";
 import { createPool } from "@/lib/db";
@@ -78,6 +78,18 @@ const center = { lat: 42.3588336, lon: -71.0578303 };
 const weights = encodeURIComponent(JSON.stringify({ dist: 0, rel: 2 }));
 
 describe("GET /api/v1/search", () => {
+  it("a keyword-only answer is cached for 5 minutes, so full search is soon back", async () => {
+    // A spent budget or a model that can't load: either way the answer is degraded, and
+    // must not outlive the cause by an hour.
+    state.embed = () => Promise.reject(new Error("model files missing"));
+    const degraded = await get("q=slice+pizza");
+    expect(degraded.status).toBe(200);
+    expect(degraded.body.hints).toContain("lexical_only");
+    expect(degraded.cache).toBe(CDN_FIVE_MIN);
+    state.embed = undefined;
+    expect((await get("q=slice+pizza")).cache).toBe(CDN_HOUR);
+  });
+
   it("production refuses eval params in a URL and ignores them in a body", async () => {
     vi.stubEnv("EVAL_MODE", "");
     for (const query of ["q=pizza&mode=dense", `q=pizza&weights=${weights}`, "q=pizza&indexVersion=999999"]) {
@@ -280,14 +292,6 @@ describe("GET /api/v1/search", () => {
     state.db = empty;
     expect((await get("q=pizza")).cache).toBe(NO_STORE); // 503
     state.db = seeded;
-    // A degraded answer (keyword search only, after the query couldn't be embedded).
-    state.embed = async () => {
-      throw new Error("model files missing");
-    };
-    const degraded = await get("q=pizza");
-    expect(degraded.status).toBe(200);
-    expect(degraded.body.hints).toContain("lexical_only");
-    expect(degraded.cache).toBe(NO_STORE);
   }, 30_000);
 
   it("odd input never gives a 500", async () => {
