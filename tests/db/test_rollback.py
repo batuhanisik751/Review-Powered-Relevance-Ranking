@@ -94,3 +94,28 @@ def test_rollback_command(conn, fresh_db_url, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert f"index version {first.version_id} is live again" in out
     assert f"version {second.version_id} is kept" in out
+
+
+def test_rollback_command_says_what_another_rollback_does(conn, fresh_db_url, monkeypatch, capsys):
+    """Rollback swaps the live and kept versions, so the second one goes back, not forward
+    (checklist E73)."""
+    from engine.cli import main
+
+    first = build_index(conn, BOSTON, sample_places(), FakeEmbedder())
+    second = build_index(conn, BOSTON, sample_places("b"), FakeEmbedder())
+    monkeypatch.setenv("DATABASE_URL", fresh_db_url)
+
+    assert main(["index", "rollback"]) == 0
+    out = capsys.readouterr().out
+    assert (
+        f"index version {first.version_id} is live again; version {second.version_id} is kept, "
+        f"so another rollback switches back to it" in out
+    )
+
+    assert main(["index", "rollback"]) == 0
+    out = capsys.readouterr().out
+    assert (
+        f"index version {second.version_id} is live again; version {first.version_id} is kept, "
+        f"so another rollback switches back to it" in out
+    )
+    assert "forward" not in out

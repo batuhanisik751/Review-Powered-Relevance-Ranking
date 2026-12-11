@@ -249,7 +249,7 @@ def _index_rollback() -> int:
         live = rollback(conn)
     print(
         f"index version {live} is live again; version {before[0]} is kept, "
-        "so a second rollback goes forward to it"
+        "so another rollback switches back to it"
     )
     return 0
 
