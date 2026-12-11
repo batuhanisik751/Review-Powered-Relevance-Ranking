@@ -1,6 +1,8 @@
 import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
+import { rolledBack } from "../../tests/rolled-back";
+
 import { createPool } from "@/lib/db";
 
 import { loadCities, loadMetrics, loadPlace, PAGE_SIZE } from "./data";
@@ -82,22 +84,20 @@ describe("loadPlace", () => {
   });
 
   it("moves a merged key to its place's page", async () => {
-    const { rows } = await seeded.query(
-      "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
-        "and v.status = 'live' where p.key = 'overture:seed-pizza'",
-    );
-    await seeded.query(
-      "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', 'node/43')",
-      [rows[0].id, rows[0].index_version],
-    );
-    try {
-      expect(await loadPlace(["osm:node", "43"], { db: seeded })).toEqual({
+    await rolledBack(seeded, async (db) => {
+      const { rows } = await db.query(
+        "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
+          "and v.status = 'live' where p.key = 'overture:seed-pizza'",
+      );
+      await db.query(
+        "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', 'node/43')",
+        [rows[0].id, rows[0].index_version],
+      );
+      expect(await loadPlace(["osm:node", "43"], { db })).toEqual({
         kind: "moved",
         to: "/place/overture:seed-pizza",
       });
-    } finally {
-      await seeded.query("delete from place_source where source_id = 'osm' and source_place_id = 'node/43'");
-    }
+    });
   });
 
   it("is missing for an unknown key or one that isn't a key", async () => {
