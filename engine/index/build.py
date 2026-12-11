@@ -239,8 +239,12 @@ def build_index(
     conn.execute("select pg_advisory_lock(%s)", (BUILD_LOCK,))
     try:
         # An experiment build keeps a finished version that waits for the gate and promote.
-        leftovers = "delete from index_version where status = 'building'" + (
-            " and not coalesce(sources -> 'complete' = 'true', false)" if experiment else ""
+        # The version kept for rollback (decision 8.6) goes too, so a build never holds
+        # more than two versions (live and the new one), as before rollback existed.
+        leftovers = (
+            "delete from index_version where status = 'retired' or (status = 'building'"
+            + (" and not coalesce(sources -> 'complete' = 'true', false)" if experiment else "")
+            + ")"
         )
         if conn.execute(leftovers).rowcount:
             _vacuum(conn)
@@ -323,13 +327,56 @@ def build_index(
 
 
 def _switch(conn: Connection, version: int, fetched_at: dict[str, str]) -> None:
-    """Make version live in one transaction, drop the old one, record fetch times."""
+    """Make version live in one transaction and record its fetch times. The old live
+    version is kept as 'retired' for `engine index rollback` until the next build starts
+    (decision 8.6); any older retired one is dropped, so at most one is kept."""
     with conn.transaction():
+        conn.execute("delete from index_version where status = 'retired'")
         conn.execute("update index_version set status = 'retired' where status = 'live'")
         conn.execute("update index_version set status = 'live' where id = %s", (version,))
-        conn.execute("delete from index_version where status = 'retired'")
-        for source, when in fetched_at.items():
-            conn.execute("update source set fetched_at = %s where id = %s", (when, source))
+        _record_fetch_times(conn, fetched_at)
+
+
+def _record_fetch_times(conn: Connection, fetched_at: dict[str, str]) -> None:
+    for source, when in fetched_at.items():
+        conn.execute("update source set fetched_at = %s where id = %s", (when, source))
+
+
+def rollback(conn: Connection) -> int:
+    """Switch the retired version (the one live before the last switch) back live, and
+    keep the one it replaces as retired, so a second rollback goes forward again. The
+    sources' fetch times follow the version that is live. Returns the new live id.
+
+    conn must be in autocommit mode, like promote; holds the build lock.
+    """
+    if not conn.autocommit:
+        raise ValueError("rollback needs a connection with autocommit=True")
+    conn.execute("select pg_advisory_lock(%s)", (BUILD_LOCK,))
+    try:
+        rows = dict(
+            conn.execute(
+                "select status, id from index_version where status in ('live', 'retired')"
+            ).fetchall()
+        )
+        if "retired" not in rows or "live" not in rows:
+            raise BuildRefused(
+                "no previous version to roll back to: one is kept only after a switch, "
+                "until the next build starts"
+            )
+        live, back = int(rows["live"]), int(rows["retired"])
+        with conn.transaction():
+            # One live row at a time (index_version_one_live), so the old one steps aside.
+            conn.execute("update index_version set status = 'building' where id = %s", (live,))
+            conn.execute("update index_version set status = 'live' where id = %s", (back,))
+            conn.execute("update index_version set status = 'retired' where id = %s", (live,))
+            row = conn.execute(
+                "select sources -> 'fetched_at' from index_version where id = %s", (back,)
+            ).fetchone()
+            _record_fetch_times(conn, row[0] or {})
+    finally:
+        with contextlib.suppress(Exception):
+            conn.execute("select pg_advisory_unlock(%s)", (BUILD_LOCK,))
+    return back
 
 
 def promote(conn: Connection, version: int | None = None) -> int:

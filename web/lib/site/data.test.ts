@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createPool } from "@/lib/db";
 
-import { loadCities, loadMetrics, loadPlace, loadSearch, PAGE_SIZE } from "./data";
+import { loadCities, loadMetrics, loadPlace, PAGE_SIZE } from "./data";
+import { loadSearch } from "./search-data";
 
 // The seeded rprr_web_test database (tests/global-setup.ts); `down` is a port nothing
 // listens on, so every query fails as an unavailable database does.

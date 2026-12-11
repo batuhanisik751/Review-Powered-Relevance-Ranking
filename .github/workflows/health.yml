@@ -1,0 +1,88 @@
+name: Health
+
+# The daily health check (decision 8.9, docs/RUNBOOK.md): the site, its database, the data's
+# age and the gate, seen from outside (web/scripts/check-health.mjs). A failed run makes
+# GitHub email the owner. Early each month it also opens the cost-audit issue.
+#
+# Off the hour: GitHub says the schedule event "can be delayed during periods of high loads",
+# and "High load times include the start of every hour."
+on:
+  schedule:
+    - cron: "17 12 * * *"
+  workflow_dispatch:
+    inputs:
+      audit_issue:
+        description: "Also open this month's cost-audit issue now (if there isn't one)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: health
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    if: github.repository == 'batuhanisik751/Review-Powered-Relevance-Ranking'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+      # The script needs no packages. It sends the bypass secret only to SITE_URL's own
+      # origin and follows no redirect, so the secret can't travel on to another host.
+      - name: Check the site
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_GATED: ${{ vars.SITE_GATED }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: node web/scripts/check-health.mjs
+
+  # On days 1 to 3, so a dropped scheduled run doesn't skip a month; the month in the title
+  # keeps a later run from opening a second one.
+  audit-reminder:
+    if: github.repository == 'batuhanisik751/Review-Powered-Relevance-Ranking'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open this month's cost-audit issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.audit_issue }}
+        run: |
+          month="$(date -u +%Y-%m)"
+          day="$(date -u +%d)"
+          title="Monthly cost audit ($month)"
+          open=$(gh issue list --state all --search "\"$title\" in:title" --json title --jq "[.[] | select(.title == \"$title\")] | length")
+          if [ "$open" != "0" ]; then
+            echo "already opened: $title"
+            exit 0
+          fi
+          if [ "$ASKED" != "true" ] && [ "${day#0}" -gt 3 ]; then
+            echo "day $day: the cost-audit issue is opened on days 1 to 3"
+            exit 0
+          fi
+          runbook="https://github.com/$GH_REPO/blob/main/docs/RUNBOOK.md#the-monthly-cost-audit"
+          {
+            echo "Time for the monthly cost audit. The steps and the table are in the runbook: $runbook"
+            echo
+            echo "- [ ] GitHub, Vercel and Neon: each still on a free plan, with no payment method (or a \$0 Actions budget)."
+            echo "- [ ] Usage on each, as a share of its limits, written into the runbook's table with today's date."
+            echo "- [ ] Both scheduled workflows, Refresh and Health, still enabled on the Actions tab."
+            echo
+            echo "Close this issue when the table is updated."
+          } > "$RUNNER_TEMP/body.md"
+          gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"

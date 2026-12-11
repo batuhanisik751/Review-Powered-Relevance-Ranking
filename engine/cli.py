@@ -7,11 +7,17 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 from engine.argtypes import count
-from engine.config import ConfigError, load_data_dir, load_json_config, load_settings
-from engine.db import DatabaseUnavailable, MigrationError, connect, migrate
+from engine.config import ConfigError, load_data_dir, load_env, load_json_config, load_settings
+from engine.db import (
+    DatabaseUnavailable,
+    GrantError,
+    MigrationError,
+    connect,
+    database_size,
+    grant_site,
+    migrate,
+)
 from engine.eval import cli as eval_cli
 from engine.index.build import BuildRefused
 from engine.ingest.snapshots import SOURCES
@@ -27,6 +33,11 @@ def _parser() -> argparse.ArgumentParser:
     db = commands.add_parser("db", help="database tasks")
     db_commands = db.add_subparsers(dest="db_command", metavar="<db command>", required=True)
     db_commands.add_parser("migrate", help="apply new files in db/migrations")
+    grant_site_cmd = db_commands.add_parser(
+        "grant-site", help="give the website's role read access and votes (Phase 8)"
+    )
+    grant_site_cmd.add_argument("role", help="the role the site connects as")
+    db_commands.add_parser("size", help="the database's size on disk")
     seed_test = db_commands.add_parser(
         "seed-test", help="load the web tests' seed places (only into a *_test database)"
     )
@@ -72,6 +83,10 @@ def _parser() -> argparse.ArgumentParser:
     index_commands.add_parser(
         "drop-experiments", help="delete every experiment version built with --experiment"
     )
+    index_commands.add_parser(
+        "rollback",
+        help="switch the previous version back live (kept until the next build starts)",
+    )
     export = commands.add_parser("export", help="data files to publish")
     export_commands = export.add_subparsers(
         dest="export_command", metavar="<export command>", required=True
@@ -88,6 +103,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     sample_cmd.add_argument("--n", type=count, default=10, help="how many places (default 10)")
     sample_cmd.add_argument("--seed", type=int, default=0, help="same seed, same places")
+    drift_cmd = inspect_commands.add_parser(
+        "embed-drift",
+        help="how far the same chunk text's embedding moved between two index versions",
+    )
+    drift_cmd.add_argument("--a", type=int, required=True, help="one index version id")
+    drift_cmd.add_argument("--b", type=int, required=True, help="the other index version id")
     legacy = commands.add_parser("legacy", help="the 2025 rankers, as baselines")
     legacy.add_argument("--method", choices=["tfidf", "minilm-location"], required=True)
     legacy.add_argument("--q", required=True, help="the query")
@@ -113,6 +134,21 @@ def _parser() -> argparse.ArgumentParser:
     which.add_argument("--all", action="store_true", help="every model in config/models.json")
     eval_cli.add_parser(commands)
     return parser
+
+
+def _db_grant_site(role: str) -> int:
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        grant_site(conn, role)
+    print(f"granted {role}: reads every table, adds votes, statement_timeout 3s")
+    return 0
+
+
+def _db_size() -> int:
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        size = database_size(conn)
+        name = conn.execute("select current_database()").fetchone()[0]
+    print(f"{size / 1e6:.0f} MB ({name})")
+    return 0
 
 
 def _db_migrate() -> int:
@@ -205,6 +241,19 @@ def _index_promote(version_id: int | None) -> int:
     return 0
 
 
+def _index_rollback() -> int:
+    from engine.index.build import rollback
+
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        before = conn.execute("select id from index_version where status = 'live'").fetchone()
+        live = rollback(conn)
+    print(
+        f"index version {live} is live again; version {before[0]} is kept, "
+        "so a second rollback goes forward to it"
+    )
+    return 0
+
+
 def _index_drop_experiments() -> int:
     from engine.index.build import drop_experiments
 
@@ -239,6 +288,22 @@ def _inspect_sample(n: int, seed: int) -> int:
         for raw in make_adapter(source, load_data_dir()).places(folder):
             records[(source, raw.source_place_id)] = raw
     print(format_sample(places, lambda source, ref: records.get((source, ref))))
+    return 0
+
+
+def _inspect_embed_drift(a: int, b: int) -> int:
+    from engine.inspect import embed_drift
+
+    with connect(load_settings().database_url, autocommit=True) as conn:
+        try:
+            report = embed_drift(conn, a, b)
+        except ValueError as exc:
+            print(f"engine: {exc}", file=sys.stderr)
+            return 1
+    print(
+        f"versions {a} and {b}: {report.pairs} chunk texts in both, "
+        f"largest cosine distance {report.max_cos_distance:.1e}"
+    )
     return 0
 
 
@@ -343,13 +408,21 @@ def _models_fetch(key: str | None, every: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    load_dotenv()
+    try:
+        load_env()
+    except ConfigError as exc:
+        print(f"engine: {exc}", file=sys.stderr)
+        return 1
     parser = _parser()
     args = parser.parse_args(argv)
     try:
         if args.command is None:
             parser.print_help()
             return 0
+        if args.command == "db" and args.db_command == "grant-site":
+            return _db_grant_site(args.role)
+        if args.command == "db" and args.db_command == "size":
+            return _db_size()
         if args.command == "db" and args.db_command == "migrate":
             return _db_migrate()
         if args.command == "db" and args.db_command == "seed-test":
@@ -366,12 +439,16 @@ def main(argv: list[str] | None = None) -> int:
             )
         if args.command == "index" and args.index_command == "promote":
             return _index_promote(args.version_id)
+        if args.command == "index" and args.index_command == "rollback":
+            return _index_rollback()
         if args.command == "index" and args.index_command == "drop-experiments":
             return _index_drop_experiments()
         if args.command == "export" and args.export_command == "osm-attributes":
             return _export_osm()
         if args.command == "inspect" and args.inspect_command == "sample":
             return _inspect_sample(args.n, args.seed)
+        if args.command == "inspect" and args.inspect_command == "embed-drift":
+            return _inspect_embed_drift(args.a, args.b)
         if args.command == "legacy":
             return _legacy(args.method, args.q, args.lat, args.lon, args.k)
         if args.command == "gazetteer" and args.gazetteer_command == "build":
@@ -381,7 +458,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "eval":
             return eval_cli.run(args)
         parser.error(f"unknown command {args.command}")
-    except (ConfigError, DatabaseUnavailable, MigrationError, BuildRefused) as exc:
+    except (ConfigError, DatabaseUnavailable, GrantError, MigrationError, BuildRefused) as exc:
         print(f"engine: {exc}", file=sys.stderr)
         return 1
     return 0

@@ -1,5 +1,6 @@
 """Shared fixtures. DB tests get a throwaway database, never the dev one."""
 
+import os
 import uuid
 
 import pytest
@@ -10,6 +11,9 @@ from psycopg.conninfo import make_conninfo
 from engine.config import load_test_database_url
 from engine.db import connect
 
+# A shell's ENV_FILE (say .env.neon) would make main() load another database's settings
+# over the test database's, so the CLI tests would act on it. Tests never see it.
+os.environ.pop("ENV_FILE", None)
 load_dotenv()
 
 
