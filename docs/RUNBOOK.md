@@ -33,7 +33,7 @@ The database is a Neon project in the owner's existing org, on the Free plan (de
    ENV_FILE=.env.neon uv run engine db size
    ```
 
-   - `grant-site` lets the role read every table (and any a later migration adds), add votes and nothing else, with a 3 s statement timeout.
+   - `grant-site` lets the role read every table (and any a later migration adds), add votes and nothing else, with a 3 s statement timeout. It takes back any other write right given to the role directly, and refuses the role if it still has one some other way (through another role, or PUBLIC) or owns a table.
    - `refresh-remote` runs migrations, fetches the sources, builds a version, gates it, switches it live and exports the OSM data. Until the eval queries are frozen, the gate prints "gate skipped".
    - The database must stay under 700 MB.
 

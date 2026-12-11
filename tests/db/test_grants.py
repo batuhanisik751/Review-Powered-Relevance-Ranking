@@ -121,3 +121,50 @@ def test_grant_site_refuses_a_role_that_can_make_roles(conn):
         conn.execute(sql.SQL("create role {} nologin createrole").format(sql.Identifier(name)))
     with pytest.raises(GrantError, match="can create roles"):
         grant_site(conn, name)
+
+
+# grant_site used to only add privileges: a write right given to the role earlier stayed
+# (checklist E75). It now takes back every write but votes, and refuses what it can't.
+def test_grant_site_takes_away_other_write_rights(conn):
+    name = sql.Identifier(ROLE)
+    conn.execute(sql.SQL("grant update, delete on place to {}").format(name))
+    conn.execute(sql.SQL("grant insert on source to {}").format(name))
+    conn.execute(sql.SQL("grant update (vote) on feedback to {}").format(name))
+    conn.execute(sql.SQL("grant truncate on chunk to {}").format(name))
+    default_insert = "alter default privileges in schema public grant insert on tables to {}"
+    conn.execute(sql.SQL(default_insert).format(name))
+    grant_site(conn, ROLE)
+    conn.execute("create table later_table (id int)")
+    for statement in (
+        "update place set name = name",
+        "delete from place",
+        "insert into source (id, name, license, attribution, url) values ('x','x','x','x','x')",
+        "update feedback set vote = -1",
+        "truncate chunk",
+        "insert into later_table values (1)",
+    ):
+        with pytest.raises(errors.InsufficientPrivilege):
+            as_site(conn, statement)
+    as_site(conn, "insert into feedback (query, place_key, vote) values ('pizza', 'osm:node/1', 1)")
+
+
+def _role(conn, name: str, options: str = "nologin") -> sql.Identifier:
+    if not conn.execute("select 1 from pg_roles where rolname = %s", (name,)).fetchone():
+        conn.execute(sql.SQL("create role {} " + options).format(sql.Identifier(name)))
+    return sql.Identifier(name)
+
+
+def test_grant_site_refuses_writes_it_cannot_take_away(conn):
+    member = _role(conn, "rprr_site_member_test")
+    writer = _role(conn, "rprr_writer_test")
+    conn.execute(sql.SQL("grant {} to {}").format(writer, member))
+    conn.execute(sql.SQL("grant update on place to {}").format(writer))
+    with pytest.raises(GrantError, match="can still UPDATE place"):
+        grant_site(conn, "rprr_site_member_test")
+
+
+def test_grant_site_refuses_a_role_that_owns_a_table(conn):
+    owner = _role(conn, "rprr_site_owner_test")
+    conn.execute(sql.SQL("alter table feedback owner to {}").format(owner))
+    with pytest.raises(GrantError, match="owns feedback"):
+        grant_site(conn, "rprr_site_owner_test")
