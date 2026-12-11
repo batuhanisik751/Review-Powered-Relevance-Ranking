@@ -1,0 +1,108 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { assessHealth } from "../scripts/check-health.mjs";
+
+const SCRIPT = path.join(__dirname, "..", "scripts", "check-health.mjs");
+
+function run(env: Record<string, string>) {
+  const clean = { PATH: process.env.PATH ?? "", NODE_ENV: "test" as const };
+  return spawnSync(process.execPath, [SCRIPT], { env: { ...clean, ...env }, encoding: "utf8" });
+}
+
+describe("check-health.mjs settings", () => {
+  // These stop before any request, so they never reach the network.
+  it("refuses a SITE_URL that isn't https", () => {
+    const res = run({ SITE_URL: "http://example.test", SITE_GATED: "false" });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain("SITE_URL must be the site's https:// address");
+  });
+
+  it("refuses a SITE_GATED that isn't true or false", () => {
+    const res = run({ SITE_URL: "https://example.test", SITE_GATED: "True" });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('SITE_GATED must be "true" or "false"');
+  });
+
+  it("refuses to check a gated site without the bypass secret", () => {
+    const res = run({ SITE_URL: "https://example.test", SITE_GATED: "true" });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain("VERCEL_AUTOMATION_BYPASS_SECRET must be set");
+  });
+});
+
+// The daily health check's verdict (Task 8): what the site, the database, the data's age and
+// the gate look like from outside, as a list of problems for the failure email.
+
+const TODAY = new Date("2026-12-10T12:00:00Z");
+const OPTS = { gated: true, maxAgeDays: 62 };
+const DATA = { osm: "2026-12-10", overture: "2026-11-18", wikivoyage: "2026-12-07" };
+
+function input(over: Partial<{ gate: number; app: object; db: object }> = {}) {
+  return {
+    gate: 302,
+    app: { status: 200, body: { status: "ok" } },
+    db: { status: 200, body: { status: "ok", db: "ok", indexVersion: 2, dataAsOf: DATA } },
+    ...over,
+  } as Parameters<typeof assessHealth>[0];
+}
+
+describe("assessHealth", () => {
+  it("passes when all is well", () => {
+    expect(assessHealth(input(), TODAY, OPTS)).toEqual({ ok: true, problems: [] });
+  });
+
+  it("says the site is down", () => {
+    const res = assessHealth(input({ app: { status: 503, body: { error: { code: "internal" } } } }), TODAY, OPTS);
+    expect(res).toEqual({ ok: false, problems: ["the site is down: /api/v1/health answered 503"] });
+  });
+
+  it("says when the site can't be reached at all", () => {
+    const app = { status: 0, body: null };
+    expect(assessHealth(input({ app }), TODAY, OPTS).problems).toEqual([
+      "the site is down: /api/v1/health couldn't be reached",
+    ]);
+  });
+
+  it("says the bypass secret was refused when the gate redirects the checks", () => {
+    const login = { status: 302, body: "" };
+    expect(assessHealth(input({ app: login, db: login }), TODAY, OPTS).problems).toEqual([
+      "the bypass secret didn't get past the gate: /api/v1/health answered 302 (is VERCEL_AUTOMATION_BYPASS_SECRET current?)",
+    ]);
+  });
+
+  it("says the database is down", () => {
+    const db = { status: 503, body: { error: { code: "db_unavailable", message: "Search is resting." } } };
+    expect(assessHealth(input({ db }), TODAY, OPTS).problems).toEqual([
+      "the database is down: /api/v1/health?db=1 answered 503 (db_unavailable)",
+    ]);
+  });
+
+  it("names the oldest source when the data is too old", () => {
+    const body = { status: "ok", db: "ok", indexVersion: 2, dataAsOf: { ...DATA, overture: "2026-10-01" } };
+    expect(assessHealth(input({ db: { status: 200, body } }), TODAY, OPTS).problems).toEqual([
+      "the data is 70 days old: overture as of 2026-10-01 (the limit is 62; did the monthly refresh run?)",
+    ]);
+  });
+
+  it("says the gate is open while the site should be gated", () => {
+    expect(assessHealth(input({ gate: 200 }), TODAY, OPTS).problems).toEqual([
+      "the gate is open: / answered 200 without the bypass secret",
+    ]);
+  });
+
+  it("says the site is still gated once it should be public", () => {
+    expect(assessHealth(input({ gate: 302 }), TODAY, { ...OPTS, gated: false }).problems).toEqual([
+      "the site isn't public: / answered 302",
+    ]);
+  });
+
+  it("says when an answer isn't JSON", () => {
+    const db = { status: 200, body: "<!DOCTYPE html><html>…</html>" };
+    expect(assessHealth(input({ db }), TODAY, OPTS).problems).toEqual([
+      "/api/v1/health?db=1 didn't answer JSON",
+    ]);
+  });
+});

@@ -10,16 +10,57 @@ import {
   UNCOVERED_QUERY,
 } from "./fixtures";
 
+import { BYPASS_HEADER, bypassedOrigins, bypassSiteOnly, deployedTarget, placePath } from "./deployed";
+
+const target = deployedTarget();
+
+test.beforeEach(async ({ context }) => {
+  if (target) await bypassSiteOnly(context, target);
+});
+
 // Visible ones only: Next keeps the page you came from in the DOM, hidden, for going back.
 const results = (page: Page) => page.locator("main ol > li[id^='result-']").filter({ visible: true });
-const status = (page: Page, text: string) => page.getByText(text, { exact: false }).filter({ visible: true });
+const status = (page: Page, text: string | RegExp) =>
+  page.getByText(text, { exact: false }).filter({ visible: true });
+/** A pizza results page's status line: the seed has exactly 2 pages; a deployed site, its own count. */
+const pizzaPage = (n: number) => (target ? new RegExp(`Page ${n} of \\d+ for “pizza”`) : `Page ${n} of 2 for “pizza”`);
+
+test("the bypass secret goes only to the site", async ({ page }) => {
+  test.skip(!target, "deployed runs only");
+  // Every http(s) request the page makes. The map's tiles come from another host, so a results
+  // page at desktop width makes both kinds. A header the browser adds to every request shows in
+  // allHeaders(); one a route adds doesn't, so bypassedOrigins records those; and a redirect
+  // carries a routed request's headers along, even to another host.
+  const sent: Promise<{ url: string; site: boolean; bypass: boolean; fromSite: boolean }>[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (url.protocol !== "https:" && url.protocol !== "http:") return;
+    let fromSite = false;
+    for (let prev = r.redirectedFrom(); prev; prev = prev.redirectedFrom()) {
+      if (new URL(prev.url()).origin === target!.baseURL) fromSite = true;
+    }
+    const site = url.origin === target!.baseURL;
+    sent.push(r.allHeaders().then((h) => ({ url: r.url(), site, bypass: BYPASS_HEADER in h, fromSite })));
+  });
+  bypassedOrigins.clear();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
+  await expect(results(page).first()).toBeVisible();
+  await page.getByRole("complementary", { name: "Map" }).locator(".maplibregl-canvas").waitFor({ timeout: 15_000 });
+  await expect.poll(async () => (await Promise.all(sent)).filter((s) => !s.site).length).toBeGreaterThan(0);
+  const seen = await Promise.all(sent);
+  // The route added the header for the site, and for nothing else...
+  expect([...bypassedOrigins]).toEqual([target!.baseURL]);
+  // ...and no request to another host carried it, set by the browser or by a redirect.
+  expect(seen.filter((s) => !s.site && (s.bypass || s.fromSite)).map((s) => s.url)).toEqual([]);
+});
 
 test("search → results → place", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Describe the place you want").fill(TWO_PAGE_QUERY);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/search\?q=pizza$/);
-  await expect(status(page, "Page 1 of 2 for “pizza”")).toBeVisible();
+  await expect(status(page, pizzaPage(1))).toBeVisible();
   const first = results(page).first().getByRole("heading", { level: 2 }).getByRole("link");
   const name = (await first.textContent())!.trim();
   await first.click();
@@ -31,7 +72,7 @@ test("pagination to page 2", async ({ page }) => {
   await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
   await page.getByRole("link", { name: "Next page" }).click();
   await expect(page).toHaveURL(/page=2/);
-  await expect(status(page, "Page 2 of 2 for “pizza”")).toBeVisible();
+  await expect(status(page, pizzaPage(2))).toBeVisible();
   await expect(page.locator("main ol[start='21']")).toBeVisible();
   await expect(results(page).first()).toHaveAttribute("id", "result-21");
 });
@@ -118,13 +159,13 @@ test("tile failure shows map unavailable", async ({ page }) => {
   await expect(results(page)).toHaveCount(20);
 });
 
-test("no sideways scroll at 375 px", async ({ page }) => {
+test("no sideways scroll at 375 px", async ({ page, request }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   for (const path of [
     "/",
     `/search?q=${encodeURIComponent(LONG_QUERY)}`,
     `/search?q=${TWO_PAGE_QUERY}`,
-    AWKWARD_PATH,
+    await placePath(request),
     "/how-it-works",
     "/about",
     "/nowhere",
@@ -139,6 +180,7 @@ test("no sideways scroll at 375 px", async ({ page }) => {
 });
 
 test("awkward key opens", async ({ page }) => {
+  test.skip(!!target, "test data only");
   await page.goto("/search?q=almond+croissant+bakery");
   await page.getByRole("link", { name: AWKWARD_NAME }).first().click();
   await expect(page).toHaveURL(new RegExp(`${AWKWARD_PATH.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));

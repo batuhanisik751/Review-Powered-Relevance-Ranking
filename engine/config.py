@@ -26,6 +26,23 @@ class Settings:
     data_dir: Path
 
 
+def load_env() -> None:
+    """Load settings into the process environment: from the file ENV_FILE names when it is
+    set (say `.env.neon`, for the hosted database), else from `.env` as before. ENV_FILE's
+    values win over the shell's, so a run aimed at another database can't fall back to
+    the local one. Values are never printed."""
+    from dotenv import load_dotenv
+
+    named = os.environ.get("ENV_FILE", "").strip()
+    if not named:
+        load_dotenv()
+        return
+    path = Path(named)
+    if not path.is_file():
+        raise ConfigError(f"ENV_FILE {path} doesn't exist")
+    load_dotenv(path, override=True)
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Read settings from `env` (default: the process environment)."""
     env = os.environ if env is None else env
