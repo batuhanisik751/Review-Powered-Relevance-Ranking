@@ -13,6 +13,7 @@ from pathlib import Path
 import duckdb
 
 from engine.sources.base import City, RawPlace, RawText, fix_mojibake, is_latin, load_city
+from engine.sources.http import urlopen_retrying, user_agent
 
 STAC_CATALOG = "https://stac.overturemaps.org/catalog.json"
 # Overture's confidence is about existence and isn't calibrated across providers
@@ -28,7 +29,8 @@ COLUMNS = (
 
 
 def latest_release() -> str:
-    with urllib.request.urlopen(STAC_CATALOG, timeout=30) as response:
+    request = urllib.request.Request(STAC_CATALOG, headers={"User-Agent": user_agent()})
+    with urlopen_retrying(request, timeout=30) as response:
         return json.load(response)["latest"]
 
 
