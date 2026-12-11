@@ -10,6 +10,8 @@ import { createPool } from "@/lib/db";
 
 import { GET } from "@/app/api/v1/health/route";
 
+import { claimSearch } from "@/lib/search/budget";
+
 import { health } from "./health";
 
 import { rolledBack } from "../../tests/rolled-back";
@@ -79,17 +81,48 @@ describe("health", () => {
       embedModel: rows[0].embed_model,
       search: "hybrid",
     };
-    expect(await health(seeded)).toEqual(expected);
+    // A day no other test file searches on: their searches count on the real date.
+    expect(await health(seeded, new Date("2096-07-01T08:00:00Z"))).toEqual({
+      ...expected,
+      searchBudget: { day: "2096-07-01", used: 0, limit: 800 },
+    });
 
     state.db = seeded;
     const res = await deep();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual(expected);
+    expect(await res.json()).toEqual({
+      ...expected,
+      searchBudget: { day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), used: expect.any(Number), limit: 800 },
+    });
+  });
+
+  it("health?db=1 counts the day's searches", async () => {
+    await rolledBack(seeded, async (db) => {
+      await claimSearch(db, "2096-07-02");
+      await claimSearch(db, "2096-07-02");
+      await claimSearch(db, "2096-07-03");
+      const late = await health(db, new Date("2096-07-02T23:59:59Z"));
+      expect(late.searchBudget).toEqual({ day: "2096-07-02", used: 2, limit: 800 });
+    });
+  });
+
+  // Deployed before migration 0006 reached the database, or a role that can't read the
+  // table: the site still answers, and the health check says what's missing.
+  it("health?db=1 gives no budget when it can't read one", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await rolledBack(seeded, async (db) => {
+      await db.query("create role rprr_health_no_budget nologin");
+      await db.query("grant select on index_version to rprr_health_no_budget");
+      await db.query("set local role rprr_health_no_budget");
+      const res = await health(db, new Date("2096-07-04T12:00:00Z"));
+      expect(res).toMatchObject({ status: "ok", db: "ok", search: "hybrid", searchBudget: null });
+    });
+    expect(spy.mock.calls.map((c) => c.join(" "))).toEqual(["health: no search budget: database error 42501"]);
   });
 
   // A rollback to a version built with another model leaves every search keyword-only
-  // (decision 8.5 ships one model); the daily check must see it (checklist E66).
+  // (decision 8.5 ships one model); the health check must see it (checklist E66).
   it("health?db=1 says search is keyword-only when the live version's model isn't here", async () => {
     const noModels = mkdtempSync(path.join(tmpdir(), "rprr-no-model-"));
     vi.stubEnv("MODEL_DIR", noModels);
@@ -108,13 +141,14 @@ describe("health", () => {
     const { rows } = await seeded.query("select id, sources -> 'data_as_of' as d from index_version where status = 'live'");
     await rolledBack(seeded, async (db) => {
       await db.query("update index_version set embed_model = 'no-such-model' where status = 'live'");
-      expect(await health(db)).toEqual({
+      expect(await health(db, new Date("2096-07-05T12:00:00Z"))).toEqual({
         status: "ok",
         db: "ok",
         indexVersion: Number(rows[0].id),
         dataAsOf: rows[0].d,
         embedModel: "no-such-model",
         search: "keyword_only",
+        searchBudget: { day: "2096-07-05", used: 0, limit: 800 },
       });
     });
   });
