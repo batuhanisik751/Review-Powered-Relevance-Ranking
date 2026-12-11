@@ -75,7 +75,10 @@ e2e: $(NPM_STAMP) .env ## Run the browser suites: smoke, accessibility, keyboard
 e2e-deployed: $(NPM_STAMP) ## The browser suites against a deployment: make e2e-deployed E2E_BASE_URL=https://...
 	@test -n "$(E2E_BASE_URL)" || { echo "set E2E_BASE_URL to the deployment's https:// address"; exit 2; }
 	@test -f .env.deploy || { echo ".env.deploy is missing; see docs/RUNBOOK.md"; exit 2; }
-	cd web && E2E_BASE_URL=$(E2E_BASE_URL) PW_CHANNEL=$(PW_CHANNEL) npm run e2e
+	@# The suite would trip the site's rate-limit rule (docs/RUNBOOK.md "The firewall rule").
+	@printf 'Pause the rate-limit rule (Vercel → bostonbites → Firewall) and press Enter '; read _
+	@cd web && E2E_BASE_URL=$(E2E_BASE_URL) PW_CHANNEL=$(PW_CHANNEL) npm run e2e; status=$$?; \
+		printf '\nTurn the rule back on now, then press Enter '; read _; exit $$status
 
 lint: links $(NPM_STAMP) ## Lint and format-check Python and TypeScript
 	uv run ruff check .

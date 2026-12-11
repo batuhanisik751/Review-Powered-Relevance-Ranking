@@ -47,7 +47,7 @@ The site is the Vercel project `bostonbites` on the Hobby plan, gated behind Ver
    - Root Directory `web`, with files outside it readable (the site reads `../config/models.json`);
    - framework Next.js, Node 22 (as `web/.nvmrc` and CI);
    - Vercel Authentication on **All Deployments**, production included;
-   - one firewall rule: `/search`, `/api/v1/search` and `/api/v1/feedback`, 100 requests per 60 s per IP, answered with 429.
+   - one firewall rate-limit rule, answered with 429: at first `/search`, `/api/v1/search` and `/api/v1/feedback`, 100 requests per 60 s per IP; from Phase 9 every path but the static files (see The firewall rule).
 2. **The site role's password.** Make one in your own terminal with `openssl rand -hex 24`, keep it in your password manager, and run `ALTER ROLE bostonbites_site WITH PASSWORD '<the password>';` in Neon's SQL Editor.
 3. **Environment variables** (Vercel → the project → **Environment Variables** in the sidebar), each with Type **Secret**, so the value can't be read back (Vercel's docs, updated 2026-08-28, renamed Sensitive to Secret):
    - `DATABASE_URL`, for Production and Preview: `postgresql://bostonbites_site:<the password>@<pooled host>/neondb?sslmode=verify-full`. The pooled host is the endpoint's host with `-pooler` after its first part (Neon's Connect dialog shows it with pooling on). `verify-full` checks Neon's certificate and stops a warning from `pg`.
@@ -164,6 +164,21 @@ Every search that would run the embedding model first counts one unit of the day
 - **Change the budget**: edit `fullSearchesPerDay` in `config/usage.json` in a pull request; it takes effect with the deploy. Size it from Vercel → Usage: what the other sites leave of the 4 Active CPU hours, at about 1 s a full search.
 - **A keyword-only answer** is cached for 5 minutes instead of an hour, so full search is back within 5 minutes of midnight UTC.
 
+## The firewall rule
+
+Hobby allows one rate-limit rule per project (decision 8.10), and bostonbites uses it on every path except the files the CDN serves without the app: Next's built files (`/_next/static/`) and the map worker. So a flood of page requests from one address is turned away with 429 before it reaches a function. The rule is defined in `web/lib/site/rate-limit.mjs`; its limit, window and id are in `docs/private/firewall-rule.md` (owner only, not in the repository).
+
+- **One visit's cost**: the home page, a search, a place page and back send at most 5 requests the rule counts, since no link prefetches (`web/e2e/rule-count.spec.ts`).
+- **Apply or change it**: from `web/`, `node scripts/firewall-rule.mjs --limit <requests> --window <seconds> --id <rule id>` prints the update, and `| vercel api '/v1/security/firewall/config?projectId=<project id>&teamId=<team id>' -X PATCH --input -` sends it (Vercel's API: https://vercel.com/docs/rest-api/security/update-firewall-configuration, read 2026-12-11). Then check Vercel → bostonbites → Firewall shows the rule as "Rate limit every page", and record the numbers in `docs/private/firewall-rule.md`. Hobby's window runs from 10 s to 10 minutes, and the script refuses others.
+- **Test runs pause it**: the deployed browser suite would trip it, so `make e2e-deployed` asks you to pause the rule (Vercel → bostonbites → Firewall) before the run and to turn it back on after, also when the suite fails.
+
+## The brake
+
+When the health check reports a flood, or Vercel → Usage climbs faster than visitors explain:
+
+1. **Attack Mode**: Vercel → bostonbites → Firewall → Attack Mode, for 1, 6 or 24 hours; or `vercel firewall attack-mode enable --duration 6h` (https://vercel.com/docs/cli/firewall, read 2026-12-11). Visitors get a browser challenge first. It's free, and the requests it blocks don't count toward usage (decision 8.10).
+2. **For a long attack, gate the site again**: Vercel → bostonbites → Settings → Deployment Protection → Vercel Authentication on **All Deployments**, production included (as before launch), and the repository variable `SITE_GATED` back to `true` with `gh variable set SITE_GATED --body true --repo batuhanisik751/Review-Powered-Relevance-Ranking`, so the health check expects the gate. Undo both, in the other order, once it's over.
+
 ## Rotating secrets
 
 Rotate a secret when it may have leaked, and after anyone who had it no longer should. Make every new value in your own terminal, keep it in your password manager, and don't paste it into chat, an issue or a commit.
@@ -207,4 +222,4 @@ bostonbites shares the owner's Vercel Hobby account with other sites. Hobby's in
 
 What the site uses per request, what the allowance covers, and the guard's settings are in `docs/private/vercel-usage.md` (owner only, not in the repository).
 
-**Before launch:** going public waits for the usage guard (decision 8.10). Attack Mode is the brake: Vercel → the project → Firewall. It's free, and the requests it blocks don't count toward usage (https://vercel.com/docs/vercel-firewall/attack-mode, read 2026-12-10).
+**Before launch:** going public waits for the usage guard (decision 8.10): the search budget, the firewall rule, pages served without a function, and the health check every 2 hours. When something gets past them, see The brake. Attack Mode is free, and the requests it blocks don't count toward usage (https://vercel.com/docs/vercel-firewall/attack-mode, read 2026-12-10).
