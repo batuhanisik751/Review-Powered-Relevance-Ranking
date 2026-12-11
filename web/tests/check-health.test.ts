@@ -44,7 +44,10 @@ function input(over: Partial<{ gate: number; app: object; db: object }> = {}) {
   return {
     gate: 302,
     app: { status: 200, body: { status: "ok" } },
-    db: { status: 200, body: { status: "ok", db: "ok", indexVersion: 2, dataAsOf: DATA } },
+    db: {
+      status: 200,
+      body: { status: "ok", db: "ok", indexVersion: 2, dataAsOf: DATA, embedModel: "minilm", search: "hybrid" },
+    },
     ...over,
   } as Parameters<typeof assessHealth>[0];
 }
@@ -52,6 +55,17 @@ function input(over: Partial<{ gate: number; app: object; db: object }> = {}) {
 describe("assessHealth", () => {
   it("passes when all is well", () => {
     expect(assessHealth(input(), TODAY, OPTS)).toEqual({ ok: true, problems: [] });
+  });
+
+  it("says search is keyword-only", () => {
+    const body = { status: "ok", db: "ok", indexVersion: 2, dataAsOf: DATA, embedModel: "arctic-s", search: "keyword_only" };
+    expect(assessHealth(input({ db: { status: 200, body } }), TODAY, OPTS)).toEqual({
+      ok: false,
+      problems: [
+        "search is keyword-only: the live index was built with arctic-s, which this deployment doesn't ship " +
+          '(roll back the code too, or refresh; RUNBOOK "The data")',
+      ],
+    });
   });
 
   it("says the site is down", () => {
