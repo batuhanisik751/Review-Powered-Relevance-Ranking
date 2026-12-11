@@ -344,7 +344,7 @@ def _record_fetch_times(conn: Connection, fetched_at: dict[str, str]) -> None:
 
 def rollback(conn: Connection) -> int:
     """Switch the retired version (the one live before the last switch) back live, and
-    keep the one it replaces as retired, so a second rollback goes forward again. The
+    keep the one it replaces as retired, so another rollback switches back again. The
     sources' fetch times follow the version that is live. Returns the new live id.
 
     conn must be in autocommit mode, like promote; holds the build lock.

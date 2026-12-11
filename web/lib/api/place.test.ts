@@ -9,6 +9,8 @@ import { GET } from "@/app/api/v1/places/[...key]/route";
 import { CDN_HOUR, NO_STORE } from "./cache";
 import { place, placePath } from "./place";
 
+import { rolledBack } from "../../tests/rolled-back";
+
 // undefined: the seeded database; null: DATABASE_URL unset.
 const state = vi.hoisted(() => ({ db: undefined as Pool | null | undefined }));
 vi.mock("@/lib/db", async (importOriginal) => {
@@ -80,20 +82,19 @@ describe("place", () => {
 
   it("a key with accents finds its place in either Unicode form", async () => {
     // Review finding: "é" typed as e + a combining accent (NFD, as macOS may send it) was 404.
-    const live = await seeded.query("select id from index_version where status = 'live'");
-    const nfc = "overture:accent-caf\u00e9";
-    await seeded.query(
-      `insert into place (id, index_version, source_id, source_place_id, name, lat, lon, data_as_of, key)
-       overriding system value values (9200001, $1, 'overture', 'accent-caf\u00e9', 'Accent Key Spot', 42.36, -71.06, current_date, $2)`,
-      [live.rows[0].id, nfc],
-    );
-    try {
+    await rolledBack(seeded, async (db) => {
+      const live = await db.query("select id from index_version where status = 'live'");
+      const nfc = "overture:accent-caf\u00e9";
+      await db.query(
+        `insert into place (id, index_version, source_id, source_place_id, name, lat, lon, data_as_of, key)
+         overriding system value values (9200001, $1, 'overture', 'accent-caf\u00e9', 'Accent Key Spot', 42.36, -71.06, current_date, $2)`,
+        [live.rows[0].id, nfc],
+      );
+      state.db = db; // the route's getPool()
       const a = await getPath(encodeURIComponent("overture:accent-cafe\u0301").replace(/%3A/gi, ":"));
       expect(a.status).toBe(200);
       expect(a.body.key).toBe(nfc);
-    } finally {
-      await seeded.query("delete from place where id = 9200001");
-    }
+    });
   });
 
   it("an unknown key is 404", async () => {
@@ -106,22 +107,21 @@ describe("place", () => {
   });
 
   it("a merged key redirects to its place", async () => {
-    const { rows } = await seeded.query(
-      "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
-        "and v.status = 'live' where p.key = 'overture:seed-pizza'",
-    );
-    await seeded.query(
-      "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', 'node/42')",
-      [rows[0].id, rows[0].index_version],
-    );
-    try {
-      expect(await place(seeded, "osm:node/42")).toEqual({ redirectTo: "/api/v1/places/overture:seed-pizza" });
+    await rolledBack(seeded, async (db) => {
+      const { rows } = await db.query(
+        "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
+          "and v.status = 'live' where p.key = 'overture:seed-pizza'",
+      );
+      await db.query(
+        "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', 'node/42')",
+        [rows[0].id, rows[0].index_version],
+      );
+      expect(await place(db, "osm:node/42")).toEqual({ redirectTo: "/api/v1/places/overture:seed-pizza" });
+      state.db = db; // the route's getPool()
       const a = await getPath("osm:node/42");
       expect(a.status).toBe(308);
       expect(a.location).toBe("/api/v1/places/overture:seed-pizza");
-    } finally {
-      await seeded.query("delete from place_source where source_id = 'osm' and source_place_id = 'node/42'");
-    }
+    });
   });
 
   it("a bad key is refused, never a 500", async () => {

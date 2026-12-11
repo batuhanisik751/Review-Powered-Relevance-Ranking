@@ -167,12 +167,18 @@ def migrate(conn: psycopg.Connection, migrations_dir: Path = MIGRATIONS_DIR) -> 
 SITE_ROLE = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 
 
+# What the site may write: votes only. Every other write right is taken back.
+SITE_WRITES = {("feedback", "INSERT")}
+WRITE_PRIVILEGES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "TRIGGER", "REFERENCES")
+
+
 def grant_site(conn: psycopg.Connection, role: str) -> None:
     """Give the website's role what it needs and nothing more: read every table (and any
     a later migration adds), add votes to feedback, and a 3 s statement timeout on the
     role itself, which holds even where a connection pooler drops the client's startup
-    setting. Safe to run again. The role and its password are made by the owner
-    (Neon's console generates the password); this never handles one.
+    setting. Write rights given to it earlier are taken back, and a write it still has
+    some other way (through another role, or PUBLIC) is refused. Safe to run again. The
+    role and its password are made by the owner; this never handles one.
     """
     if not SITE_ROLE.fullmatch(role):
         raise ValueError(f"bad role name {role!r}: use lowercase letters, digits and _")
@@ -185,8 +191,18 @@ def grant_site(conn: psycopg.Connection, role: str) -> None:
             "(CREATE ROLE ... WITH LOGIN PASSWORD ...), not in Neon's console, which "
             "puts roles in neon_superuser (docs/RUNBOOK.md)"
         )
+    owned = _owned_tables(conn, role)
+    if owned:
+        raise GrantError(
+            f"role {role} owns {', '.join(owned)}, so it can change them however it likes; "
+            "give them back to the writer (ALTER TABLE ... OWNER TO ...) first"
+        )
     name = sql.Identifier(role)
+    writes = ", ".join(WRITE_PRIVILEGES).lower()
     for statement in (
+        f"revoke {writes} on all tables in schema public from {{}}",
+        "revoke create on schema public from {}",
+        f"alter default privileges in schema public revoke {writes} on tables from {{}}",
         "grant usage on schema public to {}",
         "grant select on all tables in schema public to {}",
         "grant insert on feedback to {}",
@@ -194,6 +210,42 @@ def grant_site(conn: psycopg.Connection, role: str) -> None:
         "alter role {} set statement_timeout = '3s'",
     ):
         conn.execute(sql.SQL(statement).format(name))
+    extra = [w for w in _table_writes(conn, role) if w not in SITE_WRITES]
+    if extra:
+        what = ", ".join(f"{privilege} {table}" for table, privilege in extra)
+        raise GrantError(
+            f"role {role} can still {what} through another role or PUBLIC; "
+            "take that away first, then run grant-site again"
+        )
+
+
+def _owned_tables(conn: psycopg.Connection, role: str) -> list[str]:
+    rows = conn.execute(
+        "select tablename from pg_tables where schemaname = 'public' and tableowner = %s "
+        "order by tablename",
+        (role,),
+    ).fetchall()
+    return [r[0] for r in rows]
+
+
+def _table_writes(conn: psycopg.Connection, role: str) -> list[tuple[str, str]]:
+    """Every (table, privilege) write the role holds on public tables, however it got it:
+    directly, by column, through a role it belongs to, or from PUBLIC."""
+    rows = conn.execute(
+        """
+        select c.relname, p.privilege
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        cross join unnest(%s::text[]) as p(privilege)
+        where n.nspname = 'public' and c.relkind in ('r', 'p')
+          and (has_table_privilege(%s, c.oid, p.privilege)
+               or (p.privilege in ('INSERT', 'UPDATE', 'REFERENCES')
+                   and has_any_column_privilege(%s, c.oid, p.privilege)))
+        order by 1, 2
+        """,
+        (list(WRITE_PRIVILEGES), role, role),
+    ).fetchall()
+    return [(r[0], r[1]) for r in rows]
 
 
 def _too_powerful(conn: psycopg.Connection, role: str) -> str | None:

@@ -34,6 +34,17 @@ export function modelRoot(): string {
   return process.env.MODEL_DIR ?? path.join(process.cwd(), "models");
 }
 
+function modelFile(spec: ModelSpec): string {
+  return path.join(modelRoot(), spec.repo, "onnx", "model.onnx");
+}
+
+/** Whether a query can be embedded with this model here: it's configured and its files
+ * are on disk. Loads nothing, so /health can ask it on every call. */
+export function modelReady(key: string): boolean {
+  const spec = modelSpec(key);
+  return spec !== null && existsSync(modelFile(spec));
+}
+
 // One pipeline per model: an eval run can compare index versions built with different
 // models, and each query must be embedded with its version's model.
 const loading = new Map<string, Promise<FeatureExtractionPipeline>>();
@@ -42,7 +53,7 @@ function load(spec: ModelSpec): Promise<FeatureExtractionPipeline> {
   const cached = loading.get(spec.key);
   if (cached) return cached;
   const root = modelRoot();
-  if (!existsSync(path.join(root, spec.repo, "onnx", "model.onnx"))) {
+  if (!existsSync(modelFile(spec))) {
     const fetch = spec.key === models.default ? "npm run fetch-model" : `npm run fetch-model ${spec.key}`;
     throw new EmbedUnavailable(`model ${spec.key} files missing under ${root}; run ${fetch}`);
   }

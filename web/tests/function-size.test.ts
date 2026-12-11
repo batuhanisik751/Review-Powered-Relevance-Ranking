@@ -47,8 +47,8 @@ describe("routeSizes", () => {
 });
 
 describe("function-size CLI", () => {
-  const run = (limitMb: string) =>
-    spawnSync(process.execPath, [SCRIPT, "--dir", app, "--limit-mb", limitMb], { encoding: "utf8" });
+  const cli = (args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
+  const run = (limitMb: string) => cli(["--dir", app, "--limit-mb", limitMb, "--require", "search/page"]);
 
   it("passes when every route is under the limit", () => {
     const res = run("0.003");
@@ -61,5 +61,22 @@ describe("function-size CLI", () => {
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("search/page");
     expect(res.stderr).not.toContain("about/page");
+  });
+
+  // A build that traced nothing, or skipped a search route, would otherwise pass with
+  // nothing measured (checklist E72).
+  it("fails when it finds no traces at all", () => {
+    const bare = path.join(root, "bare");
+    mkdirSync(bare);
+    const res = cli(["--dir", bare, "--require", "search/page"]);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain("no .nft.json traces");
+  });
+
+  it("fails when a search route has no trace, by default", () => {
+    const res = cli(["--dir", app, "--limit-mb", "250"]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("api/v1/search/route has no trace");
+    expect(res.stderr).not.toContain("search/page has no trace");
   });
 });

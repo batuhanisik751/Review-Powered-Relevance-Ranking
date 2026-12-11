@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { NextRequest } from "next/server";
 import type { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
@@ -7,6 +11,8 @@ import { createPool } from "@/lib/db";
 import { GET } from "@/app/api/v1/health/route";
 
 import { health } from "./health";
+
+import { rolledBack } from "../../tests/rolled-back";
 
 // The routes take their pool from getPool(); tests point it at the seeded, the empty or
 // an unreachable database, or leave it unset (DATABASE_URL missing).
@@ -63,9 +69,16 @@ describe("health", () => {
 
   it("health?db=1 reports the live version", async () => {
     const { rows } = await seeded.query(
-      "select id, sources -> 'data_as_of' as d from index_version where status = 'live'",
+      "select id, sources -> 'data_as_of' as d, embed_model from index_version where status = 'live'",
     );
-    const expected = { status: "ok", db: "ok", indexVersion: Number(rows[0].id), dataAsOf: rows[0].d };
+    const expected = {
+      status: "ok",
+      db: "ok",
+      indexVersion: Number(rows[0].id),
+      dataAsOf: rows[0].d,
+      embedModel: rows[0].embed_model,
+      search: "hybrid",
+    };
     expect(await health(seeded)).toEqual(expected);
 
     state.db = seeded;
@@ -73,6 +86,37 @@ describe("health", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual(expected);
+  });
+
+  // A rollback to a version built with another model leaves every search keyword-only
+  // (decision 8.5 ships one model); the daily check must see it (checklist E66).
+  it("health?db=1 says search is keyword-only when the live version's model isn't here", async () => {
+    const noModels = mkdtempSync(path.join(tmpdir(), "rprr-no-model-"));
+    vi.stubEnv("MODEL_DIR", noModels);
+    try {
+      state.db = seeded;
+      const res = await deep();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ status: "ok", db: "ok", search: "keyword_only" });
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(noModels, { recursive: true });
+    }
+  });
+
+  it("health?db=1 says search is keyword-only when the live model isn't configured", async () => {
+    const { rows } = await seeded.query("select id, sources -> 'data_as_of' as d from index_version where status = 'live'");
+    await rolledBack(seeded, async (db) => {
+      await db.query("update index_version set embed_model = 'no-such-model' where status = 'live'");
+      expect(await health(db)).toEqual({
+        status: "ok",
+        db: "ok",
+        indexVersion: Number(rows[0].id),
+        dataAsOf: rows[0].d,
+        embedModel: "no-such-model",
+        search: "keyword_only",
+      });
+    });
   });
 
   it("health without a live version is 503", async () => {
