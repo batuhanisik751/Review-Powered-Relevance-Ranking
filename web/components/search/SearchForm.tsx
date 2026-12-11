@@ -15,7 +15,7 @@ export function SearchForm({ q, city, cities }: Props) {
   const list = cities ?? [];
   const field = "rounded border border-field bg-panel px-3 py-2 text-ink";
   return (
-    <Form action="/search" role="search" className="space-y-2">
+    <Form action="/search" prefetch={false} role="search" className="space-y-2">
       <label htmlFor="q" className="block text-sm text-muted">
         Describe the place you want, in plain words
       </label>

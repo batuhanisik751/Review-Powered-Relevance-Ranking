@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { SiteLink } from "@/components/site/SiteLink";
 import type { ReactNode } from "react";
 
 import type { SearchState } from "@/lib/site/data";
@@ -32,7 +32,7 @@ export function SearchStates({ state }: { state: SearchState }) {
         <Panel title="This search address doesn't work">
           <p>{state.message}</p>
           <p>
-            <Link href="/">Start a new search</Link>
+            <SiteLink href="/">Start a new search</SiteLink>
           </p>
         </Panel>
       );
