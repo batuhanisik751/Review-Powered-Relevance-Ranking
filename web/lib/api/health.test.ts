@@ -12,6 +12,8 @@ import { GET } from "@/app/api/v1/health/route";
 
 import { health } from "./health";
 
+import { rolledBack } from "../../tests/rolled-back";
+
 // The routes take their pool from getPool(); tests point it at the seeded, the empty or
 // an unreachable database, or leave it unset (DATABASE_URL missing).
 const state = vi.hoisted(() => ({ db: null as Pool | null }));
@@ -104,12 +106,9 @@ describe("health", () => {
 
   it("health?db=1 says search is keyword-only when the live model isn't configured", async () => {
     const { rows } = await seeded.query("select id, sources -> 'data_as_of' as d from index_version where status = 'live'");
-    const client = await seeded.connect();
-    try {
-      await client.query("begin");
-      await client.query("update index_version set embed_model = 'no-such-model' where status = 'live'");
-      const tx = { query: client.query.bind(client) } as unknown as Pool;
-      expect(await health(tx)).toEqual({
+    await rolledBack(seeded, async (db) => {
+      await db.query("update index_version set embed_model = 'no-such-model' where status = 'live'");
+      expect(await health(db)).toEqual({
         status: "ok",
         db: "ok",
         indexVersion: Number(rows[0].id),
@@ -117,10 +116,7 @@ describe("health", () => {
         embedModel: "no-such-model",
         search: "keyword_only",
       });
-    } finally {
-      await client.query("rollback");
-      client.release();
-    }
+    });
   });
 
   it("health without a live version is 503", async () => {

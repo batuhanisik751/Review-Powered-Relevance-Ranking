@@ -10,6 +10,8 @@ import { ApiError, errorResponse } from "./errors";
 import { FEEDBACK_MAX_PER_DAY, FEEDBACK_MAX_ROWS, recordFeedback } from "./feedback";
 import { voteToken } from "./vote";
 
+import { rolledBack } from "../../tests/rolled-back";
+
 const state = vi.hoisted(() => ({ db: undefined as Pool | undefined }));
 vi.mock("@/lib/db", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/db")>();
@@ -140,21 +142,24 @@ describe("feedback", () => {
   });
 
   it("a vote on a merged key counts for the place it went into", async () => {
-    const { rows } = await seeded.query(
-      "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
-        "and v.status = 'live' where p.key = 'overture:seed-pizza'",
-    );
-    await seeded.query(
-      "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', 'node/4242')",
-      [rows[0].id, rows[0].index_version],
-    );
-    try {
-      expect((await send(signed({ q: "pizza", place: "osm:node/4242", vote: "up" }))).status).toBe(204);
-      const stored = await seeded.query("select place_key from feedback");
-      expect(stored.rows).toEqual([{ place_key: "overture:seed-pizza" }]);
-    } finally {
-      await seeded.query("delete from place_source where source_id = 'osm' and source_place_id = 'node/4242'");
-    }
+    await rolledBack(seeded, async (db) => {
+      const { rows } = await db.query(
+        "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
+          "and v.status = 'live' where p.key = 'overture:seed-pizza'",
+      );
+      await db.query(
+        "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', 'node/4242')",
+        [rows[0].id, rows[0].index_version],
+      );
+      state.db = db; // the route's getPool()
+      try {
+        expect((await send(signed({ q: "pizza", place: "osm:node/4242", vote: "up" }))).status).toBe(204);
+        const stored = await db.query("select place_key from feedback");
+        expect(stored.rows).toEqual([{ place_key: "overture:seed-pizza" }]);
+      } finally {
+        state.db = seeded;
+      }
+    });
   });
 
   it("production without FEEDBACK_SECRET takes no votes", async () => {
