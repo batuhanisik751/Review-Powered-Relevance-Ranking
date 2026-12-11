@@ -10,7 +10,7 @@ import { createPool } from "@/lib/db";
 
 import { GET } from "@/app/api/v1/health/route";
 
-import { claimSearch } from "@/lib/search/budget";
+import { claimSearch, FULL_SEARCHES_PER_DAY } from "@/lib/search/budget";
 
 import { health } from "./health";
 
@@ -84,7 +84,7 @@ describe("health", () => {
     // A day no other test file searches on: their searches count on the real date.
     expect(await health(seeded, new Date("2096-07-01T08:00:00Z"))).toEqual({
       ...expected,
-      searchBudget: { day: "2096-07-01", used: 0, limit: 800 },
+      searchBudget: { day: "2096-07-01", used: 0, limit: FULL_SEARCHES_PER_DAY },
     });
 
     state.db = seeded;
@@ -93,7 +93,7 @@ describe("health", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual({
       ...expected,
-      searchBudget: { day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), used: expect.any(Number), limit: 800 },
+      searchBudget: { day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), used: expect.any(Number), limit: FULL_SEARCHES_PER_DAY },
     });
   });
 
@@ -103,7 +103,7 @@ describe("health", () => {
       await claimSearch(db, "2096-07-02");
       await claimSearch(db, "2096-07-03");
       const late = await health(db, new Date("2096-07-02T23:59:59Z"));
-      expect(late.searchBudget).toEqual({ day: "2096-07-02", used: 2, limit: 800 });
+      expect(late.searchBudget).toEqual({ day: "2096-07-02", used: 2, limit: FULL_SEARCHES_PER_DAY });
     });
   });
 
@@ -188,7 +188,7 @@ describe("health", () => {
         dataAsOf: rows[0].d,
         embedModel: "no-such-model",
         search: "keyword_only",
-        searchBudget: { day: "2096-07-05", used: 0, limit: 800 },
+        searchBudget: { day: "2096-07-05", used: 0, limit: FULL_SEARCHES_PER_DAY },
       });
     });
   });

@@ -11,6 +11,10 @@ import type { TestProject } from "vitest/node";
 // - rprr_web_two_versions_test: seeded twice, so the first build is kept as retired (as
 //   after a refresh, decision 8.6); its names and dates are marked so a site query that
 //   reads the retired version shows it (lib/live-only.test.ts)
+// In all three, the real days (yesterday to tomorrow) never count up in search_budget: the
+// suite's own searches claim about 80 units a run against the real budget (decision 9.1,
+// 100 a day), and past it later tests would silently go keyword-only. Counting is tested on
+// days far from now (lib/search/budget.test.ts).
 // Like the Python tests, this only touches a server on this machine unless
 // TEST_DATABASE_URL names one.
 
@@ -72,6 +76,14 @@ function engine(args: string[], databaseUrl: string): void {
   });
 }
 
+// A test database only: keeps the real days at 0, whatever the claim adds.
+const NO_COUNT_NEAR_NOW = [
+  "create function rprr_test_no_count_near_now() returns trigger language plpgsql as $$ " +
+    "begin if new.day between current_date - 1 and current_date + 1 then new.used := 0; end if; return new; end $$",
+  "create trigger rprr_test_no_count_near_now before insert or update on search_budget " +
+    "for each row execute function rprr_test_no_count_near_now()",
+];
+
 export default async function setup(project: TestProject) {
   const server = serverUrl();
   const drop = (name: string) => `drop database if exists ${name} with (force)`;
@@ -93,6 +105,7 @@ export default async function setup(project: TestProject) {
       "(select jsonb_object_agg(k, '" + RETIRED_DATE + "') from jsonb_object_keys(sources -> 'data_as_of') k)) " +
       "where status = 'retired'",
   ]);
+  for (const url of [seeded, empty, two]) await admin(new URL(url), NO_COUNT_NEAR_NOW);
   project.provide("databaseUrl", seeded);
   project.provide("emptyDatabaseUrl", empty);
   project.provide("twoVersionsDatabaseUrl", two);
