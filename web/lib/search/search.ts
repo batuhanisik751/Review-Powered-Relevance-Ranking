@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { errorLogLine, getPool, liveVersion, versionInfo } from "../db";
 import { attributionFor } from "./attribution";
 import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
+import { claimSearch, utcDay } from "./budget";
 import { DEFAULT_K, denseCandidates, lexicalCandidates, type Near } from "./candidates";
 import { CITIES, COVERAGE, DEFAULT_CITY, WEIGHTS } from "./config";
 import { IndexNotReady, SearchInputError } from "./errors";
@@ -39,7 +40,15 @@ export type SearchDeps = {
   db?: Pool;
   /** The query's vector from the given model (a config/models.json key). */
   embed?: (text: string, modelKey: string) => Promise<Float32Array>;
+  /** Whether this search may use the model: claims a unit of the day's budget. */
+  claim?: () => Promise<boolean>;
 };
+
+/** The day's budget, except for the eval harness (EVAL_MODE=1), which never claims. */
+async function defaultClaim(db: Pool): Promise<boolean> {
+  if (process.env.EVAL_MODE === "1") return true;
+  return (await claimSearch(db, utcDay(new Date()))).full;
+}
 
 function checkRequest(req: SearchRequest): {
   user: LatLon | null;
@@ -211,6 +220,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   const { user, limit, offset, radiusKm, citySlug } = checkRequest(req);
   const db = deps.db ?? getPool();
   const embed = deps.embed ?? embedQuery;
+  const claim = deps.claim ?? (() => defaultClaim(db));
   const { indexVersion } = req;
   if (indexVersion !== undefined && !(Number.isSafeInteger(indexVersion) && indexVersion > 0)) {
     throw new SearchInputError("indexVersion must be a positive whole number");
@@ -277,9 +287,24 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       if (mode === "dense") throw new IndexNotReady(`index uses ${live.embedModel}`);
       hints.push("lexical_only");
     } else {
+      // A claim that fails counts as a spent budget: the model never runs unclaimed.
+      const full = async (): Promise<boolean> => {
+        try {
+          return await claim();
+        } catch (err) {
+          console.error("search budget claim failed, using full-text only:", errorLogLine(err));
+          return false;
+        }
+      };
       // The query is embedded with the version's own model, so its vectors compare.
-      dense = (async () =>
-        denseCandidates(db, await embed(pq.matchText, live.embedModel), pq, live.id, k, w, near))();
+      dense = (async () => {
+        if (!(await full())) {
+          if (mode === "dense") throw new IndexNotReady("the day's search budget is spent");
+          hints.push("lexical_only");
+          return null;
+        }
+        return denseCandidates(db, await embed(pq.matchText, live.embedModel), pq, live.id, k, w, near);
+      })();
       if (mode === "dense") {
         dense = dense.catch((err) => {
           if (err instanceof EmbedUnavailable) throw new IndexNotReady(err.message);

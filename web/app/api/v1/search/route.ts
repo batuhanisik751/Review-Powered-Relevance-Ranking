@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { CDN_HOUR, NO_STORE } from "@/lib/api/cache";
+import { CDN_FIVE_MIN, CDN_HOUR, NO_STORE } from "@/lib/api/cache";
 import { apiJson, errorResponse, otherMethods } from "@/lib/api/errors";
 import { readJson, searchFromBody, searchFromQuery } from "@/lib/api/schemas";
 import { withVoteTokens } from "@/lib/api/vote";
@@ -15,9 +15,11 @@ import type { SearchResponse } from "@/lib/search/types";
 
 const evalMode = () => process.env.EVAL_MODE === "1";
 
-/** GET answers are cached by the CDN, except eval-mode and degraded (keyword-only) ones. */
+/** GET answers are cached by the CDN for an hour; keyword-only ones for 5 minutes; eval-mode
+ * ones never. */
 function cacheFor(res: SearchResponse): string {
-  return evalMode() || res.hints.includes("lexical_only") ? NO_STORE : CDN_HOUR;
+  if (evalMode()) return NO_STORE;
+  return res.hints.includes("lexical_only") ? CDN_FIVE_MIN : CDN_HOUR;
 }
 
 export async function GET(request: NextRequest): Promise<Response> {

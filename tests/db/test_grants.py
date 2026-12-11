@@ -1,9 +1,9 @@
-"""The website's database role: reads every table, adds votes, nothing else (Phase 8)."""
+"""The website's database role: reads every table, adds votes, counts searches, nothing else."""
 
 import pytest
 from psycopg import errors, sql
 
-from engine.db import GrantError, connect, database_size, grant_site, migrate
+from engine.db import GrantError, _table_writes, connect, database_size, grant_site, migrate
 
 # Roles belong to the whole server, not one database, so the tests use one fixed role
 # and leave it in place (the local and CI servers are throwaway).
@@ -55,6 +55,26 @@ def test_site_role_can_vote_and_nothing_else(conn):
     ):
         with pytest.raises(errors.InsufficientPrivilege):
             as_site(conn, statement)
+
+
+def test_site_role_can_count_searches_and_nothing_more(conn):
+    grant_site(conn, ROLE)
+    claim = (
+        "insert into search_budget (day, used) values ('2026-12-11', 1) "
+        "on conflict (day) do update set used = search_budget.used + 1 returning used"
+    )
+    as_site(conn, claim)
+    as_site(conn, claim)
+    assert conn.execute("select used from search_budget").fetchone()[0] == 2
+    for statement in ("delete from search_budget", "truncate search_budget"):
+        with pytest.raises(errors.InsufficientPrivilege):
+            as_site(conn, statement)
+    # grant_site's own check found nothing beyond these three.
+    assert sorted(_table_writes(conn, ROLE)) == [
+        ("feedback", "INSERT"),
+        ("search_budget", "INSERT"),
+        ("search_budget", "UPDATE"),
+    ]
 
 
 def test_site_role_reads_tables_made_later(conn):
