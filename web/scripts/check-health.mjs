@@ -88,7 +88,7 @@ export function assessHealth(input, today, opts) {
  * past the budget in one day than `floodPerDay`. */
 function budgetProblems(budget, floodPerDay) {
   if (!isObject(budget) || !Number.isInteger(budget.used) || !Number.isInteger(budget.limit)) {
-    return ['/api/v1/health?db=1 gave no search budget (is migration 0006 on the database? RUNBOOK "The search budget")'];
+    return ['/api/v1/health?db=1 gave no search budget: the site cannot count searches, so all are keyword-only (migration 0006, then engine db grant-site; RUNBOOK "The health check")'];
   }
   const { used, limit } = budget;
   const problems = [];

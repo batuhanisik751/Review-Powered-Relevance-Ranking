@@ -107,7 +107,7 @@ describe("assessHealth", () => {
 
   it("says when health gave no search budget", () => {
     const problem =
-      '/api/v1/health?db=1 gave no search budget (is migration 0006 on the database? RUNBOOK "The search budget")';
+      '/api/v1/health?db=1 gave no search budget: the site cannot count searches, so all are keyword-only (migration 0006, then engine db grant-site; RUNBOOK "The health check")';
     for (const budget of [undefined, null, { day: "2026-12-10", used: "many", limit: 800 }]) {
       expect(assessHealth(withBudget(budget), TODAY, OPTS), JSON.stringify(budget)).toEqual({
         ok: false,

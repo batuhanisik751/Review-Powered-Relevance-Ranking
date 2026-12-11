@@ -152,7 +152,7 @@ A failed run lists its problems at the top of the run, and GitHub emails it like
 - **"the data is N days old"**: the refresh hasn't succeeded for two months. Look at the Refresh runs, and whether the workflow is still enabled.
 - **"today's search budget is spent"**: the day's full searches are used up, and search is keyword-only until midnight UTC. On a busy day that is the guard working, and nothing needs doing. If it happens day after day, look at Vercel → Usage before raising the budget (see The search budget).
 - **"a flood"**: more searches past the budget today than a busy day explains. Turn on Attack Mode first, then follow The brake.
-- **"gave no search budget"**: the site can't read its count of searches, so every search is keyword-only. Usually migration 0006 isn't on Neon yet, or `grant-site` wasn't run after it: run `ENV_FILE=.env.neon uv run engine db migrate`, then `ENV_FILE=.env.neon uv run engine db grant-site bostonbites_site` (First setup: the database, step 4).
+- **"gave no search budget"**: the site can't read or add to its count of searches, so every search is keyword-only. Usually migration 0006 isn't on Neon yet, or `grant-site` wasn't run after a migration (the site role can then read the table but not add to it): run `ENV_FILE=.env.neon uv run engine db migrate`, then `ENV_FILE=.env.neon uv run engine db grant-site bostonbites_site` (First setup: the database, step 4).
 
 Each check wakes the database for about 5 minutes, about 0.02 CU-hours, so 12 checks a day come to about 0.25 CU-hours: some 7.75 a month of Neon Free's 100, less when a real visit overlaps (decisions 8.9 and 9.1). On days 1 to 3 of each month the same workflow also opens the issue "Monthly cost audit (YYYY-MM)", once per month.
 
@@ -161,8 +161,8 @@ Each check wakes the database for about 5 minutes, about 0.02 CU-hours, so 12 ch
 Every search that would run the embedding model first counts one unit of the day's budget, in the table `search_budget` (one row per UTC day). Past `fullSearchesPerDay` in `config/usage.json`, search serves keyword matches until midnight UTC and never loads the model, so a busy or hostile day can't use up the Vercel account's Active CPU, which the owner's other sites share (decisions 8.10 and 9.1). The eval harness (`EVAL_MODE=1`) never counts.
 
 - **See today's count**: `/api/v1/health?db=1` with the bypass header gives `searchBudget`: the day, the searches so far and the budget. Searches past the budget keep counting, so `used` minus `limit` is the day's keyword-only searches.
-- **Change the budget**: edit `fullSearchesPerDay` in `config/usage.json` in a pull request; it takes effect with the deploy. Size it from Vercel → Usage: what the other sites leave of the 4 Active CPU hours, at about 1 s a full search.
-- **A keyword-only answer** is cached for 5 minutes instead of an hour, so full search is back within 5 minutes of midnight UTC.
+- **Change the budget**: edit `fullSearchesPerDay` in `config/usage.json` in a pull request; it takes effect with the deploy. Size it from Vercel → Usage, what the other sites leave of the 4 Active CPU hours, with the measurements in `docs/private/vercel-usage.md`.
+- **A keyword-only answer** is cached for 5 minutes on the CDN (the API) and for about a minute in the search page's memory, instead of an hour, so full search is back within minutes of midnight UTC; a page answering keyword-only that no one opened since may be shown once more.
 
 ## The firewall rule
 

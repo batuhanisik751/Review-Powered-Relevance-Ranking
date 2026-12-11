@@ -38,6 +38,15 @@ export async function claimSearch(db: Pool, day: string, limit = FULL_SEARCHES_P
 }
 
 /** The day's count so far (0 before the first search). */
+/** Whether this connection's role can count searches. After `engine db migrate` without
+ * `grant-site`, default privileges let the site role read search_budget but not add to it. */
+export async function canClaim(db: Pool): Promise<boolean> {
+  const { rows } = await db.query<{ can: boolean }>(
+    "select has_table_privilege('search_budget', 'INSERT') and has_table_privilege('search_budget', 'UPDATE') as can",
+  );
+  return rows[0].can;
+}
+
 export async function budgetToday(db: Pool, day: string, limit = FULL_SEARCHES_PER_DAY): Promise<BudgetDay> {
   const { rows } = await db.query<{ used: number }>("select used from search_budget where day = $1", [day]);
   return { day, used: rows.length ? Number(rows[0].used) : 0, limit };
