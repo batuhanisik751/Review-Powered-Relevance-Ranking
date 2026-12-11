@@ -1,7 +1,8 @@
 import type { Pool } from "pg";
 
-import { liveVersion } from "@/lib/db";
+import { errorLogLine, liveVersion } from "@/lib/db";
 import { modelReady } from "@/lib/embed";
+import { type BudgetDay, budgetToday, utcDay } from "@/lib/search/budget";
 import { IndexNotReady } from "@/lib/search/errors";
 
 export type Health = {
@@ -13,13 +14,23 @@ export type Health = {
   // keyword_only: the live version's model isn't configured or its files aren't in this
   // deployment, so every search falls back to keyword matches (decision 8.5).
   search: "hybrid" | "keyword_only";
+  // The day's searches against the budget of full ones (docs/PLAN.md 9.0); null when the
+  // count can't be read (migration 0006 not on the database), which the health check flags.
+  searchBudget: BudgetDay | null;
 };
 
-/** The live version, its data dates and whether search can use its model; throws while
- * there is no live version or the database is down. */
-export async function health(db: Pool): Promise<Health> {
+/** The live version, its data dates, whether search can use its model and the day's count
+ * of searches (the UTC day of `now`); throws while there is no live version or the
+ * database is down. */
+export async function health(db: Pool, now: Date = new Date()): Promise<Health> {
   const live = await liveVersion(db);
   if (!live) throw new IndexNotReady("no live index version yet");
+  let searchBudget: BudgetDay | null = null;
+  try {
+    searchBudget = await budgetToday(db, utcDay(now));
+  } catch (err) {
+    console.error("health: no search budget:", errorLogLine(err));
+  }
   return {
     status: "ok",
     db: "ok",
@@ -27,5 +38,6 @@ export async function health(db: Pool): Promise<Health> {
     dataAsOf: live.dataAsOf,
     embedModel: live.embedModel,
     search: modelReady(live.embedModel) ? "hybrid" : "keyword_only",
+    searchBudget,
   };
 }

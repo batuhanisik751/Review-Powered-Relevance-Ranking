@@ -1,16 +1,19 @@
 #!/usr/bin/env node
-// The daily health check (.github/workflows/health.yml): the site, its database, the data's
-// age, whether search can use the live version's model, and the gate, seen from outside.
+// The health check, every 2 hours (.github/workflows/health.yml): the site, its database, the
+// data's age, whether search can use the live version's model, the day's searches against
+// the budget (a spent budget or a flood), and the gate, seen from outside.
 // It fails with the problems listed, and GitHub emails the owner. The bypass secret goes only to SITE_URL's own origin, and no redirect is
 // followed, so it can't travel on to another host.
 //
 //   SITE_URL=https://… SITE_GATED=true VERCEL_AUTOMATION_BYPASS_SECRET=… node scripts/check-health.mjs
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const DAY_MS = 86_400_000;
 const MAX_AGE_DAYS = 62; // two monthly refreshes missed
 const TIMEOUT_MS = 30_000; // a cold database takes a few seconds to wake
+// The flood mark (config/usage.json, beside the checkout the workflow runs from).
+const USAGE = new URL("../../config/usage.json", import.meta.url);
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const answered = (status) => (status === 0 ? "couldn't be reached" : `answered ${status}`);
@@ -22,7 +25,7 @@ const answered = (status) => (status === 0 ? "couldn't be reached" : `answered $
  *
  * @param {{gate: number, app: {status: number, body: unknown}, db: {status: number, body: unknown}}} input
  * @param {Date} today
- * @param {{gated: boolean, maxAgeDays: number}} opts
+ * @param {{gated: boolean, maxAgeDays: number, floodPerDay: number}} opts
  * @returns {{ok: boolean, problems: string[]}}
  */
 export function assessHealth(input, today, opts) {
@@ -76,8 +79,26 @@ export function assessHealth(input, today, opts) {
         );
       }
     }
+    problems.push(...budgetProblems(db.body.searchBudget, opts.floodPerDay));
   }
   return { ok: problems.length === 0, problems };
+}
+
+/** A spent budget (search is keyword-only until midnight UTC), or a flood: more searches
+ * past the budget in one day than `floodPerDay`. */
+function budgetProblems(budget, floodPerDay) {
+  if (!isObject(budget) || !Number.isInteger(budget.used) || !Number.isInteger(budget.limit)) {
+    return ['/api/v1/health?db=1 gave no search budget (is migration 0006 on the database? RUNBOOK "The search budget")'];
+  }
+  const { used, limit } = budget;
+  const problems = [];
+  if (used >= limit) {
+    problems.push(`today's search budget is spent: ${used} of ${limit} full searches; search is keyword-only until midnight UTC`);
+  }
+  if (used - limit > floodPerDay) {
+    problems.push(`a flood: ${used - limit} keyword-only searches past the budget today (RUNBOOK "A flood")`);
+  }
+  return problems;
 }
 
 /** One GET to the site: no redirect followed; the text parsed as JSON when it is JSON. */
@@ -117,12 +138,18 @@ async function main() {
   const gate = (await get(`${site}/`, {})).status;
   const app = await get(`${site}/api/v1/health`, headers);
   const db = await get(`${site}/api/v1/health?db=1`, headers);
-  const { ok, problems } = assessHealth({ gate, app, db }, new Date(), { gated, maxAgeDays: MAX_AGE_DAYS });
+  const floodPerDay = JSON.parse(readFileSync(USAGE, "utf8")).keywordOnlyFloodPerDay;
+  const opts = { gated, maxAgeDays: MAX_AGE_DAYS, floodPerDay };
+  const { ok, problems } = assessHealth({ gate, app, db }, new Date(), opts);
   if (ok) {
     const asOf = Object.entries(db.body.dataAsOf)
       .map(([source, date]) => `${source} ${date}`)
       .join(", ");
-    console.log(`healthy: ${site} is up${gated ? " and gated" : ""}, index version ${db.body.indexVersion}, data as of ${asOf}`);
+    const { used, limit } = db.body.searchBudget;
+    console.log(
+      `healthy: ${site} is up${gated ? " and gated" : ""}, index version ${db.body.indexVersion}, ` +
+        `data as of ${asOf}, ${used} of ${limit} full searches today`,
+    );
     return 0;
   }
   for (const p of problems) console.log(process.env.GITHUB_ACTIONS ? `::error::${p}` : p);

@@ -33,23 +33,37 @@ describe("check-health.mjs settings", () => {
   });
 });
 
-// The daily health check's verdict (Task 8): what the site, the database, the data's age and
+// The health check's verdict (Phase 8 Task 8, Phase 9): what the site, the database, the data's age and
 // the gate look like from outside, as a list of problems for the failure email.
 
 const TODAY = new Date("2026-12-10T12:00:00Z");
-const OPTS = { gated: true, maxAgeDays: 62 };
+const OPTS = { gated: true, maxAgeDays: 62, floodPerDay: 5000 };
 const DATA = { osm: "2026-12-10", overture: "2026-11-18", wikivoyage: "2026-12-07" };
+const BUDGET = { day: "2026-12-10", used: 120, limit: 800 };
+const DB_BODY = {
+  status: "ok",
+  db: "ok",
+  indexVersion: 2,
+  dataAsOf: DATA,
+  embedModel: "minilm",
+  search: "hybrid",
+  searchBudget: BUDGET,
+};
 
 function input(over: Partial<{ gate: number; app: object; db: object }> = {}) {
   return {
     gate: 302,
     app: { status: 200, body: { status: "ok" } },
-    db: {
-      status: 200,
-      body: { status: "ok", db: "ok", indexVersion: 2, dataAsOf: DATA, embedModel: "minilm", search: "hybrid" },
-    },
+    db: { status: 200, body: DB_BODY },
     ...over,
   } as Parameters<typeof assessHealth>[0];
+}
+
+/** The answers with the day's count of searches set to `used` (or the budget left out). */
+function withBudget(budget: object | null | undefined) {
+  const body: Record<string, unknown> = { ...DB_BODY, searchBudget: budget };
+  if (budget === undefined) delete body.searchBudget;
+  return input({ db: { status: 200, body } });
 }
 
 describe("assessHealth", () => {
@@ -58,7 +72,7 @@ describe("assessHealth", () => {
   });
 
   it("says search is keyword-only", () => {
-    const body = { status: "ok", db: "ok", indexVersion: 2, dataAsOf: DATA, embedModel: "arctic-s", search: "keyword_only" };
+    const body = { ...DB_BODY, embedModel: "arctic-s", search: "keyword_only" };
     expect(assessHealth(input({ db: { status: 200, body } }), TODAY, OPTS)).toEqual({
       ok: false,
       problems: [
@@ -66,6 +80,40 @@ describe("assessHealth", () => {
           '(roll back the code too, or refresh; RUNBOOK "The data")',
       ],
     });
+  });
+
+  it("passes with full searches left today", () => {
+    expect(assessHealth(withBudget({ ...BUDGET, used: 799 }), TODAY, OPTS)).toEqual({ ok: true, problems: [] });
+  });
+
+  it("says today's search budget is spent", () => {
+    expect(assessHealth(withBudget({ ...BUDGET, used: 800 }), TODAY, OPTS)).toEqual({
+      ok: false,
+      problems: ["today's search budget is spent: 800 of 800 full searches; search is keyword-only until midnight UTC"],
+    });
+    // 5,000 searches past the budget is a busy day, not yet a flood.
+    expect(assessHealth(withBudget({ ...BUDGET, used: 5800 }), TODAY, OPTS).problems).toHaveLength(1);
+  });
+
+  it("says a flood is on when searches past the budget pass the flood mark", () => {
+    expect(assessHealth(withBudget({ ...BUDGET, used: 5801 }), TODAY, OPTS)).toEqual({
+      ok: false,
+      problems: [
+        "today's search budget is spent: 5801 of 800 full searches; search is keyword-only until midnight UTC",
+        'a flood: 5001 keyword-only searches past the budget today (RUNBOOK "A flood")',
+      ],
+    });
+  });
+
+  it("says when health gave no search budget", () => {
+    const problem =
+      '/api/v1/health?db=1 gave no search budget (is migration 0006 on the database? RUNBOOK "The search budget")';
+    for (const budget of [undefined, null, { day: "2026-12-10", used: "many", limit: 800 }]) {
+      expect(assessHealth(withBudget(budget), TODAY, OPTS), JSON.stringify(budget)).toEqual({
+        ok: false,
+        problems: [problem],
+      });
+    }
   });
 
   it("says the site is down", () => {
@@ -95,7 +143,7 @@ describe("assessHealth", () => {
   });
 
   it("names the oldest source when the data is too old", () => {
-    const body = { status: "ok", db: "ok", indexVersion: 2, dataAsOf: { ...DATA, overture: "2026-10-01" } };
+    const body = { ...DB_BODY, dataAsOf: { ...DATA, overture: "2026-10-01" } };
     expect(assessHealth(input({ db: { status: 200, body } }), TODAY, OPTS).problems).toEqual([
       "the data is 70 days old: overture as of 2026-10-01 (the limit is 62; did the monthly refresh run?)",
     ]);
