@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 
 import { errorLogLine, liveVersion } from "@/lib/db";
 import { modelReady } from "@/lib/embed";
-import { type BudgetDay, budgetToday, utcDay } from "@/lib/search/budget";
+import { budgetToday, canClaim, utcDay, type BudgetDay } from "@/lib/search/budget";
 import { IndexNotReady } from "@/lib/search/errors";
 
 export type Health = {
@@ -27,7 +27,8 @@ export async function health(db: Pool, now: Date = new Date()): Promise<Health> 
   if (!live) throw new IndexNotReady("no live index version yet");
   let searchBudget: BudgetDay | null = null;
   try {
-    searchBudget = await budgetToday(db, utcDay(now));
+    if (await canClaim(db)) searchBudget = await budgetToday(db, utcDay(now));
+    else console.error("health: no search budget: the site can't add to search_budget (run engine db grant-site)");
   } catch (err) {
     console.error("health: no search budget:", errorLogLine(err));
   }

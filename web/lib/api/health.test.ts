@@ -118,7 +118,47 @@ describe("health", () => {
       const res = await health(db, new Date("2096-07-04T12:00:00Z"));
       expect(res).toMatchObject({ status: "ok", db: "ok", search: "hybrid", searchBudget: null });
     });
-    expect(spy.mock.calls.map((c) => c.join(" "))).toEqual(["health: no search budget: database error 42501"]);
+    expect(spy.mock.calls.map((c) => c.join(" "))).toEqual([
+      "health: no search budget: the site can't add to search_budget (run engine db grant-site)",
+    ]);
+  });
+
+  it("health?db=1 gives no budget before migration 0006", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await rolledBack(seeded, async (db) => {
+      await db.query("drop table search_budget");
+      const res = await health(db, new Date("2096-07-08T12:00:00Z"));
+      expect(res).toMatchObject({ status: "ok", db: "ok", searchBudget: null });
+    });
+    expect(spy.mock.calls.map((c) => c.join(" "))).toEqual(["health: no search budget: database error 42P01"]);
+  });
+
+  // After `engine db migrate` without `grant-site`, default privileges let the site role read
+  // search_budget but not write it: every claim fails and search is keyword-only, so health
+  // must not report a count it can't add to (final review, Important 1).
+  it("health?db=1 gives no budget when the site can read the count but not add to it", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await rolledBack(seeded, async (db) => {
+      await db.query("create role rprr_health_read_only nologin");
+      await db.query("grant select on index_version, search_budget to rprr_health_read_only");
+      await db.query("set local role rprr_health_read_only");
+      const res = await health(db, new Date("2096-07-06T12:00:00Z"));
+      expect(res).toMatchObject({ status: "ok", db: "ok", searchBudget: null });
+    });
+    expect(spy.mock.calls.map((c) => c.join(" "))).toEqual([
+      "health: no search budget: the site can't add to search_budget (run engine db grant-site)",
+    ]);
+  });
+
+  it("health?db=1 gives the budget to a role that can count searches", async () => {
+    await rolledBack(seeded, async (db) => {
+      await db.query("create role rprr_health_counts nologin");
+      await db.query("grant select on index_version to rprr_health_counts");
+      await db.query("grant select, insert, update on search_budget to rprr_health_counts");
+      await db.query("set local role rprr_health_counts");
+      const res = await health(db, new Date("2096-07-07T12:00:00Z"));
+      expect(res.searchBudget).toEqual({ day: "2096-07-07", used: 0, limit: expect.any(Number) });
+    });
   });
 
   // A rollback to a version built with another model leaves every search keyword-only

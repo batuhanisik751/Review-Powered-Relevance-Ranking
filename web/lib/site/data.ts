@@ -24,7 +24,7 @@ export type PlaceState =
   | { kind: "missing" }
   | { kind: "resting" };
 
-export type Deps = Pick<SearchDeps, "db" | "embed">;
+export type Deps = Pick<SearchDeps, "db" | "embed" | "claim">;
 
 /** Resting for an asleep database or an index being built; invalid for bad input. */
 export function stateFor(err: unknown): { kind: "resting" } | { kind: "invalid"; message: string } {
