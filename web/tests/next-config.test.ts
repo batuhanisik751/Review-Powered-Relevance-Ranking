@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import models from "../../config/models.json";
 import config, { modelTraceGlob } from "../next.config";
+import { runtimeImports } from "./imports";
 
 const liveRepo = models.models.find((m) => m.key === models.default)!.repo;
 
@@ -47,8 +48,29 @@ describe("outputFileTracingExcludes", () => {
 describe("the pages' data module", () => {
   it("doesn't import the search engine or the embedding code", () => {
     const src = readFileSync(path.join(__dirname, "..", "lib", "site", "data.ts"), "utf8");
-    const runtimeImports = src.split("\n").filter((l) => /^import (?!type)/.test(l));
-    expect(runtimeImports.filter((l) => /lib\/search\/search|lib\/embed|search-data/.test(l))).toEqual([]);
+    const forbidden = runtimeImports(src).filter((m) => /lib\/search\/search|lib\/embed|search-data/.test(m));
+    expect(forbidden).toEqual([]);
+  });
+
+  // A line-based check missed require(), import() and indented or multi-line imports
+  // (checklist E76).
+  it("finds every form of runtime import, and skips type-only ones", () => {
+    const src = [
+      'import { a } from "./static";',
+      "  import {",
+      "    b,",
+      '  } from "./indented";',
+      'import type { C } from "./type-only";',
+      'import { type D } from "./inline-type";',
+      'export { e } from "./re-export";',
+      'export type { F } from "./type-re-export";',
+      'const g = await import("./dynamic");',
+      'const h = require("./required");',
+      'import "./side-effect";',
+    ].join("\n");
+    expect(runtimeImports(src).sort()).toEqual(
+      ["./dynamic", "./indented", "./inline-type", "./re-export", "./required", "./side-effect", "./static"].sort(),
+    );
   });
 });
 
