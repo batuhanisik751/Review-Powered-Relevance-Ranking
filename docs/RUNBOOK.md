@@ -162,6 +162,7 @@ Every search that would run the embedding model first counts one unit of the day
 
 - **See today's count**: `/api/v1/health?db=1` with the bypass header gives `searchBudget`: the day, the searches so far and the budget. Searches past the budget keep counting, so `used` minus `limit` is the day's keyword-only searches.
 - **Change the budget**: edit `fullSearchesPerDay` in `config/usage.json` in a pull request; it takes effect with the deploy. Size it from Vercel → Usage, what the other sites leave of the 4 Active CPU hours, with the measurements in `docs/private/vercel-usage.md`.
+- **Test runs spend it**: a deployed browser run (`make e2e-deployed`) spends some of the day's full searches on production. The local suites don't: their databases keep the real days at 0.
 - **A keyword-only answer** is cached for 5 minutes on the CDN (the API) and for about a minute in the search page's memory, instead of an hour, so full search is back within minutes of midnight UTC; a page answering keyword-only that no one opened since may be shown once more.
 
 ## The firewall rule
@@ -221,5 +222,7 @@ Stop and look before the next refresh if any page shows a charge, a payment meth
 bostonbites shares the owner's Vercel Hobby account with other sites. Hobby's included usage is counted per month and enforced on the account (Vercel's "team") as a whole: "Vercel can pause a Hobby team that exceeds its included usage limits", and "a paused Hobby team doesn't resume on its own" (https://vercel.com/docs/limits/fair-use-guidelines, updated 2026-11-12). So bostonbites running out would take the owner's other sites down too. Active CPU (4 CPU-hours a month on Hobby, https://vercel.com/docs/plans/hobby, updated 2026-11-12) is the allowance to watch; while the site is gated, bostonbites uses almost none of it.
 
 What the site uses per request, what the allowance covers, and the guard's settings are in `docs/private/vercel-usage.md` (owner only, not in the repository).
+
+**Watch Usage by hand.** The health check sees floods of searches only. Requests that claim no search, such as made-up place pages or API calls with new query strings, still run a function each, and enough of them from many addresses could spend the allowance while the check stays green (decision 9.2). So look at Vercel → Usage, Active CPU in particular, every day in launch week and every week after; brake (The brake) when it climbs faster than visitors explain.
 
 **Before launch:** going public waits for the usage guard (decision 8.10): the search budget, the firewall rule, pages served without a function, and the health check every 2 hours. When something gets past them, see The brake. Attack Mode is free, and the requests it blocks don't count toward usage (https://vercel.com/docs/vercel-firewall/attack-mode, read 2026-12-10).
