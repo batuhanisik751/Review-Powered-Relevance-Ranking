@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { RETIRED_DATE, RETIRED_NAME } from "../tests/global-setup";
+import { rolledBack } from "../tests/rolled-back";
 
 import { cities } from "./api/cities";
 import { place } from "./api/place";
@@ -63,8 +64,28 @@ describe("site queries read the live version only", () => {
       expect(got && "name" in got ? got.name : got).toEqual(expected && "name" in expected ? expected.name : expected);
       expect(got && "name" in got && got.name.startsWith(RETIRED_NAME)).toBe(false);
     }
-    // A merged key still redirects to the live place.
-    expect(await place(two, "osm:node/42")).toEqual(await place(one, "osm:node/42"));
+  });
+
+  it("a merged key leads only to a live place", async () => {
+    await rolledBack(two, async (db) => {
+      const pizza = async (status: string) =>
+        (
+          await db.query(
+            "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
+              "and v.status = $1 where p.key = 'overture:seed-pizza'",
+            [status],
+          )
+        ).rows[0];
+      const merge = (row: { id: number; index_version: number }, node: string) =>
+        db.query(
+          "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', $3)",
+          [row.id, row.index_version, node],
+        );
+      await merge(await pizza("retired"), "node/4343");
+      expect(await place(db, "osm:node/4343")).toBeNull();
+      await merge(await pizza("live"), "node/4344");
+      expect(await place(db, "osm:node/4344")).toEqual({ redirectTo: "/api/v1/places/overture:seed-pizza" });
+    });
   });
 
   it("the live version, its dates and the cities list", async () => {
