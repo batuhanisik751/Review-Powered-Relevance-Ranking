@@ -94,7 +94,7 @@ GitHub emails a failed scheduled run to the person who first committed the workf
 
 A failed refresh changes nothing visitors see: the live version stays live, and the site keeps serving last month's data. Open the run and read the first red step:
 
-- **A fetch failed** (Geofabrik's OSM extract, Overture or Wikivoyage was down or slow). Run it again by hand later that day or the next.
+- **A fetch failed** (Geofabrik's OSM extract, Overture or Wikivoyage was down or slow). Each request is already tried four times, over at least a minute and a half, when a server answers "busy" (429) or fails (5xx), or the connection fails (`engine/sources/http.py`). Run it again by hand later that day or the next.
 - **The build refused the data.** A source gave no places, or the new version has more than 20% fewer places than the live one (`MIN_KEEP`, `engine/index/build.py`). Usually a source's bad month; wait for its next release. If the drop is real, build by hand with `--force`.
 - **The database would be too big.** The build stops if the database would pass 700 MB during the build (Neon Free allows 1 GB, decision 8.4). Check `ENV_FILE=.env.neon uv run engine db size`.
 - **The gate refused the build** (once the eval queries are frozen). Its dev nDCG@10 fell more than the gate allows; the step prints by how much. Look at what changed in the sources before forcing anything.
