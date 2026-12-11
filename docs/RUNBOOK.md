@@ -67,6 +67,8 @@ Code reaches production one way: a pull request merged into `main` (decision 8.3
 3. **Merge** when CI is green. Vercel builds `main` and makes it production at https://bostonbites.vercel.app.
 4. **Check it** from the repo folder: `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` runs the smoke, accessibility and keyboard suites against production, with the bypass secret from `.env.deploy`. And `/` without the secret must still answer 302 to Vercel's login until launch. The daily health check (below) checks the gate, the site and the database every day.
 
+**First deploy from `main`, 2026-12-11.** Merging pull request #3 made `9423e06` production. Without the secret, `/`, `/search?q=pizza` and `/api/v1/health` answered 302 to Vercel's login. With it, `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` passed 25 tests (17 skipped, the local-only ones), and the run's log held no copy of the secret. The largest function was 126 MB, under the 250 MB limit.
+
 ## The monthly refresh
 
 `.github/workflows/refresh.yml` runs at 09:23 UTC on the 25th of each month, about a week after Overture's mid-month release, and by hand from the Actions tab (Run workflow). It does what `make refresh-remote` does: migrate, fetch every source, build a new index version beside the live one, gate it on the eval, switch to it, export the OSM-derived data, and publish that CSV as the release `data-<date>` with the OpenStreetMap credit and the ODbL as its notes (decision 0.8). Any failed step stops the run, and the live version stays as it was.
@@ -75,6 +77,8 @@ Code reaches production one way: a pull request merged into `main` (decision 8.3
 - **Its actions** are pinned by commit and the checkout keeps no token, because the job holds that password.
 
 **Dry run, 2026-12-10.** A temporary push trigger ran it once on `phase-8`: 7 minutes in all, about 5 of them fetching. It built version 2 (8,013 places, 8,258 chunks), skipped the gate because the eval queries aren't frozen, made version 2 live and kept version 1 retired, and published `data-2026-12-10` (one CSV, 1.4 MB). The database was 89 MB during the build and 90 MB at rest with both versions.
+
+**First run on `main`, 2026-12-11.** The first try ([run 48852996432](https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking/actions/runs/48852996432)) stopped at its first request: Overture's catalog answered GitHub's runner with a 429. Nothing after the fetch ran, so version 2 stayed live. Pull request #4 made every source request try again (see When it fails), and the second try ([run 48856826712](https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking/actions/runs/48856826712), `5e40332`) was green in 6 minutes. It built version 3 (8,013 places, 8,258 chunks; OSM as of 2026-12-11, Overture 2026-11-18, Wikivoyage 2026-12-07), skipped the gate, made version 3 live and kept version 2 retired, and published [`data-2026-12-11`](https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking/releases/tag/data-2026-12-11) (one CSV, 1.4 MB). The database was 94 MB. Production's `/api/v1/health?db=1` then reported version 3, and searches carry the new dates.
 
 **The machine doesn't change the vectors.** `ENV_FILE=.env.neon uv run engine inspect embed-drift --a 1 --b 2` compares the embeddings each chunk text got in two versions. Version 1 was built on the Mac and version 2 on GitHub's runner; across 8,224 texts the largest cosine distance was 2.4e-07, far under the 1e-4 the plan allowed. So monthly builds stay on GitHub.
 
