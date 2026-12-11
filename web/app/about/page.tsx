@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { SiteLink } from "@/components/site/SiteLink";
 
 import { REPO_URL } from "@/lib/site/links";
+
+// Served whole from the build or the cache, never by running a function per visit (docs/PLAN.md
+// 9.0): the build fails if anything here reads uncached data.
+export const ensureStatic = "navigation";
 
 export const metadata: Metadata = {
   title: "About",
@@ -46,7 +50,7 @@ export default function About() {
         <h1 className="text-3xl leading-tight sm:text-4xl">About bostonbites</h1>
         <p>
           bostonbites finds food and drink in the Boston area from open data, and shows the words in each listing that
-          matched your search. It runs on free tiers only. <Link href="/how-it-works">How search works</Link> explains
+          matched your search. It runs on free tiers only. <SiteLink href="/how-it-works">How search works</SiteLink> explains
           the steps and how well it does.
         </p>
       </div>

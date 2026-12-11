@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { SiteLink } from "@/components/site/SiteLink";
 
 import type { SiteSearch } from "@/lib/site/data";
 import { formatCategories, formatDistance } from "@/lib/site/format";
@@ -29,9 +29,9 @@ export function ResultCard({ result, rank, asked, q }: Props) {
       </span>
       <div className="min-w-0 space-y-2">
         <h2 className="text-lg break-words">
-          <Link href={sitePlacePath(result.key)} className="text-ink no-underline hover:underline">
+          <SiteLink href={sitePlacePath(result.key)} className="text-ink no-underline hover:underline">
             {result.name}
-          </Link>
+          </SiteLink>
         </h2>
         {(kinds || where) && (
           <div className="text-sm text-muted break-words">

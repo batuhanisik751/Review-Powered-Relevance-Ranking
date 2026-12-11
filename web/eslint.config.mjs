@@ -5,6 +5,16 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // No prefetching (docs/PLAN.md 9.0): links go through components/site/SiteLink.tsx.
+  {
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { paths: [{ name: "next/link", message: "Use SiteLink (components/site/SiteLink.tsx): it never prefetches." }] },
+      ],
+    },
+  },
+  { files: ["components/site/SiteLink.tsx"], rules: { "no-restricted-imports": "off" } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

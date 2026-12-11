@@ -1,6 +1,8 @@
 // The search page's loader, apart from data.ts so that only the routes that search load
 // the search engine and the embedding code (decision 8.5).
 
+import { cacheLife } from "next/cache";
+
 import { searchFromQuery } from "@/lib/api/schemas";
 import { type SiteSearch, withVoteTokens } from "@/lib/api/vote";
 import { getPool } from "@/lib/db";
@@ -18,7 +20,8 @@ export type SearchState =
 
 type Params = Record<string, string | string[] | undefined>;
 
-/** A search page's state from its URL's q, city and page (other params are ignored). */
+/** A search page's state from its URL's q, city and page (other params are ignored). The
+ * site's pages read results through cachedSearch; tests pass their own database. */
 export async function loadSearch(params: Params, deps: Deps = {}): Promise<SearchState> {
   const { q, city, page } = params;
   if ([q, city, page].some(Array.isArray)) {
@@ -32,8 +35,28 @@ export async function loadSearch(params: Params, deps: Deps = {}): Promise<Searc
     }
     pageNo = Number(page);
   }
+  const theCity = typeof city === "string" && city !== "" ? city : undefined;
+  return deps.db ? searchState(q, theCity, pageNo, deps) : cachedSearch(q, theCity, pageNo);
+}
+
+/** One search, kept in this server's memory for an hour, so the same search again neither
+ * runs the model nor counts against the day's budget (docs/PLAN.md 9.0): for 5 minutes
+ * when it fell back to keywords, and a minute while the database rests. The default
+ * in-memory handler only, never 'use cache: remote' (the Vercel account's other sites
+ * share its Runtime Cache). */
+export async function cachedSearch(q: string, city: string | undefined, page: number): Promise<SearchState> {
+  "use cache";
+  const state = await searchState(q, city, page, {});
+  const degraded = (state.kind === "results" || state.kind === "notice") && state.res.hints.includes("lexical_only");
+  if (state.kind === "resting") cacheLife("seconds");
+  else if (degraded) cacheLife("minutes");
+  else cacheLife("hours");
+  return state;
+}
+
+async function searchState(q: string, city: string | undefined, pageNo: number, deps: Deps): Promise<SearchState> {
   const query = new URLSearchParams({ q, limit: String(PAGE_SIZE), offset: String((pageNo - 1) * PAGE_SIZE) });
-  if (typeof city === "string" && city !== "") query.set("city", city);
+  if (city) query.set("city", city);
   let res: SiteSearch;
   try {
     res = withVoteTokens(await search(searchFromQuery(query, false), { db: deps.db ?? getPool(), embed: deps.embed }));

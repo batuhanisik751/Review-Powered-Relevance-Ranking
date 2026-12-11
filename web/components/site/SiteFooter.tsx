@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { SiteLink } from "@/components/site/SiteLink";
 
 import { DataDates } from "./DataDates";
 
@@ -9,7 +9,7 @@ export function SiteFooter({ dates }: { dates: Record<string, string> | null }) 
         {dates ? <DataDates dates={dates} /> : null}
         <p>
           Place data © OpenStreetMap contributors (ODbL), Overture Maps Foundation and
-          Wikivoyage. <Link href="/about#data">Sources and licenses</Link>
+          Wikivoyage. <SiteLink href="/about#data">Sources and licenses</SiteLink>
         </p>
       </div>
     </footer>

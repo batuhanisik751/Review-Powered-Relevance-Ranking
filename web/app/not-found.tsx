@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { SiteLink } from "@/components/site/SiteLink";
 
 export default function NotFound() {
   return (
@@ -6,9 +6,9 @@ export default function NotFound() {
       <h1 className="text-2xl">No page here</h1>
       <p className="text-muted">The address may be mistyped, or the place may be gone since the last data refresh.</p>
       <p>
-        <Link href="/" className="text-accent-text">
+        <SiteLink href="/" className="text-accent-text">
           Search for a place
-        </Link>
+        </SiteLink>
       </p>
     </div>
   );
