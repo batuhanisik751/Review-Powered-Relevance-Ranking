@@ -17,7 +17,7 @@ import mwparserfromhell
 
 from engine.config import ConfigError
 from engine.sources.base import City, RawPlace, RawText, in_bbox, load_city
-from engine.sources.http import user_agent
+from engine.sources.http import urlopen_retrying, user_agent
 
 API = "https://en.wikivoyage.org/w/api.php"
 ARTICLE = "https://en.wikivoyage.org/wiki/"
@@ -40,7 +40,7 @@ def _api(params: dict[str, str]) -> dict:
         f"{API}?{query}", headers={"User-Agent": user_agent(), "Accept-Encoding": "gzip"}
     )
     for _ in range(MAXLAG_RETRIES):
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urlopen_retrying(request, timeout=60) as response:
             body = response.read()
             if response.headers.get("Content-Encoding") == "gzip":
                 body = gzip.decompress(body)
