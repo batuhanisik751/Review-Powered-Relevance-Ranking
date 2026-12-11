@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { rolledBack } from "../../tests/rolled-back";
 import { createPool } from "../db";
-import { budgetToday, claimSearch, utcDay } from "./budget";
+import { budgetToday, claimSearch, FULL_SEARCHES_PER_DAY, utcDay } from "./budget";
 
 // Runs against the seeded rprr_web_test database. Claims for a test's own day run in a
 // transaction that is rolled back, so other test files' searches never see them.
@@ -68,3 +68,20 @@ describe("budgetToday", () => {
     expect(await budgetToday(db, "2098-06-01", 800)).toEqual({ day: "2098-06-01", used: 0, limit: 800 });
   });
 });
+
+// The suite's own searches claim units of the real day (about 80 a run) against the real
+// budget (decision 9.1): past it, later tests would silently go keyword-only. The test
+// databases keep the real days at 0 (tests/global-setup.ts); counting is tested on days far
+// from now, above.
+describe("the test databases", () => {
+  it("never spend today's budget", async () => {
+    await rolledBack(db, async (tx) => {
+      const today = utcDay(new Date());
+      let last: Awaited<ReturnType<typeof claimSearch>> | undefined;
+      for (let i = 0; i <= FULL_SEARCHES_PER_DAY; i++) last = await claimSearch(tx, today);
+      expect(last?.full).toBe(true);
+      expect(await budgetToday(tx, today)).toMatchObject({ used: 0 });
+    });
+  });
+});
+
