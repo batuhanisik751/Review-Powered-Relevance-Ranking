@@ -37,11 +37,15 @@ export function stateFor(err: unknown): { kind: "resting" } | { kind: "invalid";
   throw err;
 }
 
+/** The one key the place route is built with (Next needs one). No place has it: every real
+ * key starts with its source, such as `overture:`. */
+export const BUILD_PLACE_KEY = "not-a-place";
+
 /** A place page's state from its path segments. The page reads it through cachedPlace
  * (cached.ts), which keeps it with the page. */
 export async function loadPlace(segments: string[], deps: Pick<Deps, "db"> = {}): Promise<PlaceState> {
   const key = keyFromSegments(segments);
-  if (!isPlaceKey(key)) return { kind: "missing" };
+  if (key === BUILD_PLACE_KEY || !isPlaceKey(key)) return { kind: "missing" };
   try {
     const found = await place(deps.db ?? getPool(), key);
     if (!found) return { kind: "missing" };
