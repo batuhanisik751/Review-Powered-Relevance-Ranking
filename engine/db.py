@@ -168,17 +168,18 @@ SITE_ROLE = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 
 
 # What the site may write: votes only. Every other write right is taken back.
-SITE_WRITES = {("feedback", "INSERT")}
+SITE_WRITES = {("feedback", "INSERT"), ("search_budget", "INSERT"), ("search_budget", "UPDATE")}
 WRITE_PRIVILEGES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "TRIGGER", "REFERENCES")
 
 
 def grant_site(conn: psycopg.Connection, role: str) -> None:
     """Give the website's role what it needs and nothing more: read every table (and any
-    a later migration adds), add votes to feedback, and a 3 s statement timeout on the
-    role itself, which holds even where a connection pooler drops the client's startup
-    setting. Write rights given to it earlier are taken back, and a write it still has
-    some other way (through another role, or PUBLIC) is refused. Safe to run again. The
-    role and its password are made by the owner; this never handles one.
+    a later migration adds), add votes to feedback, count the day's searches in
+    search_budget, and a 3 s statement timeout on the role itself, which holds even where a
+    connection pooler drops the client's startup setting. Write rights given to it earlier
+    are taken back, and a write it still has some other way (through another role, or
+    PUBLIC) is refused. Safe to run again. The role and its password are made by the owner;
+    this never handles one.
     """
     if not SITE_ROLE.fullmatch(role):
         raise ValueError(f"bad role name {role!r}: use lowercase letters, digits and _")
@@ -206,6 +207,7 @@ def grant_site(conn: psycopg.Connection, role: str) -> None:
         "grant usage on schema public to {}",
         "grant select on all tables in schema public to {}",
         "grant insert on feedback to {}",
+        "grant insert, update on search_budget to {}",
         "alter default privileges in schema public grant select on tables to {}",
         "alter role {} set statement_timeout = '3s'",
     ):

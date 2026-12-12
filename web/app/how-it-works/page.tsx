@@ -5,6 +5,10 @@ import { Results } from "@/components/how/Results";
 import { loadMetrics } from "@/lib/site/data";
 import { EVAL_DOC_URL } from "@/lib/site/links";
 
+// Served whole from the build or the cache, never by running a function per visit (docs/PLAN.md
+// 9.0): the build fails if anything here reads uncached data.
+export const ensureStatic = "navigation";
+
 export const metadata: Metadata = {
   title: "How search works",
   description: "How bostonbites turns open data into ranked results, and how well its search does on labeled queries.",

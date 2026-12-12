@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { SiteLink } from "@/components/site/SiteLink";
 
 type Props = { q: string; city?: string; page: number; pages: number };
 
@@ -18,9 +18,9 @@ export function Pager({ q, city, page, pages }: Props) {
       <ul className="flex flex-wrap items-center gap-2 text-sm">
         {page > 1 && (
           <li>
-            <Link href={pageHref(q, city, page - 1)} rel="prev" className={link}>
+            <SiteLink href={pageHref(q, city, page - 1)} rel="prev" className={link}>
               Previous page
-            </Link>
+            </SiteLink>
           </li>
         )}
         {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
@@ -30,17 +30,17 @@ export function Pager({ q, city, page, pages }: Props) {
                 {n}
               </span>
             ) : (
-              <Link href={pageHref(q, city, n)} aria-label={`Page ${n}`} className={link}>
+              <SiteLink href={pageHref(q, city, n)} aria-label={`Page ${n}`} className={link}>
                 {n}
-              </Link>
+              </SiteLink>
             )}
           </li>
         ))}
         {page < pages && (
           <li>
-            <Link href={pageHref(q, city, page + 1)} rel="next" className={link}>
+            <SiteLink href={pageHref(q, city, page + 1)} rel="next" className={link}>
               Next page
-            </Link>
+            </SiteLink>
           </li>
         )}
       </ul>

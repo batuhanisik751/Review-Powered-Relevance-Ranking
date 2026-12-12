@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
+import { rolledBack } from "../../tests/rolled-back";
 import { createPool } from "../db";
+import { budgetToday } from "./budget";
 import { CITIES } from "./config";
 import { DEFAULT_K } from "./candidates";
 import { MAX_WINDOW } from "./limits";
@@ -403,4 +405,82 @@ describe("search", () => {
     const none = (await search({ q: "noodles" }, { db })).results.find((r) => r.name === "Long Thread Noodle House");
     expect(none?.attributes).toEqual([]);
   }, 30_000);
+});
+
+describe("the daily search budget", () => {
+  // The embedder must never run once the claim says no: it throws if it does.
+  const noEmbed = vi.fn(async (): Promise<Float32Array> => {
+    throw new Error("the model was used past the budget");
+  });
+
+  it("past the budget, search is keyword-only and never uses the model", async () => {
+    noEmbed.mockClear();
+    const res = await search({ q: "slice pizza" }, { db, embed: noEmbed, claim: async () => false });
+    expect(res.hints).toContain("lexical_only");
+    expect(res.results[0].name).toBe("Slice Theory Pizza");
+    expect(noEmbed).not.toHaveBeenCalled();
+  });
+
+  it("a claim that fails is keyword-only too, and says why in the log", async () => {
+    noEmbed.mockClear();
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const claim = () => Promise.reject(Object.assign(new Error("relation does not exist"), { code: "42P01" }));
+      const res = await search({ q: "slice pizza" }, { db, embed: noEmbed, claim });
+      expect(res.hints).toContain("lexical_only");
+      expect(noEmbed).not.toHaveBeenCalled();
+      expect(spy.mock.calls.map((c) => c.join(" "))).toEqual([
+        expect.stringContaining("search budget claim failed, using full-text only: database error 42P01"),
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("dense mode past the budget is index_not_ready", async () => {
+    await expect(
+      search({ q: "slice pizza", mode: "dense" }, { db, embed: noEmbed, claim: async () => false }),
+    ).rejects.toBeInstanceOf(IndexNotReady);
+  });
+
+  it("only a search that would use the model claims", async () => {
+    const claim = vi.fn(async () => true);
+    await search({ q: "slice pizza", mode: "lexical" }, { db, claim });
+    await search({ q: "pizza in new york" }, { db, claim }); // city_not_covered
+    await search({ q: "the and of" }, { db, claim }); // empty_query
+    expect(claim).not.toHaveBeenCalled();
+    const embed = async () => Promise.reject(new Error("no model here"));
+    await search({ q: "slice pizza" }, { db, embed, claim });
+    expect(claim).toHaveBeenCalledTimes(1);
+  });
+
+  // The clock is set to a day no other test uses: every other test file's searches count
+  // on the real date, in parallel. The claim is rolled back, and the embedder fails at
+  // once, so search never needs a second connection.
+  const embed = async () => Promise.reject(new Error("no model here"));
+  async function claimedOn(day: string, run: (tx: Pool) => Promise<unknown>): Promise<number> {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${day}T12:00:00Z`));
+    try {
+      return await rolledBack(db, async (tx) => {
+        await run(tx);
+        return (await budgetToday(tx, day, 800)).used;
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("by default a search claims one unit of the day's budget", async () => {
+    expect(await claimedOn("2096-05-05", (tx) => search({ q: "slice pizza" }, { db: tx, embed }))).toBe(1);
+  });
+
+  it("the eval harness (EVAL_MODE=1) never claims", async () => {
+    vi.stubEnv("EVAL_MODE", "1");
+    try {
+      expect(await claimedOn("2096-05-06", (tx) => search({ q: "slice pizza" }, { db: tx, embed }))).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

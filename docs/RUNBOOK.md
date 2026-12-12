@@ -1,6 +1,6 @@
 # Runbook
 
-How bostonbites runs in production: a Neon Free database, the site on Vercel Hobby, and two GitHub Actions workflows (the monthly refresh and the daily health check). Everything here is free and no account has a payment method; if any screen asks for a card, stop.
+How bostonbites runs in production: a Neon Free database, the site on Vercel Hobby, and two GitHub Actions workflows (the monthly refresh, and the health check every 2 hours). Everything here is free and no account has a payment method; if any screen asks for a card, stop.
 
 Secrets never go into chat, issues, commits or logs. They live in three places only: the Neon console, Vercel's environment variables and GitHub's repository secrets, plus the git-ignored files `.env.neon` and `.env.deploy` on the owner's Mac.
 
@@ -33,7 +33,7 @@ The database is a Neon project in the owner's existing org, on the Free plan (de
    ENV_FILE=.env.neon uv run engine db size
    ```
 
-   - `grant-site` lets the role read every table (and any a later migration adds), add votes and nothing else, with a 3 s statement timeout. It takes back any other write right given to the role directly, and refuses the role if it still has one some other way (through another role, or PUBLIC) or owns a table.
+   - `grant-site` lets the role read every table (and any a later migration adds), add votes, count the day's searches (`search_budget`, Phase 9) and nothing else, with a 3 s statement timeout. It takes back any other write right given to the role directly, and refuses the role if it still has one some other way (through another role, or PUBLIC) or owns a table.
    - `refresh-remote` runs migrations, fetches the sources, builds a version, gates it, switches it live and exports the OSM data. Until the eval queries are frozen, the gate prints "gate skipped".
    - The database must stay under 700 MB.
 
@@ -47,7 +47,7 @@ The site is the Vercel project `bostonbites` on the Hobby plan, gated behind Ver
    - Root Directory `web`, with files outside it readable (the site reads `../config/models.json`);
    - framework Next.js, Node 22 (as `web/.nvmrc` and CI);
    - Vercel Authentication on **All Deployments**, production included;
-   - one firewall rule: `/search`, `/api/v1/search` and `/api/v1/feedback`, 100 requests per 60 s per IP, answered with 429.
+   - one firewall rate-limit rule, answered with 429: at first `/search`, `/api/v1/search` and `/api/v1/feedback`, 100 requests per 60 s per IP; from Phase 9 every path but the static files (see The firewall rule).
 2. **The site role's password.** Make one in your own terminal with `openssl rand -hex 24`, keep it in your password manager, and run `ALTER ROLE bostonbites_site WITH PASSWORD '<the password>';` in Neon's SQL Editor.
 3. **Environment variables** (Vercel → the project → **Environment Variables** in the sidebar), each with Type **Secret**, so the value can't be read back (Vercel's docs, updated 2026-08-28, renamed Sensitive to Secret):
    - `DATABASE_URL`, for Production and Preview: `postgresql://bostonbites_site:<the password>@<pooled host>/neondb?sslmode=verify-full`. The pooled host is the endpoint's host with `-pooler` after its first part (Neon's Connect dialog shows it with pooling on). `verify-full` checks Neon's certificate and stops a warning from `pg`.
@@ -65,7 +65,7 @@ Code reaches production one way: a pull request merged into `main` (decision 8.3
 1. **Open a pull request.** CI runs the site checks, the Python tests, the browser suites and the secrets scan. Vercel builds a preview of the branch behind the same login gate. The preview reads the live database as `bostonbites_site`, but it has no `FEEDBACK_SECRET`, so a vote there gets 503 `feedback_off`.
 2. **A change with a migration** needs it applied before the merge, because Vercel's build only fetches the model and runs `next build` (`web/vercel.json`): `ENV_FILE=.env.neon uv run engine db migrate`. The live code must still work on the migrated schema until the merge lands.
 3. **Merge** when CI is green. Vercel builds `main` and makes it production at https://bostonbites.vercel.app.
-4. **Check it** from the repo folder: `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` runs the smoke, accessibility and keyboard suites against production, with the bypass secret from `.env.deploy`. And `/` without the secret must still answer 302 to Vercel's login until launch. The daily health check (below) checks the gate, the site and the database every day.
+4. **Check it** from the repo folder: `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` runs the smoke, accessibility and keyboard suites against production, with the bypass secret from `.env.deploy`. And `/` without the secret must still answer 302 to Vercel's login until launch. The health check (below) checks the gate, the site and the database every 2 hours.
 
 **First deploy from `main`, 2026-12-11.** Merging pull request #3 made `9423e06` production. Without the secret, `/`, `/search?q=pizza` and `/api/v1/health` answered 302 to Vercel's login. With it, `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` passed 25 tests (17 skipped, the local-only ones), and the run's log held no copy of the secret. The largest function was 126 MB, under the 250 MB limit.
 
@@ -130,14 +130,15 @@ If a merge broke the site, Vercel's Instant Rollback points production back at t
 
 After a rollback, Vercel stops assigning the production domain to new deployments: later merges build but don't go live until one is promoted with `vercel promote <deployment URL>` (https://vercel.com/docs/instant-rollback, read 2026-12-10). So the fix is a new pull request, merged, then promoted. A rollback doesn't touch the database, and the code it goes back to must still work on the current schema.
 
-## The daily health check
+## The health check
 
-`.github/workflows/health.yml` runs at 12:17 UTC every day, and by hand from Actions → Health → Run workflow. It runs `web/scripts/check-health.mjs`, which looks at the site from outside:
+`.github/workflows/health.yml` runs every 2 hours, at 17 minutes past (00:17, 02:17 … 22:17 UTC), and by hand from Actions → Health → Run workflow. It runs `web/scripts/check-health.mjs`, which looks at the site from outside:
 
 - `/` without the bypass secret must not answer 2xx while the repository variable `SITE_GATED` is `true`. At launch, set it to `false`; from then on `/` must answer 200.
 - `/api/v1/health`, with the bypass header, must answer `"status": "ok"`.
 - `/api/v1/health?db=1` must reach the database, and the oldest source's data must be under 62 days old: two missed monthly refreshes (decision 8.9).
 - `/api/v1/health?db=1` must say `"search": "hybrid"`: the live version's embedding model ships with this deployment.
+- `/api/v1/health?db=1` must give the day's count of searches (`searchBudget`) with full searches left, and no flood: more searches past the budget in one day than `keywordOnlyFloodPerDay` in `config/usage.json` (see The search budget).
 
 Its settings are the repository variables `SITE_URL` and `SITE_GATED` and the secret `VERCEL_AUTOMATION_BYPASS_SECRET`. The secret goes only to `SITE_URL`'s own address, and the check follows no redirect.
 
@@ -149,8 +150,35 @@ A failed run lists its problems at the top of the run, and GitHub emails it like
 - **"the database is down"**: look at the project in Neon's console. At a Free limit Neon suspends the compute (decision 8.4).
 - **"search is keyword-only"**: the live index was built with a model this deployment doesn't ship, usually after a rollback across a model change. Roll the code back to match, or refresh (see The data).
 - **"the data is N days old"**: the refresh hasn't succeeded for two months. Look at the Refresh runs, and whether the workflow is still enabled.
+- **"today's search budget is spent"**: the day's full searches are used up, and search is keyword-only until midnight UTC. On a busy day that is the guard working, and nothing needs doing. If it happens day after day, look at Vercel → Usage before raising the budget (see The search budget).
+- **"a flood"**: more searches past the budget today than a busy day explains. Turn on Attack Mode first, then follow The brake.
+- **"gave no search budget"**: the site can't read or add to its count of searches, so every search is keyword-only. Usually migration 0006 isn't on Neon yet, or `grant-site` wasn't run after a migration (the site role can then read the table but not add to it): run `ENV_FILE=.env.neon uv run engine db migrate`, then `ENV_FILE=.env.neon uv run engine db grant-site bostonbites_site` (First setup: the database, step 4).
 
-Each check wakes the database for about 5 minutes, about 0.02 CU-hours: some 0.65 a month of Neon Free's 100 (decision 8.9). On days 1 to 3 of each month the same workflow also opens the issue "Monthly cost audit (YYYY-MM)", once per month.
+Each check wakes the database for about 5 minutes, about 0.02 CU-hours, so 12 checks a day come to about 0.25 CU-hours: some 7.75 a month of Neon Free's 100, less when a real visit overlaps (decisions 8.9 and 9.1). On days 1 to 3 of each month the same workflow also opens the issue "Monthly cost audit (YYYY-MM)", once per month.
+
+## The search budget
+
+Every search that would run the embedding model first counts one unit of the day's budget, in the table `search_budget` (one row per UTC day). Past `fullSearchesPerDay` in `config/usage.json`, search serves keyword matches until midnight UTC and never loads the model, so a busy or hostile day can't use up the Vercel account's Active CPU, which the owner's other sites share (decisions 8.10 and 9.1). The eval harness (`EVAL_MODE=1`) never counts.
+
+- **See today's count**: `/api/v1/health?db=1` with the bypass header gives `searchBudget`: the day, the searches so far and the budget. Searches past the budget keep counting, so `used` minus `limit` is the day's keyword-only searches.
+- **Change the budget**: edit `fullSearchesPerDay` in `config/usage.json` in a pull request; it takes effect with the deploy. Size it from Vercel → Usage, what the other sites leave of the 4 Active CPU hours, with the measurements in `docs/private/vercel-usage.md`.
+- **Test runs spend it**: a deployed browser run (`make e2e-deployed`) spends some of the day's full searches on production. The local suites don't: their databases keep the real days at 0.
+- **A keyword-only answer** is cached for 5 minutes on the CDN (the API) and for about a minute in the search page's memory, instead of an hour, so full search is back within minutes of midnight UTC; a page answering keyword-only that no one opened since may be shown once more.
+
+## The firewall rule
+
+Hobby allows one rate-limit rule per project (decision 8.10), and bostonbites uses it on every path except the files the CDN serves without the app: Next's built files (`/_next/static/`) and the map worker. So a flood of page requests from one address is turned away with 429 before it reaches a function. The rule is defined in `web/lib/site/rate-limit.mjs`; its limit, window and id are in `docs/private/firewall-rule.md` (owner only, not in the repository).
+
+- **One visit's cost**: the home page, a search, a place page and back send at most 5 requests the rule counts, since no link prefetches (`web/e2e/rule-count.spec.ts`).
+- **Apply or change it**: from `web/`, `node scripts/firewall-rule.mjs --limit <requests> --window <seconds> --id <rule id>` prints the update, and `| vercel api '/v1/security/firewall/config?projectId=<project id>&teamId=<team id>' -X PATCH --input -` sends it (Vercel's API: https://vercel.com/docs/rest-api/security/update-firewall-configuration, read 2026-12-11). Then check Vercel → bostonbites → Firewall shows the rule as "Rate limit every page", and record the numbers in `docs/private/firewall-rule.md`. Hobby's window runs from 10 s to 10 minutes, and the script refuses others.
+- **Test runs pause it**: the deployed browser suite would trip it, so `make e2e-deployed` asks you to pause the rule (Vercel → bostonbites → Firewall) before the run and to turn it back on after, also when the suite fails.
+
+## The brake
+
+When the health check reports a flood, or Vercel → Usage climbs faster than visitors explain:
+
+1. **Attack Mode**: Vercel → bostonbites → Firewall → Attack Mode, for 1, 6 or 24 hours; or `vercel firewall attack-mode enable --duration 6h` (https://vercel.com/docs/cli/firewall, read 2026-12-11). Visitors get a browser challenge first. It's free, and the requests it blocks don't count toward usage (decision 8.10).
+2. **For a long attack, gate the site again**: Vercel → bostonbites → Settings → Deployment Protection → Vercel Authentication on **All Deployments**, production included (as before launch), and the repository variable `SITE_GATED` back to `true` with `gh variable set SITE_GATED --body true --repo batuhanisik751/Review-Powered-Relevance-Ranking`, so the health check expects the gate. Undo both, in the other order, once it's over.
 
 ## Rotating secrets
 
@@ -195,4 +223,6 @@ bostonbites shares the owner's Vercel Hobby account with other sites. Hobby's in
 
 What the site uses per request, what the allowance covers, and the guard's settings are in `docs/private/vercel-usage.md` (owner only, not in the repository).
 
-**Before launch:** going public waits for the usage guard (decision 8.10). Attack Mode is the brake: Vercel → the project → Firewall. It's free, and the requests it blocks don't count toward usage (https://vercel.com/docs/vercel-firewall/attack-mode, read 2026-12-10).
+**Watch Usage by hand.** The health check sees floods of searches only. Requests that claim no search, such as made-up place pages or API calls with new query strings, still run a function each, and enough of them from many addresses could spend the allowance while the check stays green (decision 9.2). So look at Vercel → Usage, Active CPU in particular, every day in launch week and every week after; brake (The brake) when it climbs faster than visitors explain.
+
+**Before launch:** going public waits for the usage guard (decision 8.10): the search budget, the firewall rule, pages served without a function, and the health check every 2 hours. When something gets past them, see The brake. Attack Mode is free, and the requests it blocks don't count toward usage (https://vercel.com/docs/vercel-firewall/attack-mode, read 2026-12-10).

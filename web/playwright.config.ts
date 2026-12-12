@@ -30,6 +30,15 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      testIgnore: /budget\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], channel: process.env.PW_CHANNEL || undefined },
+    },
+    // The search budget's count is shared by every test that searches, so its check runs on
+    // its own once the others are done (e2e/budget.spec.ts).
+    {
+      name: "budget",
+      testMatch: /budget\.spec\.ts/,
+      dependencies: ["chromium"],
       use: { ...devices["Desktop Chrome"], channel: process.env.PW_CHANNEL || undefined },
     },
   ],

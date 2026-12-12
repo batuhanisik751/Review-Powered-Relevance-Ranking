@@ -47,9 +47,12 @@ describe("outputFileTracingExcludes", () => {
 // engine, or every function carries transformers.js and the model folder (decision 8.5).
 describe("the pages' data module", () => {
   it("doesn't import the search engine or the embedding code", () => {
-    const src = readFileSync(path.join(__dirname, "..", "lib", "site", "data.ts"), "utf8");
-    const forbidden = runtimeImports(src).filter((m) => /lib\/search\/search|lib\/embed|search-data/.test(m));
-    expect(forbidden).toEqual([]);
+    // cached.ts is what the footer and place pages read (docs/PLAN.md 9.0).
+    for (const file of ["data.ts", "cached.ts"]) {
+      const src = readFileSync(path.join(__dirname, "..", "lib", "site", file), "utf8");
+      const forbidden = runtimeImports(src).filter((m) => /lib\/search\/search|lib\/embed|search-data/.test(m));
+      expect(forbidden, file).toEqual([]);
+    }
   });
 
   // A line-based check missed require(), import() and indented or multi-line imports

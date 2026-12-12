@@ -1,0 +1,5 @@
+{
+  "note": "The usage guard (decisions 8.10 and 9.1, docs/PLAN.md 9.0). fullSearchesPerDay caps the searches a day that run the embedding model; past it, search is keyword-only until midnight UTC. keywordOnlyFloodPerDay is how many searches past the cap in one day the health check calls a flood. Both are seen from outside anyway (health reports the count), so they needn't be private.",
+  "fullSearchesPerDay": 100,
+  "keywordOnlyFloodPerDay": 5000
+}

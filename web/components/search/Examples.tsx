@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { SiteLink } from "@/components/site/SiteLink";
 
 import { EXAMPLES } from "@/lib/site/examples";
 
@@ -12,12 +12,12 @@ export function Examples() {
       <ul className="flex flex-wrap gap-2">
         {EXAMPLES.map((q) => (
           <li key={q}>
-            <Link
+            <SiteLink
               href={`/search?${new URLSearchParams({ q })}`}
               className="inline-block rounded-full border border-field px-3 py-1 text-sm text-ink no-underline hover:border-accent hover:text-accent-text"
             >
               {q}
-            </Link>
+            </SiteLink>
           </li>
         ))}
       </ul>
