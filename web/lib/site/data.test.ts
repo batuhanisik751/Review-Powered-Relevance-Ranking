@@ -5,7 +5,7 @@ import { rolledBack } from "../../tests/rolled-back";
 
 import { createPool } from "@/lib/db";
 
-import { loadCities, loadMetrics, loadPlace, PAGE_SIZE } from "./data";
+import { BUILD_PLACE_KEY, loadCities, loadMetrics, loadPlace, PAGE_SIZE } from "./data";
 import { loadSearch, searchLife, searchOutcome } from "./search-data";
 
 // The seeded rprr_web_test database (tests/global-setup.ts); `down` is a port nothing
@@ -140,6 +140,15 @@ describe("loadPlace", () => {
 
   it("returns resting when the database is unavailable", async () => {
     expect(await loadPlace(["overture:seed-pizza"], { db: down })).toEqual({ kind: "resting" });
+  });
+
+  it("answers the build's key without the database, so a build on one with no tables works", async () => {
+    const bare = createPool(inject("bareDatabaseUrl"));
+    try {
+      expect(await loadPlace([BUILD_PLACE_KEY], { db: bare })).toEqual({ kind: "missing" });
+    } finally {
+      await bare.end();
+    }
   });
 });
 
