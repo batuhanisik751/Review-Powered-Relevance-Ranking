@@ -4,7 +4,6 @@
 // read by the footer on every page, and must not load the search engine, or every
 // function would carry transformers.js and the model files (decision 8.5).
 
-import { cache } from "react";
 
 import metricsJson from "@/data/metrics.json";
 import { cities, type CityView } from "@/lib/api/cities";
@@ -25,7 +24,7 @@ export type PlaceState =
   | { kind: "missing" }
   | { kind: "resting" };
 
-export type Deps = Pick<SearchDeps, "db" | "embed">;
+export type Deps = Pick<SearchDeps, "db" | "embed" | "claim">;
 
 /** Resting for an asleep database or an index being built; invalid for bad input. */
 export function stateFor(err: unknown): { kind: "resting" } | { kind: "invalid"; message: string } {
@@ -38,15 +37,17 @@ export function stateFor(err: unknown): { kind: "resting" } | { kind: "invalid";
   throw err;
 }
 
-// One lookup per request: the page and its metadata both ask.
-const livePlace = cache((key: string) => place(getPool(), key));
+/** The one key the place route is built with (Next needs one). No place has it: every real
+ * key starts with its source, such as `overture:`. */
+export const BUILD_PLACE_KEY = "not-a-place";
 
-/** A place page's state from its path segments. */
+/** A place page's state from its path segments. The page reads it through cachedPlace
+ * (cached.ts), which keeps it with the page. */
 export async function loadPlace(segments: string[], deps: Pick<Deps, "db"> = {}): Promise<PlaceState> {
   const key = keyFromSegments(segments);
-  if (!isPlaceKey(key)) return { kind: "missing" };
+  if (key === BUILD_PLACE_KEY || !isPlaceKey(key)) return { kind: "missing" };
   try {
-    const found = deps.db ? await place(deps.db, key) : await livePlace(key);
+    const found = await place(deps.db ?? getPool(), key);
     if (!found) return { kind: "missing" };
     if ("redirectTo" in found) return { kind: "moved", to: sitePlacePath(keyFromPath(found.redirectTo)) };
     return { kind: "place", place: found };

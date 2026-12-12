@@ -1,8 +1,12 @@
-import Link from "next/link";
+import { SiteLink } from "@/components/site/SiteLink";
 
 import { Examples } from "@/components/search/Examples";
 import { SearchForm } from "@/components/search/SearchForm";
 import { SITE_CITIES } from "@/lib/site/cities";
+
+// Served whole from the build or the cache, never by running a function per visit (docs/PLAN.md
+// 9.0): the build fails if anything here reads uncached data.
+export const ensureStatic = "navigation";
 
 export default function Home() {
   return (
@@ -16,7 +20,7 @@ export default function Home() {
       <Examples />
       <p className="text-sm text-muted">
         Each result shows the words in its listing that matched your search.{" "}
-        <Link href="/how-it-works">How search works</Link>
+        <SiteLink href="/how-it-works">How search works</SiteLink>
       </p>
     </div>
   );

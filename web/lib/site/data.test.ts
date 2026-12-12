@@ -5,8 +5,8 @@ import { rolledBack } from "../../tests/rolled-back";
 
 import { createPool } from "@/lib/db";
 
-import { loadCities, loadMetrics, loadPlace, PAGE_SIZE } from "./data";
-import { loadSearch } from "./search-data";
+import { BUILD_PLACE_KEY, loadCities, loadMetrics, loadPlace, PAGE_SIZE } from "./data";
+import { loadSearch, searchLife, searchOutcome } from "./search-data";
 
 // The seeded rprr_web_test database (tests/global-setup.ts); `down` is a port nothing
 // listens on, so every query fails as an unavailable database does.
@@ -20,6 +20,39 @@ beforeAll(() => {
 
 afterAll(async () => {
   await Promise.all([seeded.end(), down.end()]);
+});
+
+// How long the search page keeps an answer in memory (cachedSearch): a keyword-only answer
+// must be gone within minutes of the budget coming back, whatever the page shows, even
+// "there is no page 2" when the keyword answer ranked fewer places (final review, Important 2).
+describe("how long a search page is kept", () => {
+  const spent = { claim: async () => false };
+
+  it("keeps a page past the end of a keyword-only answer for minutes, not hours", async () => {
+    const outcome = await searchOutcome("pizza", undefined, 2, { db: seeded, ...spent });
+    expect(outcome).toMatchObject({ state: { kind: "invalid" }, keywordOnly: true });
+    expect(searchLife(outcome)).toBe("minutes");
+  });
+
+  it("keeps keyword-only results for minutes", async () => {
+    const outcome = await searchOutcome("pizza", undefined, 1, { db: seeded, ...spent });
+    expect(outcome).toMatchObject({ state: { kind: "results" }, keywordOnly: true });
+    expect(searchLife(outcome)).toBe("minutes");
+  });
+
+  it("keeps full results, and a page past their end, for hours", async () => {
+    for (const page of [1, 2]) {
+      const outcome = await searchOutcome("pizza", undefined, page, { db: seeded, claim: async () => true });
+      expect(outcome.keywordOnly, `page ${page}`).toBe(false);
+      expect(searchLife(outcome), `page ${page}`).toBe("hours");
+    }
+  });
+
+  it("keeps a resting database for seconds", async () => {
+    const outcome = await searchOutcome("pizza", undefined, 1, { db: down });
+    expect(outcome.state).toEqual({ kind: "resting" });
+    expect(searchLife(outcome)).toBe("seconds");
+  });
 });
 
 describe("loadSearch", () => {
@@ -107,6 +140,15 @@ describe("loadPlace", () => {
 
   it("returns resting when the database is unavailable", async () => {
     expect(await loadPlace(["overture:seed-pizza"], { db: down })).toEqual({ kind: "resting" });
+  });
+
+  it("answers the build's key without the database, so a build on one with no tables works", async () => {
+    const bare = createPool(inject("bareDatabaseUrl"));
+    try {
+      expect(await loadPlace([BUILD_PLACE_KEY], { db: bare })).toEqual({ kind: "missing" });
+    } finally {
+      await bare.end();
+    }
   });
 });
 

@@ -1,14 +1,16 @@
 name: Health
 
-# The daily health check (decision 8.9, docs/RUNBOOK.md): the site, its database, the data's
-# age and the gate, seen from outside (web/scripts/check-health.mjs). A failed run makes
-# GitHub email the owner. Early each month it also opens the cost-audit issue.
+# The health check, every 2 hours (decision 8.9, docs/PLAN.md 9.0, docs/RUNBOOK.md): the
+# site, its database, the data's age, the day's searches against the budget and the gate,
+# seen from outside (web/scripts/check-health.mjs). A failed run makes GitHub email the
+# owner, so a spent budget or a flood is seen within about 2 hours. Early each month it
+# also opens the cost-audit issue.
 #
 # Off the hour: GitHub says the schedule event "can be delayed during periods of high loads",
 # and "High load times include the start of every hour."
 on:
   schedule:
-    - cron: "17 12 * * *"
+    - cron: "17 */2 * * *"
   workflow_dispatch:
     inputs:
       audit_issue:
@@ -49,7 +51,7 @@ jobs:
         run: node web/scripts/check-health.mjs
 
   # On days 1 to 3, so a dropped scheduled run doesn't skip a month; the month in the title
-  # keeps a later run from opening a second one.
+  # keeps a later run (12 a day) from opening a second one (tests/test_health_workflow.py).
   audit-reminder:
     if: github.repository == 'batuhanisik751/Review-Powered-Relevance-Ranking'
     runs-on: ubuntu-latest
