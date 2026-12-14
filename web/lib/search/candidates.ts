@@ -15,6 +15,10 @@ export type Near = { point: LatLon; radiusKm: number };
 export const DEFAULT_K = 100;
 export const DENSE_OVERFETCH = 3; // chunks fetched per wanted place, before keeping one each
 export const HNSW_EF_SEARCH = 400;
+// The vector query's own time limit, in ms, above the site role's 3 s for every other query.
+// A Neon compute that just woke reads the HNSW index from storage on its first vector query,
+// nearly 3 s, and past the limit the search falls back to keywords (decision 9.5, E81).
+export const DENSE_STATEMENT_TIMEOUT_MS = 8000;
 /** Full-text search ORs the words, so its cost grows with each one: a 300-character query
  * of distinct food words (about 65) took 80 times as long as "vegan burger". */
 export const MAX_KEYWORDS = 16;
@@ -145,6 +149,7 @@ export async function denseCandidates(
     await client.query("begin");
     // SET LOCAL lasts until commit, so these never leak to the pool's other requests.
     // The iterative scan keeps the HNSW index returning rows when the box filters many out.
+    await client.query(`set local statement_timeout = ${DENSE_STATEMENT_TIMEOUT_MS}`);
     await client.query(`set local hnsw.ef_search = ${HNSW_EF_SEARCH}`);
     await client.query("set local hnsw.iterative_scan = relaxed_order");
     const { rows } = await client.query<Row>(
