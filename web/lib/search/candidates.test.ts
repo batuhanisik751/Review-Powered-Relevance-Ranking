@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import { Client, Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createPool, liveVersion } from "../db";
@@ -190,4 +190,31 @@ describe("candidates", () => {
     expect(searchBox(pq)).toEqual(widenedBox(DEFAULT_CITY, WEIGHTS.freeRadiusKm));
     expect(searchBox(pq, { ...WEIGHTS, freeRadiusKm: 1 })).toEqual(widenedBox(DEFAULT_CITY, 1));
   });
+});
+
+describe("the vector query's own time limit", () => {
+  it("waits out a vector query slower than the site's statement limit, and only that query", async () => {
+    // On a Neon compute that just woke, the first vector query reads the HNSW index from
+    // storage, nearly 3 s, against the site role's 3 s limit (E81). Here a lock on chunk, in
+    // the empty test database no other test reads chunk from, makes the query that slow.
+    const url = inject("emptyDatabaseUrl");
+    const strict = new Pool({ connectionString: url, statement_timeout: 300, max: 1 });
+    const holder = new Client({ connectionString: url });
+    await holder.connect();
+    let release: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await holder.query("begin");
+      await holder.query("lock table chunk in access exclusive mode");
+      release = setTimeout(() => void holder.query("rollback").catch(() => {}), 1000);
+      const pq = parseQuery("anything", CITIES);
+      await expect(denseCandidates(strict, new Float32Array(384).fill(1), pq, 1)).resolves.toEqual([]);
+      const { rows } = await strict.query("show statement_timeout");
+      expect(rows[0].statement_timeout).toBe("300ms");
+    } finally {
+      clearTimeout(release);
+      await holder.query("rollback").catch(() => {});
+      await holder.end();
+      await strict.end();
+    }
+  }, 15_000);
 });
