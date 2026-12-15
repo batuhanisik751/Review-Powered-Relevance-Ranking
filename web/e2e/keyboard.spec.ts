@@ -1,12 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { bypassSiteOnly, deployedTarget } from "./deployed";
+import { stubMapStyle } from "./map-stub";
 import { TWO_PAGE_QUERY } from "./fixtures";
 
 const target = deployedTarget();
 
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async ({ context, page }) => {
   if (target) await bypassSiteOnly(context, target);
+  await stubMapStyle(page); // no waiting on OpenFreeMap's servers (e2e/map-stub.ts)
 });
 
 /** What has focus: its tag, role, accessible text and where it sits. */
@@ -69,6 +71,8 @@ test("the main flow works with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/search\?q=pizza$/);
   await expect(page.locator("li#result-1")).toBeVisible();
+  // The layout's live region reads out the new page's status line (lib/site/announce.ts).
+  await expect(page.locator("[data-announcer]")).toHaveText(/^Page 1 of \d+ for “pizza”$/);
   // Let the results map load, so its controls are in the page while we Tab.
   await page.getByRole("complementary", { name: "Map" }).locator(".maplibregl-canvas").waitFor({ timeout: 15_000 });
 
@@ -89,7 +93,18 @@ test("the main flow works with the keyboard alone", async ({ page }) => {
   // 4. Tab through the place page to the footer: the first stop is in the page, the map
   //    takes focus once, and Tab leaves it again (focus never sticks, in the map or anywhere).
   await page.locator(".maplibregl-canvas").waitFor({ timeout: 15_000 });
-  const place = await tabUntil(page, (f) => f.inFooter);
+  const place = await tabUntil(page, (f) => f.inMap);
   expect(place[0].inMain, describe(place)).toBe(true);
-  expect(place.some((f) => f.inMap), describe(place)).toBe(true);
+  // The details come before the map in the page: their links are passed on the way.
+  expect(place.some((f) => f.tag === "a" && !f.inMap), describe(place)).toBe(true);
+  // The map's focus ring is drawn inside its frame, which cuts off anything outside it.
+  const ring = await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement;
+    const style = getComputedStyle(el);
+    return { canvas: el.classList.contains("maplibregl-canvas"), style: style.outlineStyle, offset: parseFloat(style.outlineOffset) };
+  });
+  expect(ring).toMatchObject({ canvas: true, style: "solid" });
+  expect(ring.offset).toBeLessThanOrEqual(-2);
+  const rest = await tabUntil(page, (f) => f.inFooter);
+  expect(rest.filter((f) => f.inMap && f.tag === "canvas"), describe(rest)).toHaveLength(0);
 });

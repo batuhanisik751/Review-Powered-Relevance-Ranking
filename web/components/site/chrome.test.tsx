@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { formatDay, sourceName } from "@/lib/site/format";
 
+import { Announcer } from "./Announcer";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 import { SiteShell } from "./SiteShell";
@@ -80,5 +81,12 @@ describe("sourceName", () => {
     expect(sourceName("overture")).toBe("Overture Maps Places");
     expect(sourceName("wikivoyage")).toBe("Wikivoyage");
     expect(sourceName("other")).toBe("other");
+  });
+});
+
+describe("Announcer", () => {
+  it("is an empty polite live region in the server's page, so later words are a change", () => {
+    const out = renderToStaticMarkup(<Announcer />);
+    expect(out).toBe('<p role="status" aria-live="polite" class="sr-only" data-announcer="true"></p>');
   });
 });

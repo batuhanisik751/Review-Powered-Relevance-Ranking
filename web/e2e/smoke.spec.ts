@@ -10,6 +10,7 @@ import {
   UNCOVERED_QUERY,
 } from "./fixtures";
 
+import { PLACE_MAP_ALT } from "../lib/site/map";
 import { countedByRule } from "../lib/site/rate-limit.mjs";
 
 import { BYPASS_HEADER, bypassedOrigins, bypassSiteOnly, deployedTarget, placePath } from "./deployed";
@@ -179,6 +180,14 @@ test("tile failure shows map unavailable", async ({ page }) => {
   await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
   await expect(page.getByText("Map unavailable. The same places are in the list.")).toBeVisible();
   await expect(results(page)).toHaveCount(20);
+});
+
+test("a place's map failure points to its OpenStreetMap link, not to a list", async ({ page, request }) => {
+  await page.route("https://tiles.openfreemap.org/**", (route) => route.fulfill({ status: 503, body: "" }));
+  await page.goto(await placePath(request));
+  await expect(page.getByText(`Map unavailable. ${PLACE_MAP_ALT}`)).toBeVisible();
+  await expect(page.getByText("The same places are in the list.")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open this spot on OpenStreetMap" })).toBeVisible();
 });
 
 test("no sideways scroll at 375 px", async ({ page, request }) => {

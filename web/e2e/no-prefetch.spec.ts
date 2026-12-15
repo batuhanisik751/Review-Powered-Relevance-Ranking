@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { TWO_PAGE_QUERY } from "./fixtures";
 
 import { bypassSiteOnly, deployedTarget } from "./deployed";
+import { stubMapStyle } from "./map-stub";
 
 // Docs/PLAN.md 9.0: every request to the site counts against the firewall's per-address
 // limit, and a prefetched results page would run a search the visitor never asked for.
@@ -11,8 +12,9 @@ import { bypassSiteOnly, deployedTarget } from "./deployed";
 
 const target = deployedTarget();
 
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async ({ context, page }) => {
   if (target) await bypassSiteOnly(context, target);
+  await stubMapStyle(page); // no waiting on OpenFreeMap's servers (e2e/map-stub.ts)
 });
 
 /** The site's own requests while `visit` runs, static files left out, as path + query. */

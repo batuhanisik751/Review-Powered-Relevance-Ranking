@@ -6,6 +6,11 @@ export const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
 export const MAP_ATTRIBUTION = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";
 /** MapLibre's worker, copied into public/ when Next starts (next.config.ts). */
 export const MAP_WORKER_PATH = "/maplibre-gl-worker.mjs";
+/** What a map's region says to screen readers, and after "Map unavailable." if it can't
+ * load: where else the same thing is. A results map repeats the list; a place page has no
+ * list, but its OpenStreetMap link opens the spot on a full map. */
+export const RESULTS_MAP_ALT = "The same places are in the list.";
+export const PLACE_MAP_ALT = "The link below the map opens this spot on OpenStreetMap.";
 /** Half the side of the box drawn around a single point, in degrees (about 450 m). */
 export const ONE_POINT_PAD_DEG = 0.004;
 

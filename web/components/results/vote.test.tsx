@@ -12,21 +12,26 @@ afterEach(() => {
 
 describe("VoteButtons", () => {
   it("no token renders nothing", () => {
-    expect(html(<VoteButtons q="pizza" place="osm:node/1" token={null} />)).toBe("");
+    expect(html(<VoteButtons q="pizza" place="osm:node/1" name="A" token={null} />)).toBe("");
   });
 
   it("renders nothing in the server's HTML even with a token: votes need scripts", () => {
-    expect(html(<VoteButtons q="pizza" place="osm:node/1" token={"t".repeat(22)} />)).toBe("");
+    expect(html(<VoteButtons q="pizza" place="osm:node/1" name="A" token={"t".repeat(22)} />)).toBe("");
   });
 
-  it('buttons are labelled "Good match" and "Not a match" with aria-pressed', () => {
-    const out = html(<VoteView state={{ kind: "idle" }} onVote={noop} />);
-    expect(out).toMatch(/<button[^>]*type="button"[^>]*aria-pressed="false"[^>]*>Good match<\/button>/);
-    expect(out).toMatch(/<button[^>]*type="button"[^>]*aria-pressed="false"[^>]*>Not a match<\/button>/);
+  it('buttons are labelled "Good match" and "Not a match" with aria-pressed, and name the place for screen readers', () => {
+    const out = html(<VoteView name="Sorelle" state={{ kind: "idle" }} onVote={noop} />);
+    // The visible words start each name (WCAG 2.5.3), and the hidden rest says which place.
+    expect(out).toMatch(
+      /<button[^>]*type="button"[^>]*aria-pressed="false"[^>]*>Good match<span class="sr-only"> for Sorelle<\/span><\/button>/,
+    );
+    expect(out).toMatch(
+      /<button[^>]*type="button"[^>]*aria-pressed="false"[^>]*>Not a match<span class="sr-only"> for Sorelle<\/span><\/button>/,
+    );
   });
 
   it('after a vote the buttons say "Vote saved" in a live region', () => {
-    const out = html(<VoteView state={{ kind: "saved", vote: "up" }} onVote={noop} />);
+    const out = html(<VoteView name="Sorelle" state={{ kind: "saved", vote: "up" }} onVote={noop} />);
     expect(out).toMatch(/aria-live="polite"[^>]*>Vote saved/);
     expect(out).toMatch(/aria-pressed="true"[^>]*>Good match/);
     expect(out).toMatch(/aria-pressed="false"[^>]*>Not a match/);
@@ -39,7 +44,7 @@ describe("VoteButtons", () => {
     );
     const state = await castVote({ q: "pizza", place: "osm:node/1", vote: "down", token: "t" });
     expect(state).toEqual({ kind: "failed", message: "Votes are paused for today." });
-    expect(html(<VoteView state={state} onVote={noop} />)).toContain("Votes are paused for today.");
+    expect(html(<VoteView name="Sorelle" state={state} onVote={noop} />)).toContain("Votes are paused for today.");
   });
 
   it("a saved vote sends q, place, vote and token", async () => {

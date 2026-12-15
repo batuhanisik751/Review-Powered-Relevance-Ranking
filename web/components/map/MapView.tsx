@@ -14,7 +14,7 @@ import { MapFrame } from "./MapFrame";
 
 export type Pin = LatLon & { label: string; href?: string };
 
-type Props = { label: string; pins: Pin[]; maxZoom?: number };
+type Props = { label: string; alt: string; pins: Pin[]; maxZoom?: number };
 
 const FIT = { padding: 36 };
 
@@ -35,7 +35,7 @@ function pinElement(pin: Pin): HTMLElement {
   return el;
 }
 
-export default function MapView({ label, pins, maxZoom = 15 }: Props) {
+export default function MapView({ label, alt, pins, maxZoom = 15 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const [failed, setFailed] = useState(false);
@@ -86,7 +86,7 @@ export default function MapView({ label, pins, maxZoom = 15 }: Props) {
   }, [pins, maxZoom]);
 
   return (
-    <MapFrame label={label} failed={failed}>
+    <MapFrame label={label} alt={alt} failed={failed}>
       <div ref={box} className="h-full w-full" />
     </MapFrame>
   );

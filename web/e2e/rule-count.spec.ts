@@ -4,6 +4,7 @@ import { countedByRule } from "../lib/site/rate-limit.mjs";
 
 import { TWO_PAGE_QUERY } from "./fixtures";
 import { bypassSiteOnly, deployedTarget } from "./deployed";
+import { stubMapStyle } from "./map-stub";
 
 // What one visit costs against the firewall's per-address limit (docs/PLAN.md 9.0): a visitor
 // who opens the home page, searches, opens a place and goes back sends at most 5 requests the
@@ -11,8 +12,9 @@ import { bypassSiteOnly, deployedTarget } from "./deployed";
 
 const target = deployedTarget();
 
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async ({ context, page }) => {
   if (target) await bypassSiteOnly(context, target);
+  await stubMapStyle(page); // no waiting on OpenFreeMap's servers (e2e/map-stub.ts)
 });
 
 test("a visit sends at most 5 requests the rate limit counts", async ({ page }) => {

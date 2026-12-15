@@ -33,9 +33,10 @@ function message(state: VoteState): string {
 
 /**
  * The two buttons and what happened to the vote. One vote per result per page: once sent,
- * the buttons are aria-disabled (not disabled, so keyboard focus stays where it was).
+ * the buttons are aria-disabled (not disabled, so keyboard focus stays where it was). Each
+ * button's name ends with the place's, hidden, since every result has the same two buttons.
  */
-export function VoteView({ state, onVote }: { state: VoteState; onVote: (v: Vote) => void }) {
+export function VoteView({ name, state, onVote }: { name: string; state: VoteState; onVote: (v: Vote) => void }) {
   const chosen = state.kind === "saved" || state.kind === "sending" ? state.vote : null;
   const locked = state.kind === "sending" || state.kind === "saved";
   const click = (v: Vote) => () => {
@@ -46,7 +47,7 @@ export function VoteView({ state, onVote }: { state: VoteState; onVote: (v: Vote
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
       <button type="button" aria-pressed={chosen === "up"} aria-disabled={locked} onClick={click("up")} className={button}>
-        Good match
+        Good match<span className="sr-only"> for {name}</span>
       </button>
       <button
         type="button"
@@ -55,7 +56,7 @@ export function VoteView({ state, onVote }: { state: VoteState; onVote: (v: Vote
         onClick={click("down")}
         className={button}
       >
-        Not a match
+        Not a match<span className="sr-only"> for {name}</span>
       </button>
       <p aria-live="polite" className="min-h-4">
         {message(state)}
@@ -68,7 +69,7 @@ export function VoteView({ state, onVote }: { state: VoteState; onVote: (v: Vote
  * Votes on a result (decision 6.1). None when the search gave no token (votes are off),
  * and none until scripts run: a vote is sent with fetch.
  */
-export function VoteButtons({ q, place, token }: { q: string; place: string; token: string | null }) {
+export function VoteButtons({ q, place, name, token }: { q: string; place: string; name: string; token: string | null }) {
   const [state, setState] = useState<VoteState>({ kind: "idle" });
   const hydrated = useHydrated();
   if (!token || !hydrated) return null;
@@ -76,5 +77,5 @@ export function VoteButtons({ q, place, token }: { q: string; place: string; tok
     setState({ kind: "sending", vote: v });
     setState(await castVote({ q, place, vote: v, token }));
   };
-  return <VoteView state={state} onVote={vote} />;
+  return <VoteView name={name} state={state} onVote={vote} />;
 }

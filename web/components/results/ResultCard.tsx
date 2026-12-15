@@ -42,7 +42,7 @@ export function ResultCard({ result, rank, asked, q }: Props) {
         <Chips attributes={result.attributes} asked={asked} />
         <Evidence snippets={result.evidence} />
         <SourceList sources={result.sources} />
-        <VoteButtons q={q} place={result.key} token={result.voteToken} />
+        <VoteButtons q={q} place={result.key} name={result.name} token={result.voteToken} />
       </div>
     </article>
   );

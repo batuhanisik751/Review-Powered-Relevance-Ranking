@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 
 import { PlaceDetails } from "@/components/place/PlaceDetails";
-import { SearchStates } from "@/components/results/SearchStates";
+import { PlaceResting } from "@/components/place/PlaceResting";
 import { cachedPlace } from "@/lib/site/cached";
 import { BUILD_PLACE_KEY } from "@/lib/site/data";
-import { formatCategories } from "@/lib/site/format";
+import { placeMetadata } from "@/lib/site/place-meta";
 
 // The page arrives whole, as /search does: a loading boundary would stream it behind a
 // placeholder that only scripts swap out, and without JavaScript the visitor would see
@@ -23,16 +23,13 @@ export function generateStaticParams(): { key: string[] }[] {
 }
 
 export async function generateMetadata({ params }: PageProps<"/place/[...key]">): Promise<Metadata> {
-  const state = await cachedPlace((await params).key);
-  if (state.kind !== "place") return { title: "Place" };
-  const { name, categories, address } = state.place;
-  return { title: name, description: [formatCategories(categories), address].filter(Boolean).join(". ") };
+  return placeMetadata(await cachedPlace((await params).key));
 }
 
 export default async function PlacePage({ params }: PageProps<"/place/[...key]">) {
   const state = await cachedPlace((await params).key);
   if (state.kind === "moved") permanentRedirect(state.to);
   if (state.kind === "missing") notFound();
-  if (state.kind === "resting") return <SearchStates state={state} />;
+  if (state.kind === "resting") return <PlaceResting />;
   return <PlaceDetails place={state.place} />;
 }

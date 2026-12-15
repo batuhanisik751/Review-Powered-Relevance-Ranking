@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { PlaceDetails } from "@/components/place/PlaceDetails";
 import type { PlaceView } from "@/lib/api/place";
-import { osmPinUrl } from "@/lib/site/map";
+import { osmPinUrl, PLACE_MAP_ALT, RESULTS_MAP_ALT } from "@/lib/site/map";
 
 import { MapFrame } from "./MapFrame";
 import { PlaceMap } from "./PlaceMap";
@@ -63,7 +63,7 @@ const PLACE: PlaceView = {
 describe("MapFrame", () => {
   it("map frame has a region label and text alternative", () => {
     const out = html(
-      <MapFrame label="Map of these results">
+      <MapFrame label="Map of these results" alt={RESULTS_MAP_ALT}>
         <div id="canvas" />
       </MapFrame>,
     );
@@ -74,12 +74,19 @@ describe("MapFrame", () => {
 
   it("fallback text shows when the map errors", () => {
     const out = html(
-      <MapFrame label="Map" failed>
+      <MapFrame label="Map" alt={RESULTS_MAP_ALT} failed>
         <div id="canvas" />
       </MapFrame>,
     );
-    expect(out).toContain("Map unavailable.");
+    expect(out).toContain("Map unavailable. The same places are in the list.");
     expect(out).not.toContain('id="canvas"');
+  });
+
+  it("a place's map points to the OpenStreetMap link, since a place page has no list", () => {
+    expect(PLACE_MAP_ALT).not.toContain("list");
+    expect(PLACE_MAP_ALT).toContain("OpenStreetMap");
+    const out = html(<MapFrame label="Map of A" alt={PLACE_MAP_ALT} failed />);
+    expect(out).toContain(`Map unavailable. ${PLACE_MAP_ALT}`);
   });
 });
 
@@ -139,6 +146,14 @@ describe("PlaceDetails", () => {
     expect(out).toContain('href="https://www.openstreetmap.org/copyright"');
     expect(out).toContain("Dec 7, 2026");
     expect(out).toContain(`href="${osmPinUrl(PLACE.lat, PLACE.lon).replace(/&/g, "&amp;")}"`);
+  });
+
+  it("puts the details before the map in the page, so Tab reaches them first (the grid still shows the map on the right)", () => {
+    const out = html(<PlaceDetails place={PLACE} />);
+    const map = out.indexOf('aria-label="Map"');
+    expect(map).toBeGreaterThan(-1);
+    expect(out.indexOf('aria-labelledby="contact"')).toBeLessThan(map);
+    expect(out.indexOf('aria-labelledby="sources"')).toBeLessThan(map);
   });
 
   it("names each source's license once", () => {

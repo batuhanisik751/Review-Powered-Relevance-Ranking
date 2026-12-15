@@ -1,3 +1,4 @@
+import { Announce } from "@/components/site/Announcer";
 import { RESTING } from "@/lib/site/copy";
 import type { SearchState } from "@/lib/site/data";
 
@@ -17,14 +18,18 @@ function statusText(state: SearchState): string {
 }
 
 /**
- * What the page now shows, for screen readers when it changes. Visible for results; for
- * the other states the panel below says it, so here it is read only.
+ * What the page now shows. Visible for results; for the other states the panel below says
+ * it, so here it is for screen readers only. It is read out through the layout's live
+ * region (Announce), which is in the page before a search arrives: this line comes with a
+ * fresh page, already filled in, and a live region here might not be read.
  */
 export function StatusLine({ state }: { state: SearchState }) {
   const visible = state.kind === "results";
+  const text = statusText(state);
   return (
-    <p role="status" aria-live="polite" className={visible ? "text-sm text-muted" : "sr-only"}>
-      {statusText(state)}
-    </p>
+    <>
+      <p className={visible ? "text-sm text-muted" : "sr-only"}>{text}</p>
+      <Announce text={text} />
+    </>
   );
 }

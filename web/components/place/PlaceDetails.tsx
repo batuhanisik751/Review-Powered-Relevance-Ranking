@@ -46,13 +46,9 @@ export function PlaceDetails({ place }: { place: PlaceView }) {
         {kinds && <p className="text-muted">{kinds}</p>}
         {place.address && <p className="break-words">{place.address}</p>}
       </header>
+      {/* The details come first in the page, so Tab and screen readers reach them before
+          the map; on wide screens the grid still shows the map on the right. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <aside aria-label="Map" className="space-y-2 lg:col-start-2 lg:row-start-1">
-          <PlaceMap lat={place.lat} lon={place.lon} name={place.name} />
-          <p className="text-sm">
-            <a href={osmPinUrl(place.lat, place.lon)}>Open this spot on OpenStreetMap</a>
-          </p>
-        </aside>
         <div className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
           {(website || tel) && (
             <Section id="contact" title="Contact">
@@ -97,6 +93,12 @@ export function PlaceDetails({ place }: { place: PlaceView }) {
             <p className="text-sm text-muted">Data as of {formatDay(place.dataAsOf)}.</p>
           </Section>
         </div>
+        <aside aria-label="Map" className="space-y-2 lg:col-start-2 lg:row-start-1">
+          <PlaceMap lat={place.lat} lon={place.lon} name={place.name} />
+          <p className="text-sm">
+            <a href={osmPinUrl(place.lat, place.lon)}>Open this spot on OpenStreetMap</a>
+          </p>
+        </aside>
       </div>
     </article>
   );

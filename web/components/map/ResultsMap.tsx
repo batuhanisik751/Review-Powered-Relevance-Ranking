@@ -5,6 +5,7 @@ import { useId, useMemo, useState, useSyncExternalStore } from "react";
 
 import type { SiteSearch } from "@/lib/site/data";
 import { useHydrated } from "@/lib/site/hydrated";
+import { RESULTS_MAP_ALT } from "@/lib/site/map";
 
 const MapView = dynamic(() => import("./MapView"), {
   ssr: false,
@@ -59,7 +60,7 @@ export function ResultsMap({ results, first, layout }: Props) {
     return (
       <aside aria-label="Map" className="sticky top-4 col-start-2 row-start-1 self-start">
         <div className="h-[calc(100vh-6rem)]">
-          <MapView label="Map of these results" pins={pins} />
+          <MapView label="Map of these results" alt={RESULTS_MAP_ALT} pins={pins} />
         </div>
       </aside>
     );
@@ -76,7 +77,7 @@ export function ResultsMap({ results, first, layout }: Props) {
         {open ? "Hide map" : "Show map"}
       </button>
       <div id={id} hidden={!open} className="h-72">
-        {open && <MapView label="Map of these results" pins={pins} />}
+        {open && <MapView label="Map of these results" alt={RESULTS_MAP_ALT} pins={pins} />}
       </div>
     </aside>
   );

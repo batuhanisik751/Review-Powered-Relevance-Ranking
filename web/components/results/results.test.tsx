@@ -123,10 +123,15 @@ describe("Pager", () => {
 describe("StatusLine", () => {
   it("says page X of Y, never a match count", () => {
     const out = html(<StatusLine state={{ kind: "results", res: res(), page: 2, pages: 5 }} />);
-    expect(out).toContain('aria-live="polite"');
     expect(out).toContain("Page 2 of 5");
     expect(out).toContain("pizza with takeout");
     expect(out).not.toContain("100");
+  });
+
+  it("is not itself a live region: the layout's announcer reads it out (it is there before the page changes)", () => {
+    const out = html(<StatusLine state={{ kind: "results", res: res(), page: 2, pages: 5 }} />);
+    expect(out).not.toContain('role="status"');
+    expect(out).not.toContain("aria-live");
   });
 
   it("announces the other states", () => {
