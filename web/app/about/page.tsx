@@ -57,7 +57,7 @@ export default function About() {
 
       <Section id="origin" title="Where it came from">
         <p>
-          Started as a 2025 course project by Agasti Mhatre, Praveen, Tanmay and Batuhan. That code is kept unchanged on
+          Started as a 2025 course project by Agasti Mhatre, Praveen, Tanmay and the repository&apos;s maintainer. That code is kept unchanged on
           the <a href={`${REPO_URL}/tree/course-project-2025`}>course-project-2025 branch</a>. This version rebuilds it on
           open data, and measures it against the 2025 system on graded queries.
         </p>

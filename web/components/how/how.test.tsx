@@ -145,7 +145,7 @@ describe("Pipeline", () => {
 describe("About", () => {
   it("about credits the team, links every source license and the ODbL download, and has the privacy and accessibility notes", () => {
     const out = html(<About />);
-    expect(out).toContain("Started as a 2025 course project by Agasti Mhatre, Praveen, Tanmay and Batuhan.");
+    expect(out).toContain("Started as a 2025 course project by Agasti Mhatre, Praveen, Tanmay and the repository&#x27;s maintainer.");
     expect(out).toContain(`href="${REPO}/tree/course-project-2025"`);
     for (const href of [
       "https://cdla.dev/permissive-2-0/",

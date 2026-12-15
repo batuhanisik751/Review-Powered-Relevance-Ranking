@@ -89,20 +89,107 @@ For "tacos in san francisco" the answer has no results and `"notice": {"code": "
 
 The answer has the place's `key`, `name`, `categories`, `address`, `city`, `region`, `country`, `lat`, `lon`, `attributes`, `rating`, `ratingCount`, `website`, `phone` and `dataAsOf`; its `sources` (each `id`, `name`, `license`, `attribution` and `url`); up to 20 `evidence` texts (`chunkId`, `kind`, `text`, `attribution`), descriptions first, then reviews, then the generated profile; and `indexVersion`.
 
+For `/api/v1/places/overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735`, run against the local index on 2026-12-15 (`Cache-Control: public, s-maxage=3600`):
+
+```json
+{
+  "key": "overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735",
+  "name": "Ernesto's Pizza",
+  "categories": ["pizza_restaurant", "restaurant", "pizza"],
+  "address": "69 Salem St, Boston",
+  "city": "Boston",
+  "region": null,
+  "country": null,
+  "lat": 42.36338806152344,
+  "lon": -71.05588150024414,
+  "attributes": {},
+  "rating": null,
+  "ratingCount": null,
+  "website": "http://www.ernestosnorthend.com",
+  "phone": "+16175231373",
+  "dataAsOf": "2026-11-18",
+  "sources": [
+    { "id": "osm", "name": "OpenStreetMap", "license": "ODbL-1.0", "attribution": "© OpenStreetMap contributors", "url": "https://www.openstreetmap.org/copyright" },
+    { "id": "overture", "name": "Overture Maps Places", "license": "CDLA-Permissive-2.0, Apache-2.0 or CC0-1.0, depending on the upstream source", "attribution": "Overture Maps Foundation, overturemaps.org", "url": "https://docs.overturemaps.org/attribution/" }
+  ],
+  "evidence": [
+    { "chunkId": 47577, "kind": "profile", "text": "Ernesto's Pizza. Pizza restaurant, restaurant, pizza. 69 Salem St, Boston.", "attribution": null }
+  ],
+  "indexVersion": 6
+}
+```
+
+`region` and `country` are null in index versions built before 2026-12-15; later builds fill them from the city ("Massachusetts", "US"; decision F.8).
+
 ## Cities, health and metrics
 
 - `GET /api/v1/cities`: `{"cities": [...]}`, each with `slug`, `name`, `coverage` (what search covers, to show as it is: "the Boston area: Boston and parts of the towns around it", since the city's box takes in parts of Cambridge, Somerville, Brookline, Quincy and other towns), `region`, `country`, `center` (`lat`, `lon`), `bbox` (`minLon`, `minLat`, `maxLon`, `maxLat`) and `dataAsOf`.
 - `GET /api/v1/health`: `{"status": "ok"}` whenever the app answers. It never touches the database, so an uptime monitor pinging it doesn't keep the free database awake (decision C.7).
-- `GET /api/v1/health?db=1`: `{"status": "ok", "db": "ok", "indexVersion": 3, "dataAsOf": {...}, "embedModel": "minilm", "search": "hybrid", "searchBudget": {"day": "2026-12-11", "used": 40, "limit": 100}}`; 503 while the database is unreachable or no index version is live. `search` is `"keyword_only"` when the live version's embedding model isn't configured or isn't in this deployment, so every search falls back to keyword matches (still 200: the database is up). `searchBudget` is the day's searches (UTC) against the budget of full ones: past `limit`, search is keyword-only until midnight UTC, and searches keep counting. It is `null` when the count can't be read. The eval server waits on this one.
+- `GET /api/v1/health?db=1`: `{"status": "ok", "db": "ok", "indexVersion": 3, "dataAsOf": {...}, "embedModel": "minilm", "search": "hybrid", "searchBudget": {"day": "2026-12-11", "used": 40, "limit": 100}, "searchBudgetYesterday": {"day": "2026-12-10", "used": 12, "limit": 100}}`; 503 while the database is unreachable or no index version is live. `search` is `"keyword_only"` when the live version's embedding model isn't configured or isn't in this deployment, so every search falls back to keyword matches (still 200: the database is up). `searchBudget` is the day's searches (UTC) against the budget of full ones: past `limit`, search is keyword-only until midnight UTC, and searches keep counting. It is `null` when the count can't be read. `searchBudgetYesterday` is the same for the previous UTC day, so the health check can catch a flood that came after a day's last run. The eval server waits on this one.
 - `GET /api/v1/metrics`: the file `engine eval run` writes on the real query set (`web/data/metrics.json`). `{"status": "pending"}` until the first run; then `{"status": "ready", "splits": {"dev": ..., "test": ...}}`, each split with `createdAt`, `gitSha`, `indexVersion`, `queries` (how many were scored), `baseline` and `systems`: each system's nDCG@10, MRR@10, P@5, Recall@50 and judged@10 as `{mean, ciLow, ciHigh, n}` (95% bootstrap intervals; null where there is no value). Each split also has `byIntent`, one row per intent (cuisine, attribute, vibe, dish, location, combined, in that order) as `{intent, queries, systems: {<system>: mean nDCG@10 or null}}`, where `queries` counts that intent's scored queries and null means none; and `worst`, the hybrid system's five lowest nDCG@10 queries (ties by query id) as `{queryId, text, ndcg10}`, the same list the eval report prints. It never touches the database, and changes only with a deploy.
+
+The local answers on 2026-12-15:
+
+```bash
+curl http://localhost:3000/api/v1/cities
+```
+
+```json
+{
+  "cities": [
+    {
+      "slug": "boston",
+      "name": "Boston",
+      "coverage": "the Boston area: Boston and parts of the towns around it",
+      "region": "Massachusetts",
+      "country": "US",
+      "center": { "lat": 42.3588336, "lon": -71.0578303 },
+      "bbox": { "minLon": -71.1912442, "minLat": 42.2279149, "maxLon": -70.8044881, "maxLat": 42.3969775 },
+      "dataAsOf": { "osm": "2026-12-08", "overture": "2026-11-18", "wikivoyage": "2026-12-07" }
+    }
+  ]
+}
+```
+
+```bash
+curl "http://localhost:3000/api/v1/health?db=1"
+```
+
+```json
+{
+  "status": "ok",
+  "db": "ok",
+  "indexVersion": 6,
+  "dataAsOf": { "osm": "2026-12-08", "overture": "2026-11-18", "wikivoyage": "2026-12-07" },
+  "embedModel": "minilm",
+  "search": "hybrid",
+  "searchBudget": { "day": "2026-12-15", "used": 0, "limit": 100 },
+  "searchBudgetYesterday": { "day": "2026-12-14", "used": 0, "limit": 100 }
+}
+```
+
+`/api/v1/health` answers `{"status": "ok"}`, and `/api/v1/metrics` answers `{"status": "pending"}` until the first eval run.
 
 ## Feedback
 
 `POST /api/v1/feedback` with `{"q": "<the search>", "place": "<place key>", "vote": "up" | "down", "token": "<voteToken>"}` answers 204. `q` is the search answer's `query` (the trimmed text), and `token` is the `voteToken` that answer gave the place, so a vote always pairs a query with a place that query returned; any other pair gets 422 `validation_failed` (decision C.8). Only the query, the place key, the vote and the time are stored: no location, IP address, cookie or token, and other fields are ignored. The same vote again within 24 hours answers 204 but is stored once; an opposite vote is stored. A key a data refresh merged into another place counts for that place; a key that isn't a place of the live index gets 422 `unknown_place`. Production needs `FEEDBACK_SECRET` set (it signs the tokens; see `.env.example`); without it feedback answers 503 `feedback_off`. Once 500 votes have come in during the last 24 hours, or 50,000 are stored, more get 503 `feedback_full`: a burst costs a day of feedback, and the free database can't fill up. The owner can delete votes with SQL to make room. Votes are raw material for future labels; the owner still grades every label. A stored query is visitor text: escape it wherever it is shown.
 
+```bash
+curl -X POST http://localhost:3000/api/v1/feedback -H 'content-type: application/json' \
+  -d '{"q": "pizza in the north end", "place": "overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735", "vote": "up", "token": "<the voteToken from that search>"}'
+```
+
+A vote that counts answers 204 with no body. With a token that search didn't give, the local answer on 2026-12-15 was 422:
+
+```json
+{ "error": { "code": "validation_failed", "message": "token: send the voteToken that this place's search result carried, with that search's query" } }
+```
+
 ## Errors
 
-Every error the API's handlers send is `{"error": {"code": "...", "message": "..."}}` with `Cache-Control: no-store`. The message is written to be shown; it never quotes a location. Next.js answers a path with no handler (404, an HTML page) and a method a handler doesn't take (405, no body) itself.
+Every error the API's handlers send is `{"error": {"code": "...", "message": "..."}}` with `Cache-Control: no-store`. The message is written to be shown; it never quotes a location. That includes a path with no endpoint (404 `not_found`), a method an endpoint doesn't take (405 `method_not_allowed`) and a path that isn't valid URL encoding (400 `bad_request`), which Next.js would otherwise answer with its own HTML or an empty body (decision C.9).
+
+For example, `GET /api/v1/nope` answers 404 `{"error": {"code": "not_found", "message": "No such API endpoint. See docs/API.md."}}`, and `PUT /api/v1/search` answers 405 `{"error": {"code": "method_not_allowed", "message": "This endpoint takes GET, HEAD, POST."}}` with `Allow: GET, HEAD, POST`.
 
 | Status | Code | When |
 |---|---|---|
@@ -118,7 +205,7 @@ Every error the API's handlers send is `{"error": {"code": "...", "message": "..
 | 503 | `feedback_full` | 500 votes came in during the last 24 hours, or the table holds 50,000 |
 | 503 | `feedback_off` | Production without `FEEDBACK_SECRET` |
 
-A 429 comes from Vercel's firewall rate limit (one rule, set up at deploy in Phase 8 to cover `/search` and `/feedback`; decision 6.4), with Vercel's own body rather than this shape.
+A 429 comes from Vercel's firewall rate limit, with Vercel's own body rather than this shape. Its one rule counts requests per IP address on every path, pages included, except the files the CDN serves without the app (`/_next/static/` and the map worker; decisions 6.4 and 9.2).
 
 ## Caching
 

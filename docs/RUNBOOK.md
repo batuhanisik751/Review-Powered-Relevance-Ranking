@@ -1,6 +1,6 @@
 # Runbook
 
-How bostonbites runs in production: a Neon Free database, the site on Vercel Hobby, and two GitHub Actions workflows (the monthly refresh, and the health check every 2 hours). Everything here is free and no account has a payment method; if any screen asks for a card, stop.
+How bostonbites runs in production: a Neon Free database, the site on Vercel Hobby, and two GitHub Actions workflows (the monthly refresh, and the hourly health check). Everything here is free and no account has a payment method; if any screen asks for a card, stop.
 
 Secrets never go into chat, issues, commits or logs. They live in three places only: the Neon console, Vercel's environment variables and GitHub's repository secrets, plus the git-ignored files `.env.neon` and `.env.deploy` on the owner's Mac.
 
@@ -48,11 +48,11 @@ The site is the Vercel project `bostonbites` on the Hobby plan, gated behind Ver
    - framework Next.js, Node 22 (as `web/.nvmrc` and CI);
    - Vercel Authentication on **All Deployments**, production included;
    - one firewall rate-limit rule, answered with 429: at first `/search`, `/api/v1/search` and `/api/v1/feedback`, 100 requests per 60 s per IP; from Phase 9 every path but the static files (see The firewall rule).
-2. **The site role's password.** Make one in your own terminal with `openssl rand -hex 24`, keep it in your password manager, and run `ALTER ROLE bostonbites_site WITH PASSWORD '<the password>';` in Neon's SQL Editor.
+2. **The site role's password.** Make one in your own terminal with `openssl rand -hex 24`, keep it in your password manager, and set it with psql's `\password bostonbites_site` (see Setting a role's password). Not in Neon's SQL Editor: it keeps a query history, password included.
 3. **Environment variables** (Vercel → the project → **Environment Variables** in the sidebar), each with Type **Secret**, so the value can't be read back (Vercel's docs, updated 2026-08-28, renamed Sensitive to Secret):
    - `DATABASE_URL`, for Production and Preview: `postgresql://bostonbites_site:<the password>@<pooled host>/neondb?sslmode=verify-full`. The pooled host is the endpoint's host with `-pooler` after its first part (Neon's Connect dialog shows it with pooling on). `verify-full` checks Neon's certificate and stops a warning from `pg`.
    - `FEEDBACK_SECRET`, for **Production only**, so previews can't record votes: the output of `openssl rand -hex 32`.
-4. **The bypass secret for automated tests.** Vercel → the project → Settings → Deployment Protection → Protection Bypass for Automation: add a secret. Put it in `.env.deploy` after `VERCEL_AUTOMATION_BYPASS_SECRET=`, and in GitHub with `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET --repo batuhanisik751/Review-Powered-Relevance-Ranking`, which asks for the value.
+4. **The bypass secret for automated tests.** Vercel → the project → Settings → Deployment Protection → Protection Bypass for Automation: add a secret. Put it in `.env.deploy` after `VERCEL_AUTOMATION_BYPASS_SECRET=`, and in GitHub with `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET`, which asks for the value.
 5. **Git.** Connect the GitHub repository last, once steps 2–4 are done, so the first build already has its settings. Done on 2026-12-10 with `vercel git connect <repo URL> --cwd <a scratch folder holding .vercel/project.json>`, which links without adding a `.vercel` folder to the repository; the production branch is `main`, and connecting deployed nothing.
 6. **The first build.** A new project's first deployment is always production, whatever the branch (Vercel's docs), so the first push of `phase-8` on 2026-12-10 went to production, behind the gate. To check a deployment: without the bypass secret, `/` must answer 302 to Vercel's login; with the `x-vercel-protection-bypass` header, `/api/v1/health?db=1` must answer 200 with the live `indexVersion`, and a search must return places. A vote with a made-up token must get 422.
 
@@ -65,20 +65,20 @@ Code reaches production one way: a pull request merged into `main` (decision 8.3
 1. **Open a pull request.** CI runs the site checks, the Python tests, the browser suites and the secrets scan. Vercel builds a preview of the branch behind the same login gate. The preview reads the live database as `bostonbites_site`, but it has no `FEEDBACK_SECRET`, so a vote there gets 503 `feedback_off`.
 2. **A change with a migration** needs it applied before the merge, because Vercel's build only fetches the model and runs `next build` (`web/vercel.json`): `ENV_FILE=.env.neon uv run engine db migrate`. The live code must still work on the migrated schema until the merge lands.
 3. **Merge** when CI is green. Vercel builds `main` and makes it production at https://bostonbites.vercel.app.
-4. **Check it** from the repo folder: `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` runs the smoke, accessibility and keyboard suites against production, with the bypass secret from `.env.deploy`. And `/` without the secret must still answer 302 to Vercel's login until launch. The health check (below) checks the gate, the site and the database every 2 hours.
+4. **Check it** from the repo folder: `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` runs the smoke, accessibility and keyboard suites against production, with the bypass secret from `.env.deploy`. And `/` without the secret must still answer 302 to Vercel's login until launch. The health check (below) checks the gate, the site and the database every hour.
 
-**First deploy from `main`, 2026-12-11.** Merging pull request #3 made `9423e06` production. Without the secret, `/`, `/search?q=pizza` and `/api/v1/health` answered 302 to Vercel's login. With it, `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` passed 25 tests (17 skipped, the local-only ones), and the run's log held no copy of the secret. The largest function was 126 MB, under the 250 MB limit.
+**First deploy from `main`, 2026-12-11.** Merging pull request #3 made `f60da88` production. Without the secret, `/`, `/search?q=pizza` and `/api/v1/health` answered 302 to Vercel's login. With it, `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` passed 25 tests (17 skipped, the local-only ones), and the run's log held no copy of the secret. The largest function was 126 MB, under the 250 MB limit.
 
 ## The monthly refresh
 
 `.github/workflows/refresh.yml` runs at 09:23 UTC on the 25th of each month, about a week after Overture's mid-month release, and by hand from the Actions tab (Run workflow). It does what `make refresh-remote` does: migrate, fetch every source, build a new index version beside the live one, gate it on the eval, switch to it, export the OSM-derived data, and publish that CSV as the release `data-<date>` with the OpenStreetMap credit and the ODbL as its notes (decision 0.8). Any failed step stops the run, and the live version stays as it was.
 
-- **Its secret.** `NEON_WRITER_URL` is the owner's direct connection string (no `-pooler`; a build holds a session lock). Set it once from the repo folder, without the value appearing anywhere: `printf %s "$(sed -n 's/^DATABASE_URL=//p' .env.neon)" | gh secret set NEON_WRITER_URL --repo batuhanisik751/Review-Powered-Relevance-Ranking`. Only the five steps that use the database get it.
+- **Its secret.** `NEON_WRITER_URL` is the owner's direct connection string (no `-pooler`; a build holds a session lock). Set it once from the repo folder, without the value appearing anywhere: `printf %s "$(sed -n 's/^DATABASE_URL=//p' .env.neon)" | gh secret set NEON_WRITER_URL`. Only the five steps that use the database get it.
 - **Its actions** are pinned by commit and the checkout keeps no token, because the job holds that password.
 
 **Dry run, 2026-12-10.** A temporary push trigger ran it once on `phase-8`: 7 minutes in all, about 5 of them fetching. It built version 2 (8,013 places, 8,258 chunks), skipped the gate because the eval queries aren't frozen, made version 2 live and kept version 1 retired, and published `data-2026-12-10` (one CSV, 1.4 MB). The database was 89 MB during the build and 90 MB at rest with both versions.
 
-**First run on `main`, 2026-12-11.** The first try ([run 48852996432](https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking/actions/runs/48852996432)) stopped at its first request: Overture's catalog answered GitHub's runner with a 429. Nothing after the fetch ran, so version 2 stayed live. Pull request #4 made every source request try again (see When it fails), and the second try ([run 48856826712](https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking/actions/runs/48856826712), `5e40332`) was green in 6 minutes. It built version 3 (8,013 places, 8,258 chunks; OSM as of 2026-12-11, Overture 2026-11-18, Wikivoyage 2026-12-07), skipped the gate, made version 3 live and kept version 2 retired, and published [`data-2026-12-11`](https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking/releases/tag/data-2026-12-11) (one CSV, 1.4 MB). The database was 94 MB. Production's `/api/v1/health?db=1` then reported version 3, and searches carry the new dates.
+**First run on `main`, 2026-12-11.** The first try ([run 48852996432](../../../actions/runs/48852996432)) stopped at its first request: Overture's catalog answered GitHub's runner with a 429. Nothing after the fetch ran, so version 2 stayed live. Pull request #4 made every source request try again (see When it fails), and the second try ([run 48856826712](../../../actions/runs/48856826712), `bfab5e8`) was green in 6 minutes. It built version 3 (8,013 places, 8,258 chunks; OSM as of 2026-12-11, Overture 2026-11-18, Wikivoyage 2026-12-07), skipped the gate, made version 3 live and kept version 2 retired, and published [`data-2026-12-11`](../../../releases/tag/data-2026-12-11) (one CSV, 1.4 MB). The database was 94 MB. Production's `/api/v1/health?db=1` then reported version 3, and searches carry the new dates.
 
 **The machine doesn't change the vectors.** `ENV_FILE=.env.neon uv run engine inspect embed-drift --a 1 --b 2` compares the embeddings each chunk text got in two versions. Version 1 was built on the Mac and version 2 on GitHub's runner; across 8,224 texts the largest cosine distance was 2.4e-07, far under the 1e-4 the plan allowed. So monthly builds stay on GitHub.
 
@@ -87,14 +87,14 @@ Code reaches production one way: a pull request merged into `main` (decision 8.3
 Actions → Refresh → Run workflow, on `main`, or from the repo folder:
 
 ```bash
-gh workflow run refresh.yml --ref main --repo batuhanisik751/Review-Powered-Relevance-Ranking
+gh workflow run refresh.yml --ref main
 ```
 
-Two workflow runs never overlap: a second one waits for the first (the workflow's concurrency group). A refresh from the Mac (`make refresh-remote`) isn't in that group, and the database lock only keeps two builds, or two switches, from running at the same moment, not a whole refresh. So a Mac run during a workflow run can drop the workflow's new version or switch to it before its gate. Check that no Refresh run is in progress first: `gh run list --workflow refresh.yml --limit 1 --repo batuhanisik751/Review-Powered-Relevance-Ranking`. A second run on the same day replaces the CSV in that day's `data-<date>` release.
+Two workflow runs never overlap: a second one waits for the first (the workflow's concurrency group). A refresh from the Mac (`make refresh-remote`) isn't in that group, and the database lock only keeps two builds, or two switches, from running at the same moment, not a whole refresh. So a Mac run during a workflow run can drop the workflow's new version or switch to it before its gate. Check that no Refresh run is in progress first: `gh run list --workflow refresh.yml --limit 1`. A second run on the same day replaces the CSV in that day's `data-<date>` release.
 
 ### When it fails
 
-GitHub emails a failed scheduled run to the person who first committed the workflow, or who last re-enabled it, and only if that person has email notifications for GitHub Actions turned on in their GitHub notification settings; failed runs only is enough (https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs, read 2026-12-10).
+GitHub emails a failed scheduled run to the person who first committed the workflow, or who last re-enabled it, and only if that person has email notifications for GitHub Actions turned on in their GitHub notification settings; failed runs only is enough (https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs, read 2026-12-10). So a failed run also opens an issue, "Refresh failed (YYYY-MM-DD)", which mentions the repository's owner and links the run (`.github/scripts/open-failure-issue.sh`); GitHub notifies a mention whatever the Actions email setting. A second failure on the same day adds no second issue. Close it once the refresh has run.
 
 A failed refresh changes nothing visitors see: the live version stays live, and the site keeps serving last month's data. Open the run and read the first red step:
 
@@ -120,7 +120,14 @@ If a refresh made search worse:
 ENV_FILE=.env.neon uv run engine index rollback
 ```
 
-Running it again switches forward to the newer version. Check the site with `/api/v1/health?db=1` and the bypass header: `indexVersion` changes at once. The CDN keeps search and place answers for up to an hour (`s-maxage=3600`, `web/lib/api/cache.ts`), so a search someone made in that hour can still show the other version until its copy expires.
+Running it again switches forward to the newer version. Check the site with `/api/v1/health?db=1` and the bypass header: `indexVersion` changes at once. Copies made before the switch catch up within an hour on their own: the CDN keeps search and place answers for an hour (`s-maxage=3600`, `web/lib/api/cache.ts`; the cities list and metrics for a day), and the pages keep the place details and data dates for an hour (`cacheLife("hours")` under the tag `live-version`, `web/lib/site/cached.ts`). To clear them at once, from a folder linked to the project:
+
+```bash
+vercel cache invalidate --tag live-version
+vercel cache purge --type cdn --yes
+```
+
+The first marks the pages' cached data stale: the next visit to each page still gets the old copy once and refreshes it behind (`vercel cache dangerously-delete --tag live-version --yes` makes that visit wait for fresh data instead). The second drops the CDN's copies of the API answers. Keep `--type cdn`: a plain `vercel cache purge` also clears the data cache (https://vercel.com/docs/cli/cache and https://vercel.com/docs/caching/cdn-cache/debug-cache-issues, read 2026-12-15). Not yet tried on this project; the installed CLI (59.23.2) has the commands.
 
 Rehearsed on 2026-12-10: version 2 → 1 → 2, with `health?db=1` showing each switch straight away.
 
@@ -132,17 +139,18 @@ After a rollback, Vercel stops assigning the production domain to new deployment
 
 ## The health check
 
-`.github/workflows/health.yml` runs every 2 hours, at 17 minutes past (00:17, 02:17 … 22:17 UTC), and by hand from Actions → Health → Run workflow. It runs `web/scripts/check-health.mjs`, which looks at the site from outside:
+`.github/workflows/health.yml` runs every hour, at 17 minutes past, and by hand from Actions → Health → Run workflow. GitHub may start a scheduled run late or drop it when its runners are busy: from 12 to 15 December the 2-hourly schedule ran only 5 times, 14 to 21 hours apart, so it now asks for every hour and also checks the day before. It runs `web/scripts/check-health.mjs`, which looks at the site from outside:
 
 - `/` without the bypass secret must not answer 2xx while the repository variable `SITE_GATED` is `true`. At launch, set it to `false`; from then on `/` must answer 200.
 - `/api/v1/health`, with the bypass header, must answer `"status": "ok"`.
 - `/api/v1/health?db=1` must reach the database, and the oldest source's data must be under 62 days old: two missed monthly refreshes (decision 8.9).
 - `/api/v1/health?db=1` must say `"search": "hybrid"`: the live version's embedding model ships with this deployment.
 - `/api/v1/health?db=1` must give the day's count of searches (`searchBudget`) with full searches left, and no flood: more searches past the budget in one day than `keywordOnlyFloodPerDay` in `config/usage.json` (see The search budget).
+- The previous UTC day (`searchBudgetYesterday`) must not have had a flood either, so one after a day's last run is still caught. A spent budget yesterday is not a failure.
 
 Its settings are the repository variables `SITE_URL` and `SITE_GATED` and the secret `VERCEL_AUTOMATION_BYPASS_SECRET`. The secret goes only to `SITE_URL`'s own address, and the check follows no redirect.
 
-A failed run lists its problems at the top of the run, and GitHub emails it like a failed refresh. What each one means:
+A failed run lists its problems at the top of the run, may be emailed like a failed refresh, and opens the issue "Health check failed (YYYY-MM-DD)", once a day, mentioning the owner. What each one means:
 
 - **"the gate is open"**: production answers without Vercel's login. Check Deployment Protection: Vercel Authentication, All Deployments.
 - **"the bypass secret didn't get past the gate"**: the secret in GitHub no longer matches Vercel's. See Rotating secrets.
@@ -152,9 +160,10 @@ A failed run lists its problems at the top of the run, and GitHub emails it like
 - **"the data is N days old"**: the refresh hasn't succeeded for two months. Look at the Refresh runs, and whether the workflow is still enabled.
 - **"today's search budget is spent"**: the day's full searches are used up, and search is keyword-only until midnight UTC. On a busy day that is the guard working, and nothing needs doing. If it happens day after day, look at Vercel → Usage before raising the budget (see The search budget).
 - **"a flood"**: more searches past the budget today than a busy day explains. Turn on Attack Mode first, then follow The brake.
+- **"a flood yesterday"**: the same, on the previous UTC day. Look at Vercel → Usage and the firewall's traffic for that day; brake if it's still going.
 - **"gave no search budget"**: the site can't read or add to its count of searches, so every search is keyword-only. Usually migration 0006 isn't on Neon yet, or `grant-site` wasn't run after a migration (the site role can then read the table but not add to it): run `ENV_FILE=.env.neon uv run engine db migrate`, then `ENV_FILE=.env.neon uv run engine db grant-site bostonbites_site` (First setup: the database, step 4).
 
-Each check wakes the database for about 5 minutes, about 0.02 CU-hours, so 12 checks a day come to about 0.25 CU-hours: some 7.75 a month of Neon Free's 100, less when a real visit overlaps (decisions 8.9 and 9.1). On days 1 to 3 of each month the same workflow also opens the issue "Monthly cost audit (YYYY-MM)", once per month.
+Each check wakes the database for about 5 minutes, about 0.02 CU-hours, so 24 checks a day come to about 0.5 CU-hours: some 15.5 a month of Neon Free's 100, less when GitHub drops runs or a real visit overlaps (decisions 8.9, 9.1 and F.2). On days 1 to 3 of each month the same workflow also opens the issue "Monthly cost audit (YYYY-MM)", once per month.
 
 ## The search budget
 
@@ -173,12 +182,21 @@ Hobby allows one rate-limit rule per project (decision 8.10), and bostonbites us
 - **Apply or change it**: from `web/`, `node scripts/firewall-rule.mjs --limit <requests> --window <seconds> --id <rule id>` prints the update, and `| vercel api '/v1/security/firewall/config?projectId=<project id>&teamId=<team id>' -X PATCH --input -` sends it (Vercel's API: https://vercel.com/docs/rest-api/security/update-firewall-configuration, read 2026-12-11). Then check Vercel → bostonbites → Firewall shows the rule as "Rate limit every page", and record the numbers in `docs/private/firewall-rule.md`. Hobby's window runs from 10 s to 10 minutes, and the script refuses others.
 - **Test runs pause it**: the deployed browser suite would trip it, so `make e2e-deployed` asks you to pause the rule (Vercel → bostonbites → Firewall) before the run and to turn it back on after, also when the suite fails.
 
+**Checked in production, 2026-12-12**, with the site still gated, after pull request #7 (`28f7e7b`) and the site-wide rule went live:
+
+- Home, About and How search works answered from the prerendered cache (`PRERENDER`, then `HIT`); a place page answered `MISS`, then `HIT`.
+- The health check passed, with the day's count readable.
+- With the day's count set on Neon just under the budget, new searches ran in full until it was reached; the next said "Showing keyword matches only right now." and still listed places. The count was then put back to its real value.
+- Past the rule's limit, the next request got 429, marked as blocked by Vercel.
+- A made-up file under `/_next/static/` got Vercel's cached "Not Found", so no function ran.
+- One runtime error: the first search after the deploy ran past the database's 3 s limit and fell back to keywords (E81, fixed by decision 9.5). And reloading a search counted it again (E82, accepted in decision 9.3).
+
 ## The brake
 
 When the health check reports a flood, or Vercel → Usage climbs faster than visitors explain:
 
 1. **Attack Mode**: Vercel → bostonbites → Firewall → Attack Mode, for 1, 6 or 24 hours; or `vercel firewall attack-mode enable --duration 6h` (https://vercel.com/docs/cli/firewall, read 2026-12-11). Visitors get a browser challenge first. It's free, and the requests it blocks don't count toward usage (decision 8.10).
-2. **For a long attack, gate the site again**: Vercel → bostonbites → Settings → Deployment Protection → Vercel Authentication on **All Deployments**, production included (as before launch), and the repository variable `SITE_GATED` back to `true` with `gh variable set SITE_GATED --body true --repo batuhanisik751/Review-Powered-Relevance-Ranking`, so the health check expects the gate. Undo both, in the other order, once it's over.
+2. **For a long attack, gate the site again**: Vercel → bostonbites → Settings → Deployment Protection → Vercel Authentication on **All Deployments**, production included (as before launch), and the repository variable `SITE_GATED` back to `true` with `gh variable set SITE_GATED --body true`, so the health check expects the gate. Undo both, in the other order, once it's over.
 
 ## Rotating secrets
 
@@ -186,17 +204,25 @@ Rotate a secret when it may have leaked, and after anyone who had it no longer s
 
 **The site role's password** (`bostonbites_site`, inside Vercel's `DATABASE_URL`):
 
-1. Make a new one with `openssl rand -hex 24`. In Neon's SQL Editor run `ALTER ROLE bostonbites_site WITH PASSWORD '<the new password>';`. The old password stops working at once, so the site's database requests fail until step 3. Neon's SQL Editor keeps a query history for the project, password included (https://neon.com/docs/get-started/query-with-neon-sql-editor).
+1. Make a new one with `openssl rand -hex 24`, and set it with `\password bostonbites_site` (see Setting a role's password), not in Neon's SQL Editor, which keeps a query history for the project, password included (https://neon.com/docs/get-started/query-with-neon-sql-editor). The old password stops working at once, so the site's database requests fail until step 3.
 2. In Vercel → the project → Environment Variables, edit `DATABASE_URL` for Production and Preview, with only the password changed.
 3. Redeploy production, since a changed variable reaches only new deployments (https://vercel.com/docs/environment-variables/managing-environment-variables): `vercel redeploy <the production deployment's URL>`.
 4. Check: `/api/v1/health?db=1` with the bypass header answers 200, or run the Health workflow by hand.
+
+**Setting a role's password.** psql's `\password` asks for the new password twice, then sends the server only its hash, so the password "does not appear in cleartext in the command history, the server log, or elsewhere" (the psql 16 manual). psql isn't on the Mac; the local Postgres container has it. With the container up (`make up`), from the repo folder:
+
+```bash
+NEON_URL="$(sed -n 's/^DATABASE_URL=//p' .env.neon)" docker compose exec -e NEON_URL db sh -c 'psql "$NEON_URL"'
+```
+
+This connects to Neon as the owner, with the connection string passed through the environment rather than on the command line. At the `neondb=>` prompt run `\password bostonbites_site`, then `\q`.
 
 **The owner's password** (`neondb_owner`, in `.env.neon` and the GitHub secret `NEON_WRITER_URL`). Reset it in Neon's console, which makes a new one, or set your own with SQL (https://neon.com/docs/manage/roles). Then replace the password in `.env.neon`'s `DATABASE_URL` line, and set the GitHub secret again with the command under The monthly refresh. No redeploy: the site doesn't use this role.
 
 **The bypass secret** (`VERCEL_AUTOMATION_BYPASS_SECRET`, in `.env.deploy` and GitHub):
 
 1. Vercel → the project → Settings → Deployment Protection → Protection Bypass for Automation: add a new secret.
-2. Put it in `.env.deploy`, and in GitHub with `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET --repo batuhanisik751/Review-Powered-Relevance-Ranking`, which asks for the value.
+2. Put it in `.env.deploy`, and in GitHub with `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET`, which asks for the value.
 3. Run the Health workflow by hand; it must pass.
 4. Revoke the old secret in the same Vercel settings. No redeploy: the site never reads it, only the tests and the health check send it.
 
@@ -206,8 +232,8 @@ Rotate a secret when it may have leaked, and after anyone who had it no longer s
 
 Everything runs on free plans with no payment method, and nothing here can be billed. The audit makes sure it stays that way. Do it when the issue "Monthly cost audit (YYYY-MM)" opens, then close the issue.
 
-1. **Both scheduled workflows are still on.** GitHub turns off a public repository's scheduled workflows after 60 days with no repository activity, and its docs mention no notice (decision 8.9). Run `gh workflow list --all --repo batuhanisik751/Review-Powered-Relevance-Ranking`: Refresh and Health must both say `active`. If one doesn't, turn it on with `gh workflow enable Refresh --repo batuhanisik751/Review-Powered-Relevance-Ranking` (or `Health`). Failure emails then go to whoever turned it on.
-2. **Each billing page**, on GitHub, Vercel and Neon, shows three things: a free plan; no payment method (on GitHub, an Actions budget of $0 also counts); and the month's usage as a share of each limit.
+1. **Both scheduled workflows are still on.** GitHub turns off a public repository's scheduled workflows after 60 days with no repository activity, and its docs mention no notice (decision 8.9). Each Health run turns both on again through GitHub's API (its `keepalive` job), but GitHub doesn't say whether that resets the 60 days, so check anyway. Run `gh workflow list --all`: Refresh and Health must both say `active`. If one doesn't, turn it on with `gh workflow enable Refresh` (or `Health`). Failure emails then go to whoever turned it on.
+2. **Each billing page**, on GitHub, Vercel and Neon, shows three things: a free plan; no payment method (on GitHub, an Actions budget of $0 also counts); and the month's usage as a share of each limit. Vercel's shares are only on Vercel → Usage (its billing API lists charges, and Hobby has none); write them in `docs/private/vercel-usage.md`, and in the table below say they are there.
 3. **The database's size:** `ENV_FILE=.env.neon uv run engine db size`, against the 700 MB budget.
 4. **Add a row** to the table below.
 
@@ -226,4 +252,4 @@ What the site uses per request, what the allowance covers, and the guard's setti
 
 **Watch Usage by hand.** The health check sees floods of searches only. Requests that claim no search, such as made-up place pages or API calls with new query strings, still run a function each, and enough of them from many addresses could spend the allowance while the check stays green (decision 9.2). So look at Vercel → Usage, Active CPU in particular, every day in launch week and every week after; brake (The brake) when it climbs faster than visitors explain.
 
-**Before launch:** going public waits for the usage guard (decision 8.10): the search budget, the firewall rule, pages served without a function, and the health check every 2 hours. When something gets past them, see The brake. Attack Mode is free, and the requests it blocks don't count toward usage (https://vercel.com/docs/vercel-firewall/attack-mode, read 2026-12-10).
+**Before launch:** going public waits for the usage guard (decision 8.10): the search budget, the firewall rule, pages served without a function, and the hourly health check. When something gets past them, see The brake. Attack Mode is free, and the requests it blocks don't count toward usage (https://vercel.com/docs/vercel-firewall/attack-mode, read 2026-12-10).
