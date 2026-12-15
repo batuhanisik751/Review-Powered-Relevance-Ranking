@@ -88,7 +88,7 @@ Focus moved on every press and left the map after its own controls. The walkthro
 
 **Without JavaScript** (`smoke.spec.ts`): search, results, the next page of results and a place opened from a result work. Use my location, votes and the map need scripts and don't appear, nor does an empty map box.
 
-**Screen reader: not tested yet.** A VoiceOver pass over the search flow (search, results, a place, back) needs a person listening. It is the owner's to do and record here before launch. Worth listening for: whether the new page's title and the results line ("Page 1 of 2 for …") are read out after a search, since the page changes without a full load.
+**Screen reader (VoiceOver, 2026-12-15).** The owner did one pass in Safari with VoiceOver on the deployed site (the build of 9357084), by keyboard: searched "pizza", opened a result, went back, then went to the next page of results. After the search VoiceOver said a new page had loaded and read the status line ("Page 1 of 2 for “pizza”"); the place page read the restaurant's name; each vote button named its restaurant; going back made clear the results were showing again; and Next page read "Page 2 of 2 for “pizza”". Nothing was silent, confusing or read twice.
 
 ## Limits
 
