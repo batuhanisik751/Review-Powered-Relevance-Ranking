@@ -41,22 +41,22 @@ export function UseMyLocation({ q, city, area, children }: Props) {
 
   return (
     <>
-      {hydrated && (
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={start}
-            aria-disabled={busy}
-            className="rounded border border-field px-3 py-1.5 text-sm hover:border-accent aria-disabled:cursor-wait"
-          >
-            Use my location
-          </button>
-          <p className="text-xs text-muted">{LOCATION_PRIVACY}</p>
-          <p role="status" aria-live="polite" className="text-sm">
-            {locationStatus(state, area)}
-          </p>
-        </div>
-      )}
+      {/* In the server's page too, so the results don't move when scripts load: invisible
+          until then (the button needs them), and gone where scripts are off (`js-only`). */}
+      <div className={hydrated ? "js-only space-y-1" : "js-only invisible space-y-1"}>
+        <button
+          type="button"
+          onClick={start}
+          aria-disabled={busy}
+          className="rounded border border-field px-3 py-1.5 text-sm hover:border-accent aria-disabled:cursor-wait"
+        >
+          Use my location
+        </button>
+        <p className="text-xs text-muted">{LOCATION_PRIVACY}</p>
+        <p role="status" aria-live="polite" className="text-sm">
+          {locationStatus(state, area)}
+        </p>
+      </div>
       {state.kind === "done" ? (
         <div className="space-y-6">
           <HintLines res={state.res} />
