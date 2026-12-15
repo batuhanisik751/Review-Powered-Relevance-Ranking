@@ -1,19 +1,68 @@
-# Review-Powered Relevance Ranking
+# bostonbites
 
-A free, public place-search website for Boston. Type what you want in plain words ("quiet cafe with wifi for studying", "vegan burger near Fenway") and get ranked places, with the reason each one matched. Every result shows its source, and a "How good is it?" page reports the search quality measured against human-labeled queries.
+**bostonbites** is a free search for Boston food and drink. Type what you want in plain words ("quiet cafe with wifi for studying", "vegan burger near Fenway") and get ranked places, each with the words that matched it and the open data it came from. It runs on free tiers only, for $0 a month, and its ranking is to be measured against human-graded queries rather than guessed.
 
-**Status:** being rebuilt from scratch, Phase 6 of 9 (API hardening); Phase 5's ranking experiments wait on the eval labels. Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
+![Results for "pizza in the north end": a ranked list of North End pizza places, each with its address, distance, matching text and sources, beside a map of the results](docs/images/search.png)
+
+<sub>The results page on production, 2026-12-15. Map: OpenFreeMap © OpenMapTiles, data from OpenStreetMap (© OpenStreetMap contributors, ODbL).</sub>
+
+**Status:** Phase 9 of 9 (launch). The site is deployed at https://bostonbites.vercel.app, behind Vercel's sign-in until launch. Its search-quality numbers wait on the labeled query set (see [Evaluation](#evaluation)). Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Credit
 
 Started as a 2025 course project by Agasti Mhatre, Praveen, Tanmay and Batuhan. That code is kept unchanged on the [`course-project-2025`](https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking/tree/course-project-2025) branch.
 
-## How it works (target design)
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph sources["Open data"]
+    overture["Overture Maps Places"]
+    osm["OpenStreetMap extract"]
+    wikivoyage["Wikivoyage"]
+  end
+  subgraph engine["engine/ (Python), monthly Refresh workflow"]
+    fetch["Fetch dated snapshots"] --> build["Merge places, write profiles, embed them"]
+    build --> gate{"Eval gate"}
+    gate --> promote["Switch the new index live"]
+  end
+  db[("Neon Postgres + pgvector")]
+  subgraph web["web/ (Next.js on Vercel)"]
+    pages["Pages"]
+    api["/api/v1 search API"]
+  end
+  visitor(["Visitor"])
+  tiles["OpenFreeMap tiles"]
+  sources --> fetch
+  build --> db
+  promote --> db
+  pages --> db
+  api --> db
+  visitor --> pages
+  visitor --> api
+  visitor --> tiles
+```
 
 - **Data:** open data only: Overture Maps Places, OpenStreetMap tags and Wikivoyage text. Sources, licenses and attribution are in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
-- **Offline (`engine/`, Python):** loads places into Postgres with pgvector, embeds their text, and runs the evaluation.
-- **Online (`web/`, Next.js):** the pages and the `/api/v1` search API. A search combines keyword and embedding matches, then re-ranks them by relevance, distance and attributes.
-- **Cost:** $0. It runs on free tiers only, and no account has a payment method.
+- **Offline (`engine/`, Python):** loads places into Postgres with pgvector, embeds their text, and runs the evaluation. The Refresh workflow does this on the 25th of each month. Before a new index goes live, the eval gate compares it with the live one; until the labeled queries exist it has nothing to compare, and lets it through.
+- **Online (`web/`, Next.js):** the pages and the `/api/v1` search API. A search embeds the query on the server, combines keyword and embedding matches, then re-ranks them by relevance, distance and attributes.
+- **Watching it:** the Health workflow calls `/api/v1/health` every 2 hours and fails, which emails the owner, if the site is down, the data is stale or the day's search budget runs out.
+
+## What it costs: $0
+
+No account the project uses has a payment method, and every service below stops or pauses at its limit instead of billing. The monthly cost audit in [docs/RUNBOOK.md](docs/RUNBOOK.md) checks both.
+
+| Part | Service and plan | At the limit |
+|---|---|---|
+| Website, search API, query embedding | [Vercel Hobby](https://vercel.com/docs/plans/hobby) | Hobby can't buy more usage, and an account over its included usage can be paused ([fair-use guidelines](https://vercel.com/docs/limits/fair-use-guidelines), read 2026-12-11) |
+| Database | [Neon Free](https://neon.com/faqs/free-plan-limits-and-quotas): Postgres with pgvector at 0.25 CU, scaling to zero when idle | No overage billing on Free; compute stops until the next month (read 2026-12-08) |
+| CI, health checks, monthly refresh | GitHub Actions on standard runners, public repository | [Free for public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions) (read 2026-12-08) |
+| Map tiles | [OpenFreeMap](https://openfreemap.org) public instance | No keys and no request limits; best effort, so the results list works without the map (read 2026-12-08) |
+| Place data | Overture Maps (public buckets), OpenStreetMap (Geofabrik extract), Wikivoyage | Read without an account, once per refresh |
+| Embedding model | [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) (ONNX, Apache-2.0), run inside the functions | No account or API |
+| Domain | `bostonbites.vercel.app` | Free subdomain |
+
+Vercel's free usage is shared by every site on the owner's account, so bostonbites guards its own: at most 100 full searches a day (`fullSearchesPerDay` in [config/usage.json](config/usage.json); past it, search matches keywords only and never loads the model), a per-address rate limit in Vercel's firewall, pages served from the cache, and the Health workflow's daily-budget check. Decisions 9.1 to 9.5 explain each.
 
 ## Run it locally
 
@@ -48,6 +97,8 @@ The 2025 course project's two rankers run on the live index as baselines: `uv ru
 ## Evaluation
 
 The ranking is measured against human relevance labels, not guessed. The method, the numbers and their limits are in [docs/EVAL.md](docs/EVAL.md).
+
+**No numbers yet.** `eval/queries.yaml` has no queries yet, so nothing has been graded or measured, and the site's How it works page says so. The results, nDCG@10 and the others with 95% intervals for every system, go here once the labels are in.
 
 1. **Queries:** `eval/queries.yaml` holds 60 queries (40 dev for tuning, 20 test used once at the end), each tagged with intents. `uv run engine eval queries check` lists problems and counts per intent; `uv run engine eval queries freeze` records the file's hash in `eval/queries.lock`, after which an edit is refused until it is frozen again.
 2. **Pool:** `uv run engine eval pool` runs the five systems on every query and adds each one's top 10 to `eval/pool.tsv`. It prints no metrics. The systems are the two 2025 rankers (`legacy_tfidf`, `legacy_minilm_location`) plus `lexical`, `dense` and `hybrid` through the real search API.
@@ -92,8 +143,23 @@ If the repo sits in an iCloud-synced folder (`~/Desktop` or `~/Documents`), `scr
 Every push and pull request runs [.github/workflows/ci.yml](.github/workflows/ci.yml):
 
 - **python:** ruff, then the migrations and pytest against a pgvector Postgres service container
-- **web:** ESLint, type check, Vitest (against a seeded test database in a pgvector service container, with the embedding model) and a production build
+- **web:** ESLint, type check, Vitest (against a seeded test database in a pgvector service container, with the embedding model) and a production build on a database with no tables
+- **e2e:** every browser suite in `web/e2e` (smoke, accessibility, keyboard, layout shift, caching, the search budget and more) on a production build
 - **secrets:** gitleaks over the whole git history
+
+Two scheduled workflows run on `main`: [Health](.github/workflows/health.yml) every 2 hours and [Refresh](.github/workflows/refresh.yml) on the 25th of each month ([docs/RUNBOOK.md](docs/RUNBOOK.md)).
+
+## Data and credits
+
+- **Places:** [Overture Maps Places](https://docs.overturemaps.org/attribution/). Each upstream provider keeps its license: CDLA-Permissive-2.0 for most, CC0-1.0 for AllThePlaces, and Apache-2.0 for Foursquare, whose notice and the changes made to its data are in [docs/API.md](docs/API.md#attribution). Shown with OpenStreetMap data as "© OpenStreetMap contributors, Overture Maps Foundation".
+- **Attributes and neighborhoods:** [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, under the ODbL. Each refresh publishes the OpenStreetMap-derived attribute table under the ODbL on the [Releases page](https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking/releases).
+- **Descriptions:** [Wikivoyage](https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft), CC BY-SA 4.0; every excerpt links to its article and names its license.
+- **Map:** OpenFreeMap © OpenMapTiles, data from OpenStreetMap, credited on the map itself.
+- **Names of places outside the covered area** (so a search for one says it isn't covered): [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), public domain.
+- **Embedding model:** [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), Apache-2.0.
+- **Fonts:** Inter and JetBrains Mono, under the SIL Open Font License 1.1, served from the site.
+
+Each source's license, required attribution and what may be shown are in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 
 ## License
 

@@ -138,3 +138,7 @@ With `EVAL_MODE=1` (the eval harness's own server only), search also takes `mode
 ## Attribution
 
 Evidence from Wikivoyage comes with `attribution` (the article URL, its license, CC BY-SA 4.0, and `licenseUrl`), which must be shown with the text. Place data is from Overture Maps and OpenStreetMap; see [DATA_SOURCES.md](DATA_SOURCES.md).
+
+Place listings come from Overture Maps Places, whose upstream providers keep their own licenses: CDLA-Permissive-2.0 for most, CC0-1.0 for AllThePlaces, and Apache-2.0 for Foursquare (see [Overture's attribution page](https://docs.overturemaps.org/attribution/)).
+
+**Foursquare.** Some listings include data from Foursquare's Open Source Places, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and its [NOTICE](https://opensource.foursquare.com/places-notice-txt/). Overture transformed the data to its schema. This API changes it further: it keeps only food and drink places inside each city's box with an Overture confidence of 0.5 or more, merges a place with OpenStreetMap and Wikivoyage records within 50 m that have a matching name, and builds the categories, addresses and profile text it serves from the merged record.
