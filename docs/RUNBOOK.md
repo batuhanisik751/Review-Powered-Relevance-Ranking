@@ -20,10 +20,10 @@ The database is a Neon project in the owner's existing org, on the Free plan (de
 3. **The site's role, made with SQL.** Don't use the console's Roles page or the API. Neon puts roles made there into `neon_superuser`, which can read and write every table; `engine db grant-site` refuses such a role. In the console's SQL Editor (database `neondb`), run:
 
    ```sql
-   CREATE ROLE bostonbites_site WITH LOGIN;
+   CREATE ROLE bostonbites_site WITH NOLOGIN PASSWORD '<a throwaway value>';
    ```
 
-   It has no password yet, so nothing can log in as it. The owner sets one when the site is connected to Vercel: make it in your own terminal with `openssl rand -hex 24` (48 characters, safe in a URL, well past Neon's 60-bit minimum), keep it in your password manager, and run `ALTER ROLE bostonbites_site WITH PASSWORD '<the password>';` in the SQL Editor.
+   It can't log in yet. Neon resets only a role that already has a password, and the SQL Editor keeps this one in its history, so make it a throwaway: the output of `openssl rand -hex 16` in your own terminal, kept nowhere. The real password comes from Neon's reset when the site is connected to Vercel (Connecting to Vercel, step 2; see Setting a role's password).
 4. **Tables, grants and the first load.** These need no secrets typed:
 
    ```bash
@@ -48,7 +48,7 @@ The site is the Vercel project `bostonbites` on the Hobby plan, gated behind Ver
    - framework Next.js, Node 22 (as `web/.nvmrc` and CI);
    - Vercel Authentication on **All Deployments**, production included;
    - one firewall rate-limit rule, answered with 429: at first `/search`, `/api/v1/search` and `/api/v1/feedback`, 100 requests per 60 s per IP; from Phase 9 every path but the static files (see The firewall rule).
-2. **The site role's password.** Make one in your own terminal with `openssl rand -hex 24`, keep it in your password manager, and set it with psql's `\password bostonbites_site` (see Setting a role's password). Not in Neon's SQL Editor: it keeps a query history, password included.
+2. **The site role's password.** Let Neon make it (see Setting a role's password): in Neon's console, the branch's **Roles** page → `bostonbites_site` → **Reset password**, or `neon roles reset-password bostonbites_site` with Neon's CLI. Keep it in your password manager. Then run `ALTER ROLE bostonbites_site LOGIN;` in the SQL Editor, and `ENV_FILE=.env.neon uv run engine db grant-site bostonbites_site` from the repo folder, which stops if the role is in `neon_superuser`.
 3. **Environment variables** (Vercel → the project → **Environment Variables** in the sidebar), each with Type **Secret**, so the value can't be read back (Vercel's docs, updated 2026-08-28, renamed Sensitive to Secret):
    - `DATABASE_URL`, for Production and Preview: `postgresql://bostonbites_site:<the password>@<pooled host>/neondb?sslmode=verify-full`. The pooled host is the endpoint's host with `-pooler` after its first part (Neon's Connect dialog shows it with pooling on). `verify-full` checks Neon's certificate and stops a warning from `pg`.
    - `FEEDBACK_SECRET`, for **Production only**, so previews can't record votes: the output of `openssl rand -hex 32`.
@@ -204,20 +204,14 @@ Rotate a secret when it may have leaked, and after anyone who had it no longer s
 
 **The site role's password** (`bostonbites_site`, inside Vercel's `DATABASE_URL`):
 
-1. Make a new one with `openssl rand -hex 24`, and set it with `\password bostonbites_site` (see Setting a role's password), not in Neon's SQL Editor, which keeps a query history for the project, password included (https://neon.com/docs/get-started/query-with-neon-sql-editor). The old password stops working at once, so the site's database requests fail until step 3.
+1. Reset it in Neon's console (the branch's **Roles** page → `bostonbites_site` → **Reset password**) or with `neon roles reset-password bostonbites_site`, and keep the new one in your password manager (see Setting a role's password). Then run `ENV_FILE=.env.neon uv run engine db grant-site bostonbites_site`, which stops if the role is in `neon_superuser`. The old password stops working at once, so the site's database requests fail until step 3.
 2. In Vercel → the project → Environment Variables, edit `DATABASE_URL` for Production and Preview, with only the password changed.
 3. Redeploy production, since a changed variable reaches only new deployments (https://vercel.com/docs/environment-variables/managing-environment-variables): `vercel redeploy <the production deployment's URL>`.
 4. Check: `/api/v1/health?db=1` with the bypass header answers 200, or run the Health workflow by hand.
 
-**Setting a role's password.** psql's `\password` asks for the new password twice, then sends the server only its hash, so the password "does not appear in cleartext in the command history, the server log, or elsewhere" (the psql 16 manual). psql isn't on the Mac; the local Postgres container has it. With the container up (`make up`), from the repo folder:
+**Setting a role's password.** Let Neon make it with a reset (the console's **Reset password**, `neon roles reset-password <role>`, or the API), and never set the real one with SQL. Neon's page on roles (https://neon.com/docs/manage/roles, read 2026-12-15) says a password set in SQL is saved in `pg_stat_statements` and in the SQL Editor's query history, and that psql's `\password` fails on Neon, which takes only plaintext passwords. A reset is also how that page keeps a restricted role's password out of SQL ("Create a restricted role without exposing its password"), and it says the role keeps its grants through the reset. Neon keeps a copy of each password it makes and shows it in the Connect dialog; this project's password storage can't be turned off (decision F.11).
 
-```bash
-NEON_URL="$(sed -n 's/^DATABASE_URL=//p' .env.neon)" docker compose exec -e NEON_URL db sh -c 'psql "$NEON_URL"'
-```
-
-This connects to Neon as the owner, with the connection string passed through the environment rather than on the command line. At the `neondb=>` prompt run `\password bostonbites_site`, then `\q`.
-
-**The owner's password** (`neondb_owner`, in `.env.neon` and the GitHub secret `NEON_WRITER_URL`). Reset it in Neon's console, which makes a new one, or set your own with SQL (https://neon.com/docs/manage/roles). Then replace the password in `.env.neon`'s `DATABASE_URL` line, and set the GitHub secret again with the command under The monthly refresh. No redeploy: the site doesn't use this role.
+**The owner's password** (`neondb_owner`, in `.env.neon` and the GitHub secret `NEON_WRITER_URL`). Reset it in Neon's console (the **Roles** page → `neondb_owner` → **Reset password**) or with `neon roles reset-password neondb_owner`, not with SQL (see Setting a role's password). Then replace the password in `.env.neon`'s `DATABASE_URL` line, and set the GitHub secret again with the command under The monthly refresh. No redeploy: the site doesn't use this role.
 
 **The bypass secret** (`VERCEL_AUTOMATION_BYPASS_SECRET`, in `.env.deploy` and GitHub):
 
