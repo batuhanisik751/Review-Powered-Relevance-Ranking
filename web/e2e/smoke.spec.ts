@@ -10,6 +10,8 @@ import {
   UNCOVERED_QUERY,
 } from "./fixtures";
 
+import { countedByRule } from "../lib/site/rate-limit.mjs";
+
 import { BYPASS_HEADER, bypassedOrigins, bypassSiteOnly, deployedTarget, placePath } from "./deployed";
 
 const target = deployedTarget();
@@ -77,6 +79,21 @@ test("pagination to page 2", async ({ page }) => {
   await expect(results(page).first()).toHaveAttribute("id", "result-21");
 });
 
+test("the site has an icon, so browsers don't ask for a missing /favicon.ico", async ({ page }) => {
+  await page.goto("/");
+  const href = await page.locator('link[rel="icon"]').first().getAttribute("href", { timeout: 5_000 });
+  expect(href).toBeTruthy();
+  // Browsers fetch the icon on every page, so it lives where the rate limit doesn't count it.
+  expect(countedByRule(new URL(href!, page.url()).pathname)).toBe(false);
+  // Fetched from the page, so a deployed run carries the bypass to the site only.
+  const [status, type] = await page.evaluate(async (h) => {
+    const res = await fetch(h);
+    return [res.status, res.headers.get("content-type") ?? ""] as const;
+  }, href!);
+  expect(status).toBe(200);
+  expect(type).toContain("image/svg+xml");
+});
+
 test("uncovered city message", async ({ page }) => {
   await page.goto(`/search?q=${encodeURIComponent(UNCOVERED_QUERY)}`);
   await expect(page.getByRole("heading", { name: "Not covered yet" })).toBeVisible();
@@ -96,6 +113,11 @@ test.describe("without JavaScript", () => {
     await expect(results(page)).toHaveCount(20);
     // Location, votes and the map need JavaScript, so none of their controls show.
     await expect(page.getByRole("button", { name: "Use my location" })).toHaveCount(0);
+    // Nor does the space kept for them while scripts load: no gap above the results.
+    const heights = await page
+      .getByText(/Your location is used for this search only/)
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    expect(heights.every((h) => h === 0)).toBe(true);
     await expect(page.getByRole("button", { name: "Good match" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /map/i })).toHaveCount(0);
     await page.getByRole("link", { name: "Next page" }).click();
