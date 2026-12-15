@@ -23,8 +23,9 @@ test.beforeEach(async ({ context }) => {
 
 // Visible ones only: Next keeps the page you came from in the DOM, hidden, for going back.
 const results = (page: Page) => page.locator("main ol > li[id^='result-']").filter({ visible: true });
+// Inside #main only: the screen-reader announcer (outside it) repeats the same text for a moment.
 const status = (page: Page, text: string | RegExp) =>
-  page.getByText(text, { exact: false }).filter({ visible: true });
+  page.locator("#main").getByText(text, { exact: false }).filter({ visible: true });
 /** A pizza results page's status line: the seed has exactly 2 pages; a deployed site, its own count. */
 const pizzaPage = (n: number) => (target ? new RegExp(`Page ${n} of \\d+ for “pizza”`) : `Page ${n} of 2 for “pizza”`);
 
