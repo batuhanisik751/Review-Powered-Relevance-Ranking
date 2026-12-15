@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import models from "../../config/models.json";
-import config, { modelTraceGlob } from "../next.config";
+import config, { modelDirNames, modelTraceGlob } from "../next.config";
 import { runtimeImports } from "./imports";
 
 const liveRepo = models.models.find((m) => m.key === models.default)!.repo;
@@ -36,9 +37,31 @@ describe("next.config", () => {
 // live one, and an exclude that never matches the live model can't undo the include.
 describe("outputFileTracingExcludes", () => {
   it("drops every model but the live one from every route", () => {
-    const others = models.models.filter((m) => m.key !== models.default).map((m) => `./models/${m.repo}/**/*`);
+    const others = models.models
+      .filter((m) => m.key !== models.default)
+      .flatMap((m) => modelDirNames(__dirname.replace(/\/tests$/, "")).map((dir) => `./${dir}/${m.repo}/**/*`));
     expect(others.length).toBeGreaterThan(0);
     expect(config.outputFileTracingExcludes?.["*"]).toEqual(others);
+  });
+});
+
+// scripts/local_storage.sh makes web/models a link to models.nosync, out of iCloud's sync,
+// and the tracer reports the real paths, so the excludes must name that folder too.
+describe("modelDirNames", () => {
+  const webDir = () => mkdtempSync(path.join(os.tmpdir(), "rprr-web-"));
+
+  it("adds the folder web/models links to", () => {
+    const dir = webDir();
+    mkdirSync(path.join(dir, "models.nosync"));
+    symlinkSync("models.nosync", path.join(dir, "models"));
+    expect(modelDirNames(dir)).toEqual(["models", "models.nosync"]);
+  });
+
+  it("is models alone for a real folder, or none yet", () => {
+    const real = webDir();
+    mkdirSync(path.join(real, "models"));
+    expect(modelDirNames(real)).toEqual(["models"]);
+    expect(modelDirNames(webDir())).toEqual(["models"]);
   });
 });
 

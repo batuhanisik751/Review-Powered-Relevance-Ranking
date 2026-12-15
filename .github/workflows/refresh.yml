@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write # the ODbL data release
+  issues: write # the failure issue
 
 concurrency:
   group: refresh
@@ -24,12 +25,12 @@ defaults:
 
 jobs:
   refresh:
-    if: github.repository == 'batuhanisik751/Review-Powered-Relevance-Ranking'
+    if: github.repository_id == 975173581 # this repository; a fork has another id
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       DATA_DIR: ${{ github.workspace }}/data
-      WIKIMEDIA_CONTACT: https://github.com/batuhanisik751/Review-Powered-Relevance-Ranking
+      WIKIMEDIA_CONTACT: ${{ github.server_url }}/${{ github.repository }}
       HF_HUB_DISABLE_TELEMETRY: "1"
     # This job holds the database owner's password, so: actions pinned by commit, no token
     # left in .git, and DATABASE_URL only on the steps that use the database, so it isn't
@@ -56,6 +57,11 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install the site's packages
         run: npm ci --no-fund --no-audit
+        working-directory: web
+      # The site's own copy of the model (web/models, not in git): without it every search
+      # in the gate's eval falls back to keywords and the eval stops (E90).
+      - name: Fetch the site's embedding model
+        run: npm run fetch-model
         working-directory: web
       - name: Migrate
         run: uv run engine db migrate
@@ -85,11 +91,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           csv=$(ls "$DATA_DIR"/exports/osm-attributes-*.csv | sort | tail -n 1)
+          # The towns places got from OSM's boundaries (E98), from the same OSM snapshot.
+          towns=$(ls "$DATA_DIR"/exports/osm-towns-*.csv | sort | tail -n 1)
           tag="data-$(date -u +%Y-%m-%d)"
           # The notes are the CSV's own header lines: the OpenStreetMap credit and the ODbL.
           awk '/^# /{ sub(/^# /, ""); print; next } { exit }' "$csv" > "$RUNNER_TEMP/notes.md"
           if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" "$csv" --clobber
+            gh release upload "$tag" "$csv" "$towns" --clobber
           else
-            gh release create "$tag" "$csv" --title "Data ${tag#data-}" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release create "$tag" "$csv" "$towns" --title "Data ${tag#data-}" --notes-file "$RUNNER_TEMP/notes.md"
           fi
+      - name: Open an issue for the owner
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/open-failure-issue.sh "Refresh failed"

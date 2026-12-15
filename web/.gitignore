@@ -11,7 +11,7 @@
 !.yarn/versions
 
 # embedding model files (npm run fetch-model)
-/models/
+/models
 
 # testing
 /coverage
@@ -19,6 +19,7 @@
 # next.js
 /.next
 /.next.nosync/
+/models.nosync/
 /out/
 
 # production

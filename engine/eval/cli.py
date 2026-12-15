@@ -160,7 +160,9 @@ def add_parser(commands) -> None:
     latency.add_argument(
         "--budget-ms", type=positive, default=BUDGET_MS, help="the p95 budget in ms (500)"
     )
-    latency.add_argument("--base-url", help="time a running server instead of a local build")
+    latency.add_argument(
+        "--base-url", help="time a running server started with EVAL_MODE=1 instead of a local build"
+    )
     latency.add_argument("--skip-build", action="store_true", help="reuse the last npm build")
     latency.add_argument("--queries", type=Path, default=QUERIES_PATH, help=argparse.SUPPRESS)
     tune = ev_commands.add_parser(
@@ -520,6 +522,10 @@ def _eval_latency(args) -> int:
         raise QuerySetError(f"no dev queries in {args.queries}")
     requests = latency_requests(queries, args.requests)
     with server_for(args.base_url, args.skip_build) as url:
+        # It times hybrid search by asking for it (mode=hybrid), which only a server in eval
+        # mode takes: the deployed site refuses it, and its gate, daily budget and rate limit
+        # would stop 200 requests anyway (docs/EVAL.md, Latency).
+        check_eval_mode(url)
         result = measure(url, requests, args.budget_ms)
     verdict = "over" if result.over_budget else "within"
     print(

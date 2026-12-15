@@ -8,6 +8,9 @@
 #   web/.next -> web/.next.nosync  (Next.js build output. iCloud skips *.nosync
 #                names, and the folder stays inside the project root, which
 #                Turbopack requires.)
+#   web/models -> web/models.nosync  (the site's copy of the embedding model,
+#                about 215 MB, from npm run fetch-model; inside web/ for the same
+#                reason.)
 # web/node_modules can't be linked: npm replaces a linked node_modules with a
 # real folder on install.
 # <clone> is the folder name plus a short hash of its path, so two clones never
@@ -44,4 +47,5 @@ link .venv "$store/venv" "$store/venv"
 link data "$store/data" "$store/data"
 if [ -d "$repo/web" ]; then
   link web/.next .next.nosync "$repo/web/.next.nosync"
+  link web/models models.nosync "$repo/web/models.nosync"
 fi

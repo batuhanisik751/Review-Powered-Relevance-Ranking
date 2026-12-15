@@ -108,6 +108,9 @@ def test_build_loads_places_and_chunks(conn):
     }
     places = dict(conn.execute("select key, attributes from place").fetchall())
     assert places == {"overture:o1": {"wifi": True}, "osm:node/2": {}}
+    # Every place is in the city's box, so in its state and country (E96).
+    regions = conn.execute("select distinct region, country from place").fetchall()
+    assert regions == [("Massachusetts", "US")]
     assert conn.execute("select count(*) from place_source").fetchone()[0] == 4
 
     kinds = Counter(k for (k,) in conn.execute("select kind from chunk"))
@@ -139,6 +142,19 @@ def test_build_loads_places_and_chunks(conn):
     licenses = dict(conn.execute("select id, license from source"))
     assert licenses["wikivoyage"] == "CC BY-SA 4.0"
     assert "index version" in format_report(report)
+
+
+def test_build_marks_towns_from_the_osm_boundaries(conn):
+    # E98: those town names are OpenStreetMap data, so the ODbL export lists them.
+    from engine.export import osm_towns
+
+    places = sample_places()
+    bakey = next(p for p in places if p.key == "osm:node/2")
+    bakey.town = "Cambridge"
+    build_index(conn, BOSTON, places, FakeEmbedder())
+    flags = dict(conn.execute("select key, town_from_osm from place").fetchall())
+    assert flags == {"overture:o1": False, "osm:node/2": True}
+    assert osm_towns(conn) == [("osm:node/2", "Cambridge")]
 
 
 def test_failed_build_keeps_live_version(conn):

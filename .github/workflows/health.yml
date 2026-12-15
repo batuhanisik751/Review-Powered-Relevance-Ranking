@@ -1,16 +1,18 @@
 name: Health
 
-# The health check, every 2 hours (decision 8.9, docs/PLAN.md 9.0, docs/RUNBOOK.md): the
-# site, its database, the data's age, the day's searches against the budget and the gate,
-# seen from outside (web/scripts/check-health.mjs). A failed run makes GitHub email the
-# owner, so a spent budget or a flood is seen within about 2 hours. Early each month it
-# also opens the cost-audit issue.
+# The health check, every hour (decision 8.9, docs/PLAN.md 9.0, docs/RUNBOOK.md): the
+# site, its database, the data's age, the day's and the day before's searches against the
+# budget, and the gate, seen from outside (web/scripts/check-health.mjs). A failed check
+# opens an issue that mentions the owner (.github/scripts/open-failure-issue.sh), so a
+# spent budget or a flood is seen within hours. Hourly because GitHub drops many scheduled
+# runs: every 2 hours, it ran 5 times in 3 days (E91). Early each month it also opens the
+# cost-audit issue, and each run keeps the scheduled workflows enabled (E64).
 #
 # Off the hour: GitHub says the schedule event "can be delayed during periods of high loads",
 # and "High load times include the start of every hour."
 on:
   schedule:
-    - cron: "17 */2 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       audit_issue:
@@ -31,9 +33,12 @@ defaults:
 
 jobs:
   check:
-    if: github.repository == 'batuhanisik751/Review-Powered-Relevance-Ranking'
+    if: github.repository_id == 975173581 # this repository; a fork has another id
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # the failure issue
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,11 +54,47 @@ jobs:
           SITE_GATED: ${{ vars.SITE_GATED }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: node web/scripts/check-health.mjs
+      - name: Open an issue for the owner
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/open-failure-issue.sh "Health check failed"
+
+  # GitHub turns off a public repository's scheduled workflows after 60 days with no
+  # activity ("In a public repository, scheduled workflows are automatically disabled when
+  # no repository activity has occurred in 60 days", GitHub's docs, "Disabling and enabling
+  # a workflow"). Each run enables Health and Refresh again through the REST API, which
+  # other projects use to keep schedules alive; GitHub doesn't document that it resets the
+  # 60 days, so the runbook's monthly audit still checks (E64). A workflow the owner turned
+  # off by hand is left off.
+  keepalive:
+    if: github.repository_id == 975173581 # this repository; a fork has another id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the scheduled workflows enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for wf in health.yml refresh.yml; do
+            state=$(gh api "repos/$GH_REPO/actions/workflows/$wf" --jq .state)
+            if [ "$state" = "disabled_manually" ]; then
+              echo "$wf: turned off by hand, so left off"
+              continue
+            fi
+            gh api -X PUT "repos/$GH_REPO/actions/workflows/$wf/enable"
+            echo "$wf: enabled (was $state)"
+          done
 
   # On days 1 to 3, so a dropped scheduled run doesn't skip a month; the month in the title
-  # keeps a later run (12 a day) from opening a second one (tests/test_health_workflow.py).
+  # keeps a later run (24 a day) from opening a second one (tests/test_health_workflow.py).
   audit-reminder:
-    if: github.repository == 'batuhanisik751/Review-Powered-Relevance-Ranking'
+    if: github.repository_id == 975173581 # this repository; a fork has another id
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

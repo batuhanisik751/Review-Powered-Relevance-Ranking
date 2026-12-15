@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import type { NextConfig } from "next";
@@ -35,12 +35,32 @@ export function modelTraceGlob(): string {
 }
 
 /**
+ * The names web/models goes by in traced paths: models, and the folder it links to when
+ * it is a link inside web/ (scripts/local_storage.sh links it to models.nosync, out of
+ * iCloud's sync), since the tracer reports real paths.
+ */
+export function modelDirNames(webDir: string): string[] {
+  try {
+    const real = path.relative(realpathSync(webDir), realpathSync(path.join(webDir, "models")));
+    if (real !== "models" && real !== "" && !real.startsWith("..") && !path.isAbsolute(real)) {
+      return ["models", real];
+    }
+  } catch {
+    // No web/models yet (npm run fetch-model makes it).
+  }
+  return ["models"];
+}
+
+/**
  * Every other model fetched into web/models: lib/embed.ts builds the folder's path from
  * process.cwd(), so the tracer takes the whole folder. These excludes never match the
  * live model, so they can't undo its include (Next applies excludes after includes).
  */
 function otherModelGlobs(): string[] {
-  return models.models.filter((m) => m.key !== models.default).map((m) => `./models/${m.repo}/**/*`);
+  const dirs = modelDirNames(__dirname);
+  return models.models
+    .filter((m) => m.key !== models.default)
+    .flatMap((m) => dirs.map((dir) => `./${dir}/${m.repo}/**/*`));
 }
 
 const EMBEDDING_FILES = [

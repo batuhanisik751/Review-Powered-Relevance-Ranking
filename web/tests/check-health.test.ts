@@ -95,6 +95,24 @@ describe("assessHealth", () => {
     expect(assessHealth(withBudget({ ...BUDGET, used: 5800 }), TODAY, OPTS).problems).toHaveLength(1);
   });
 
+  // The day before (E91): a run late in a day can be dropped, so the next day's first runs
+  // also look at the day that ended. A flood there is reported; a spent budget there is
+  // over (the budget has renewed), so it isn't.
+  it("says a flood happened the day before", () => {
+    const db = { status: 200, body: { ...DB_BODY, searchBudgetYesterday: { day: "2026-12-09", used: 5801, limit: 800 } } };
+    expect(assessHealth(input({ db }), TODAY, OPTS)).toEqual({
+      ok: false,
+      problems: ['a flood yesterday (2026-12-09): 5001 keyword-only searches past the budget (RUNBOOK "A flood")'],
+    });
+  });
+
+  it("passes with the day before's budget spent, or not given (a site from before it was reported)", () => {
+    const spent = { status: 200, body: { ...DB_BODY, searchBudgetYesterday: { day: "2026-12-09", used: 800, limit: 800 } } };
+    expect(assessHealth(input({ db: spent }), TODAY, OPTS)).toEqual({ ok: true, problems: [] });
+    const none = { status: 200, body: { ...DB_BODY, searchBudgetYesterday: null } };
+    expect(assessHealth(input({ db: none }), TODAY, OPTS)).toEqual({ ok: true, problems: [] });
+  });
+
   it("says a flood is on when searches past the budget pass the flood mark", () => {
     expect(assessHealth(withBudget({ ...BUDGET, used: 5801 }), TODAY, OPTS)).toEqual({
       ok: false,

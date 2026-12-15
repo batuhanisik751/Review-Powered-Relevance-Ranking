@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from engine.export import COLUMNS, write_osm_export
+from engine.export import COLUMNS, write_osm_export, write_osm_towns
 from engine.sources.base import load_city
 from engine.sources.osm import snapshot
 
@@ -62,3 +62,16 @@ def test_osm_export_refuses_unknown_object(osm_snapshot, tmp_path):
         write_osm_export([("osm:node/1", "node/1")], osm_snapshot, tmp_path / "out")
     # No file that looks finished, and no leftover partial one.
     assert list((tmp_path / "out").iterdir()) == []
+
+
+def test_osm_towns_export_has_license_header(osm_snapshot, tmp_path):
+    # E98: the towns some places get from OSM's boundaries go out under the ODbL too.
+    path = write_osm_towns([("overture:o1", "Cambridge")], osm_snapshot, tmp_path / "out")
+    assert path.name == "osm-towns-2026-12-08.csv"
+    header, rows = read(path)
+    assert (
+        header[0]
+        == "# Data from OpenStreetMap, (c) OpenStreetMap contributors: https://www.openstreetmap.org/copyright"
+    )
+    assert any("administrative boundaries" in line for line in header)
+    assert rows == [{"place_key": "overture:o1", "town": "Cambridge"}]

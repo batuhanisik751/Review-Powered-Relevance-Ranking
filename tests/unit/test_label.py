@@ -154,3 +154,16 @@ def test_piped_input_is_read_a_whole_line_at_a_time(monkeypatch):
     monkeypatch.setattr(sys, "stdin", io.StringIO("10\nquit-later\n 2 \nq\n"))
     read = terminal_key_reader()
     assert [read(), read(), read(), read()] == ["10", "quit-later", "2", "q"]
+
+
+def test_card_attributes_show_wheelchair_access():
+    # E99: wheelchair access is stored as "yes", "limited" or "no", never true.
+    from engine.eval.places import card_attributes
+
+    assert card_attributes({"wifi": True, "delivery": False, "wheelchair": "yes"}) == [
+        "wheelchair",
+        "wifi",
+    ]
+    assert card_attributes({"wheelchair": "limited"}) == ["wheelchair (limited)"]
+    assert card_attributes({"wheelchair": "no"}) == []
+    assert card_attributes(None) == []

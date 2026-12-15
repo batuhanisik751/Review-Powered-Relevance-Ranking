@@ -85,6 +85,7 @@ describe("health", () => {
     expect(await health(seeded, new Date("2096-07-01T08:00:00Z"))).toEqual({
       ...expected,
       searchBudget: { day: "2096-07-01", used: 0, limit: FULL_SEARCHES_PER_DAY },
+      searchBudgetYesterday: { day: "2096-06-30", used: 0, limit: FULL_SEARCHES_PER_DAY },
     });
 
     state.db = seeded;
@@ -94,6 +95,11 @@ describe("health", () => {
     expect(await res.json()).toEqual({
       ...expected,
       searchBudget: { day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), used: expect.any(Number), limit: FULL_SEARCHES_PER_DAY },
+      searchBudgetYesterday: {
+        day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        used: expect.any(Number),
+        limit: FULL_SEARCHES_PER_DAY,
+      },
     });
   });
 
@@ -104,6 +110,10 @@ describe("health", () => {
       await claimSearch(db, "2096-07-03");
       const late = await health(db, new Date("2096-07-02T23:59:59Z"));
       expect(late.searchBudget).toEqual({ day: "2096-07-02", used: 2, limit: FULL_SEARCHES_PER_DAY });
+      // Early the next day, the day that ended is reported beside the new one (E91).
+      const next = await health(db, new Date("2096-07-03T00:30:00Z"));
+      expect(next.searchBudget).toEqual({ day: "2096-07-03", used: 1, limit: FULL_SEARCHES_PER_DAY });
+      expect(next.searchBudgetYesterday).toEqual({ day: "2096-07-02", used: 2, limit: FULL_SEARCHES_PER_DAY });
     });
   });
 
@@ -116,7 +126,7 @@ describe("health", () => {
       await db.query("grant select on index_version to rprr_health_no_budget");
       await db.query("set local role rprr_health_no_budget");
       const res = await health(db, new Date("2096-07-04T12:00:00Z"));
-      expect(res).toMatchObject({ status: "ok", db: "ok", search: "hybrid", searchBudget: null });
+      expect(res).toMatchObject({ status: "ok", db: "ok", search: "hybrid", searchBudget: null, searchBudgetYesterday: null });
     });
     expect(spy.mock.calls.map((c) => c.join(" "))).toEqual([
       "health: no search budget: the site can't add to search_budget (run engine db grant-site)",
@@ -189,6 +199,7 @@ describe("health", () => {
         embedModel: "no-such-model",
         search: "keyword_only",
         searchBudget: { day: "2096-07-05", used: 0, limit: FULL_SEARCHES_PER_DAY },
+        searchBudgetYesterday: { day: "2096-07-04", used: 0, limit: FULL_SEARCHES_PER_DAY },
       });
     });
   });

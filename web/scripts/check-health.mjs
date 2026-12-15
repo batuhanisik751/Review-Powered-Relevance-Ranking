@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// The health check, every 2 hours (.github/workflows/health.yml): the site, its database, the
+// The health check, every hour (.github/workflows/health.yml): the site, its database, the
 // data's age, whether search can use the live version's model, the day's searches against
-// the budget (a spent budget or a flood), and the gate, seen from outside.
-// It fails with the problems listed, and GitHub emails the owner. The bypass secret goes only to SITE_URL's own origin, and no redirect is
+// the budget (a spent budget or a flood) and the day before's (a flood), and the gate, seen
+// from outside. It fails with the problems listed, and the workflow opens an issue for the
+// owner. The bypass secret goes only to SITE_URL's own origin, and no redirect is
 // followed, so it can't travel on to another host.
 //
 //   SITE_URL=https://… SITE_GATED=true VERCEL_AUTOMATION_BYPASS_SECRET=… node scripts/check-health.mjs
@@ -80,6 +81,7 @@ export function assessHealth(input, today, opts) {
       }
     }
     problems.push(...budgetProblems(db.body.searchBudget, opts.floodPerDay));
+    problems.push(...yesterdayProblems(db.body.searchBudgetYesterday, opts.floodPerDay));
   }
   return { ok: problems.length === 0, problems };
 }
@@ -99,6 +101,15 @@ function budgetProblems(budget, floodPerDay) {
     problems.push(`a flood: ${used - limit} keyword-only searches past the budget today (RUNBOOK "A flood")`);
   }
   return problems;
+}
+
+/** A flood on the UTC day before (E91): its last runs may have been dropped. Its spent
+ * budget is over, so not a problem; a site that doesn't report the day is passed. */
+function yesterdayProblems(budget, floodPerDay) {
+  if (!isObject(budget) || !Number.isInteger(budget.used) || !Number.isInteger(budget.limit)) return [];
+  const past = budget.used - budget.limit;
+  if (past <= floodPerDay) return [];
+  return [`a flood yesterday (${budget.day}): ${past} keyword-only searches past the budget (RUNBOOK "A flood")`];
 }
 
 /** One GET to the site: no redirect followed; the text parsed as JSON when it is JSON. */
@@ -146,9 +157,11 @@ async function main() {
       .map(([source, date]) => `${source} ${date}`)
       .join(", ");
     const { used, limit } = db.body.searchBudget;
+    const before = db.body.searchBudgetYesterday;
     console.log(
       `healthy: ${site} is up${gated ? " and gated" : ""}, index version ${db.body.indexVersion}, ` +
-        `data as of ${asOf}, ${used} of ${limit} full searches today`,
+        `data as of ${asOf}, ${used} of ${limit} full searches today` +
+        (isObject(before) ? `, ${before.used} yesterday` : ""),
     );
     return 0;
   }

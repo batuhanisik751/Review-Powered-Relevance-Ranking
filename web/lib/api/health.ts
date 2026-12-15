@@ -17,18 +17,28 @@ export type Health = {
   // The day's searches against the budget of full ones (docs/PLAN.md 9.0); null when the
   // count can't be read (migration 0006 not on the database), which the health check flags.
   searchBudget: BudgetDay | null;
+  // The UTC day before's, so a flood late in a day is seen even when the day's last
+  // scheduled check was dropped (E91); null when today's is.
+  searchBudgetYesterday: BudgetDay | null;
 };
 
+const DAY_MS = 86_400_000;
+
 /** The live version, its data dates, whether search can use its model and the day's count
- * of searches (the UTC day of `now`); throws while there is no live version or the
- * database is down. */
+ * of searches (the UTC day of `now`, and the day before); throws while there is no live
+ * version or the database is down. */
 export async function health(db: Pool, now: Date = new Date()): Promise<Health> {
   const live = await liveVersion(db);
   if (!live) throw new IndexNotReady("no live index version yet");
   let searchBudget: BudgetDay | null = null;
+  let searchBudgetYesterday: BudgetDay | null = null;
   try {
-    if (await canClaim(db)) searchBudget = await budgetToday(db, utcDay(now));
-    else console.error("health: no search budget: the site can't add to search_budget (run engine db grant-site)");
+    if (await canClaim(db)) {
+      searchBudget = await budgetToday(db, utcDay(now));
+      searchBudgetYesterday = await budgetToday(db, utcDay(new Date(now.getTime() - DAY_MS)));
+    } else {
+      console.error("health: no search budget: the site can't add to search_budget (run engine db grant-site)");
+    }
   } catch (err) {
     console.error("health: no search budget:", errorLogLine(err));
   }
@@ -40,5 +50,6 @@ export async function health(db: Pool, now: Date = new Date()): Promise<Health> 
     embedModel: live.embedModel,
     search: modelReady(live.embedModel) ? "hybrid" : "keyword_only",
     searchBudget,
+    searchBudgetYesterday,
   };
 }

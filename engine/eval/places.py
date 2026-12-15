@@ -58,6 +58,18 @@ def osm_url(lat: float, lon: float) -> str:
     return f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=19/{lat}/{lon}"
 
 
+def card_attributes(attributes: dict | None) -> list[str]:
+    """The attributes a place has, for its card: those that are true, and wheelchair access,
+    which is stored as "yes", "limited" or "no" (E99)."""
+    shown = []
+    for key, value in (attributes or {}).items():
+        if value is True or value == "yes":
+            shown.append(key)
+        elif value == "limited":
+            shown.append(f"{key} (limited)")
+    return sorted(shown)
+
+
 def _cut(text: str, limit: int = SNIPPET_CHARS) -> str:
     text = " ".join(text.split())
     if len(text) <= limit:
@@ -93,7 +105,7 @@ def place_cards(
             name=name,
             categories=list(categories or []),
             address=address,
-            attributes=sorted(k for k, v in (attributes or {}).items() if v is True),
+            attributes=card_attributes(attributes),
             snippet=_cut(snippet or ""),
             osm_url=osm_url(lat, lon),
             lat=lat,

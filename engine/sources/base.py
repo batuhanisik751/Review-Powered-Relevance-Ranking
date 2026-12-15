@@ -25,6 +25,8 @@ class City:
     wikivoyage_page: str | None = None  # article whose '<page>/' subpages hold listings
     region_words: tuple[str, ...] = ()  # the state's name and short forms ("MA")
     town_admin_level: str | None = None  # OSM admin_level of the towns around the city
+    region: str | None = None  # the state, as /api/v1/cities gives it ("Massachusetts")
+    country: str | None = None  # ISO 3166-1 alpha-2 ("US")
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,8 @@ def load_city(slug: str) -> City:
                     w for w in (entry.get("region"), *entry.get("region_short", [])) if w
                 ),
                 town_admin_level=entry.get("town_admin_level"),
+                region=entry.get("region"),
+                country=entry.get("country"),
             )
     raise ConfigError(f"unknown city {slug!r}; supported cities are listed in config/cities.json")
 

@@ -1,7 +1,8 @@
-"""The OSM-derived data as an ODbL database file (decision 0.8, DATA_SOURCES.md section 2).
+"""The OSM-derived data as ODbL database files (decision 0.8, DATA_SOURCES.md section 2):
+the OSM records merged into places, and the town names places got from OSM's boundaries.
 
 The OSMF guidelines ask a derivative database to carry the OpenStreetMap credit and
-the ODbL text or a link to it, in the data or its readme; so the CSV starts with them.
+the ODbL text or a link to it, in the data or its readme; so each CSV starts with them.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ NOTICE = (
     "Database Contents License: http://opendatacommons.org/licenses/dbcl/1.0/",
 )
 COLUMNS = ("place_key", "osm_type", "osm_id", "name", "lat", "lon", "tags_json")
+TOWN_COLUMNS = ("place_key", "town")
 
 
 def osm_members(conn: Connection) -> list[tuple[str, str]]:
@@ -41,6 +43,53 @@ def osm_members(conn: Connection) -> list[tuple[str, str]]:
         order by p.key, s.source_place_id
         """
     ).fetchall()
+
+
+def osm_towns(conn: Connection) -> list[tuple[str, str]]:
+    """(place key, town) for every live place whose town came from OSM's boundaries."""
+    return conn.execute(
+        """
+        select p.key, p.city
+        from place p
+        join index_version v on v.id = p.index_version
+        where v.status = 'live' and p.town_from_osm
+        order by p.key
+        """
+    ).fetchall()
+
+
+def _snapshot_day(snapshot: Path) -> str:
+    return json.loads((snapshot / "manifest.json").read_text())["data_as_of"][:10]
+
+
+def _write_csv(path: Path, about: str, columns: tuple[str, ...], rows: Iterable[tuple]) -> Path:
+    """The notice, a line about the file, then the rows; written whole or not at all."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".part")  # renamed when complete
+    try:
+        with partial.open("w", newline="", encoding="utf-8") as out:
+            for line in (*NOTICE, about):
+                out.write(f"# {line}\n")
+            writer = csv.writer(out)
+            writer.writerow(columns)
+            writer.writerows(rows)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
+    partial.replace(path)
+    return path
+
+
+def write_osm_towns(towns: Iterable[tuple[str, str]], snapshot: Path, out_dir: Path) -> Path:
+    """Write the town names places got from OSM's administrative boundaries, as a CSV."""
+    data_as_of = _snapshot_day(snapshot)
+    exported = datetime.now(UTC).date().isoformat()
+    about = (
+        f"OSM data as of {data_as_of} (Geofabrik extract); exported {exported}. One row per "
+        "place whose town comes from OpenStreetMap's administrative boundaries, as no source "
+        "gave one."
+    )
+    return _write_csv(out_dir / f"osm-towns-{data_as_of}.csv", about, TOWN_COLUMNS, towns)
 
 
 def write_osm_export(members: Iterable[tuple[str, str]], snapshot: Path, out_dir: Path) -> Path:

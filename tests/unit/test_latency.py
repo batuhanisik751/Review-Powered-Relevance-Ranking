@@ -24,7 +24,7 @@ TEST = [_q(i, "test") for i in range(4, 6)]
 class SlowStub:
     """Answers GET /api/v1/search after sleeping, and records what it was sent."""
 
-    def __init__(self, sleep_s: float, hints: tuple[str, ...] = ()):
+    def __init__(self, sleep_s: float, hints: tuple[str, ...] = (), refuse_mode: bool = False):
         self.requests: list[dict] = []
         self.calls: list[tuple[str, str]] = []
         stub = self
@@ -42,8 +42,14 @@ class SlowStub:
                 stub.requests.append(params)
                 time.sleep(sleep_s)
                 body = {"results": [], "indexVersion": 3, "hints": list(hints)}
+                status = 200
+                if refuse_mode and "mode" in params:  # a server without EVAL_MODE=1
+                    status = 422
+                    body = {
+                        "error": {"code": "invalid_params", "message": "mode: unknown parameter"}
+                    }
                 data = json.dumps(body).encode()
-                self.send_response(200)
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -110,6 +116,33 @@ def test_over_budget_exit_code(slow, tmp_path, capsys):
     assert not any(r["q"] == "made-up other" for r in slow.requests)  # never a test query
     assert main(args + ["--requests", "5", "--budget-ms", "5000"]) == 0
     assert "within the 5000 ms budget" in capsys.readouterr().out
+
+
+def test_a_server_not_in_eval_mode_is_refused_before_timing(tmp_path, capsys):
+    # The deployed site is never in eval mode (E94): say so once, not 422 on the first request.
+    queries = tmp_path / "queries.yaml"
+    queries.write_text(
+        "- {id: q01, text: made-up query, city: boston, intents: [cuisine], split: dev}\n"
+    )
+    stub = SlowStub(0, refuse_mode=True)
+    try:
+        code = main(
+            [
+                "eval",
+                "latency",
+                "--base-url",
+                stub.url,
+                "--queries",
+                str(queries),
+                "--requests",
+                "3",
+            ]
+        )
+        assert code == 1  # how the CLI ends on a setup error
+        assert "EVAL_MODE=1" in capsys.readouterr().err
+        assert len(stub.requests) == 1  # the eval-mode check only
+    finally:
+        stub.close()
 
 
 def test_keyword_fallback_refused():

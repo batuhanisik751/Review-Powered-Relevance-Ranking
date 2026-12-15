@@ -92,7 +92,8 @@ def _parser() -> argparse.ArgumentParser:
         dest="export_command", metavar="<export command>", required=True
     )
     export_commands.add_parser(
-        "osm-attributes", help="the live index's OSM records as an ODbL CSV in DATA_DIR/exports"
+        "osm-attributes",
+        help="the live index's OSM records and OSM-derived towns as ODbL CSVs in DATA_DIR/exports",
     )
     inspect_cmd = commands.add_parser("inspect", help="spot checks")
     inspect_commands = inspect_cmd.add_subparsers(
@@ -264,15 +265,20 @@ def _index_drop_experiments() -> int:
 
 
 def _export_osm() -> int:
-    from engine.export import osm_members, write_osm_export
+    from engine.export import osm_members, osm_towns, write_osm_export, write_osm_towns
     from engine.ingest.snapshots import live_snapshots
 
+    out = load_data_dir() / "exports"
     with connect(load_settings().database_url, autocommit=True) as conn:
         _, snapshots = live_snapshots(conn)
         if "osm" not in snapshots:
             raise ConfigError("the live index has no OSM snapshot recorded; rebuild it")
-        path = write_osm_export(osm_members(conn), snapshots["osm"], load_data_dir() / "exports")
-    print(f"wrote {path}")
+        paths = (
+            write_osm_export(osm_members(conn), snapshots["osm"], out),
+            write_osm_towns(osm_towns(conn), snapshots["osm"], out),
+        )
+    for path in paths:
+        print(f"wrote {path}")
     return 0
 
 

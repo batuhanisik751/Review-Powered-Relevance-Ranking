@@ -131,13 +131,18 @@ def _vacuum(conn: Connection) -> None:
     conn.execute("vacuum (analyze) place, place_source, chunk")
 
 
-def _load(conn: Connection, version: int, places: list[MergedPlace], embedder, batch: int) -> int:
+def _load(
+    conn: Connection, version: int, city: City, places: list[MergedPlace], embedder, batch: int
+) -> int:
+    # Region and country are the city's (E96): every place is inside its box, which lies in
+    # one state, and the sources' own fields are left out of the cleaned address text.
     with conn.transaction(), conn.cursor() as cur:
         cur.executemany(
             """
             insert into place (index_version, key, source_id, source_place_id, name, categories,
-                address, city, lat, lon, attributes, website, phone, data_as_of)
-            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                address, city, town_from_osm, region, country, lat, lon, attributes, website,
+                phone, data_as_of)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 (
@@ -149,6 +154,9 @@ def _load(conn: Connection, version: int, places: list[MergedPlace], embedder, b
                     p.categories,
                     _first(p, "address"),
                     _first(p, "city") or p.town,
+                    _first(p, "city") is None and p.town is not None,
+                    city.region,
+                    city.country,
                     p.primary.lat,
                     p.primary.lon,
                     Jsonb(p.attributes),
@@ -272,7 +280,7 @@ def build_index(
             ),
         ).fetchone()[0]
         try:
-            chunks = _load(conn, version, places, embedder, batch_size)
+            chunks = _load(conn, version, city, places, embedder, batch_size)
             db_bytes = conn.execute("select pg_database_size(current_database())").fetchone()[0]
             tables = table_sizes(conn)
             if db_bytes > budget_bytes:
