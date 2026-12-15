@@ -2,11 +2,11 @@
 
 This page records how the search is measured and what the numbers are. The numbers come from `engine eval run`; the commands are in the README's Evaluation section.
 
-**Status (2026-12-09):** the tools, including Phase 5's experiment, tuning and latency commands, are built and tested. The query set and the labels are being written, so there are no numbers yet. The dev results go here once every system's judged@10 is at least 0.9.
+**Status (2026-12-15):** the tools, including Phase 5's experiment, tuning and latency commands, are built and tested. The 60 queries are written and frozen; the labels are being graded, so there are no numbers yet. The dev results go here once every system's judged@10 is at least 0.9.
 
 ## Method
 
-- **Queries:** 60 queries written by the project owner, 40 dev (for tuning in Phase 5) and 20 test (run once, at the end of Phase 5). Each is tagged with one or more intents: cuisine, attribute, vibe, dish, location, combined. The set is frozen by its SHA-256 in `eval/queries.lock`.
+- **Queries:** 60 queries, written by someone who also worked on the search and reviewed and approved by the project owner (decisions 4.3 and F.12), 40 dev (for tuning in Phase 5) and 20 test (run once, at the end of Phase 5). Each is tagged with one or more intents: cuisine, attribute, vibe, dish, location, combined. The set is frozen by its SHA-256 in `eval/queries.lock`.
 - **Systems:** the two 2025 rankers on today's data (`legacy_tfidf`; `legacy_minilm_location`, which uses the query's location or else the city center, decision 4.6), and `lexical`, `dense` and `hybrid` through the site's own search API.
 - **Pooling:** each system's top 10 per query (decision 4.4). Systems added later add their own top 10, and only unlabeled places are asked about.
 - **Labels:** one labeler, the project owner, grading every pooled place with no suggested grade (decision 4.1): 0 not relevant, 1 marginal, 2 relevant, 3 ideal. The label tool never shows which system found a place or at what rank.
@@ -93,6 +93,7 @@ Focus moved on every press and left the map after its own controls. The walkthro
 ## Limits
 
 - One labeler, so the grades reflect one person's judgment. There is no inter-annotator agreement.
+- The queries were written by someone who also worked on the search, not by an outside user, so they may lean toward searches it handles well. The 20 test queries were picked by a seeded random draw (`random.Random(20261215)`), not by hand, and none of the 60 was run against the search before the set was frozen.
 - Recall@50 only counts the relevant places that some system put in its top 10. A relevant place that no system found stays unknown.
 - Pool depth 10 means places that a system ranks 11th to 50th are usually unlabeled. That affects Recall@50 more than the top-10 metrics.
 - The test split is untouched until the end of Phase 5, so these numbers will be dev numbers, used for tuning.

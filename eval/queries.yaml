@@ -28,3 +28,311 @@
 #   intents: [<intent>, <intent>]
 #   split: <dev or test>
 #   user_location: {lat: <number>, lon: <number>}   # only when needed
+#
+# The 40 dev and 20 test queries were assigned by random.Random(20261215).sample(ids, 20).
+
+- id: q01
+  text: "thai food"
+  city: boston
+  intents: [cuisine]
+  split: dev
+- id: q02
+  text: "good sushi"
+  city: boston
+  intents: [cuisine]
+  split: dev
+- id: q03
+  text: "ethiopian restaurant"
+  city: boston
+  intents: [cuisine]
+  split: test
+- id: q04
+  text: "coffee shop"
+  city: boston
+  intents: [cuisine]
+  split: dev
+- id: q05
+  text: "dim sum in chinatown"
+  city: boston
+  intents: [cuisine, location]
+  split: test
+- id: q06
+  text: "italian restaurant in the north end"
+  city: boston
+  intents: [cuisine, location]
+  split: test
+- id: q07
+  text: "vietnamese resturant"
+  city: boston
+  intents: [cuisine]
+  split: dev
+- id: q08
+  text: "bakery"
+  city: boston
+  intents: [cuisine]
+  split: test
+- id: q09
+  text: "irish pub"
+  city: boston
+  intents: [cuisine]
+  split: test
+- id: q10
+  text: "korean bbq"
+  city: boston
+  intents: [cuisine]
+  split: dev
+- id: q11
+  text: "mexican food in east boston"
+  city: boston
+  intents: [cuisine, location]
+  split: dev
+- id: q12
+  text: "indian buffet"
+  city: boston
+  intents: [cuisine, attribute]
+  split: dev
+- id: q13
+  text: "haitian food"
+  city: boston
+  intents: [cuisine]
+  split: dev
+- id: q14
+  text: "cape verdean restaurant"
+  city: boston
+  intents: [cuisine]
+  split: dev
+- id: q15
+  text: "brewery that serves food"
+  city: boston
+  intents: [cuisine, attribute]
+  split: test
+- id: q16
+  text: "vegan restaurant"
+  city: boston
+  intents: [attribute]
+  split: dev
+- id: q17
+  text: "gluten free bakery"
+  city: boston
+  intents: [attribute, cuisine]
+  split: test
+- id: q18
+  text: "cafe with wifi where i can work"
+  city: boston
+  intents: [attribute, cuisine]
+  split: test
+- id: q19
+  text: "restaurant with outdoor seating"
+  city: boston
+  intents: [attribute]
+  split: test
+- id: q20
+  text: "wheelchair accessible restaurant"
+  city: boston
+  intents: [attribute]
+  split: dev
+- id: q21
+  text: "late night food"
+  city: boston
+  intents: [attribute]
+  split: dev
+- id: q22
+  text: "halal food"
+  city: boston
+  intents: [attribute]
+  split: test
+- id: q23
+  text: "kid friendly restaurant"
+  city: boston
+  intents: [attribute]
+  split: test
+- id: q24
+  text: "dog friendly cafe"
+  city: boston
+  intents: [attribute, cuisine]
+  split: dev
+- id: q25
+  text: "bar with live music"
+  city: boston
+  intents: [cuisine, attribute]
+  split: dev
+- id: q26
+  text: "quiet cafe to read in"
+  city: boston
+  intents: [vibe, cuisine]
+  split: dev
+- id: q27
+  text: "romantic dinner spot"
+  city: boston
+  intents: [vibe]
+  split: dev
+- id: q28
+  text: "lively bar to watch the game"
+  city: boston
+  intents: [vibe, cuisine]
+  split: dev
+- id: q29
+  text: "cozy place for brunch"
+  city: boston
+  intents: [vibe]
+  split: dev
+- id: q30
+  text: "fancy restaurant for an anniversary"
+  city: boston
+  intents: [vibe]
+  split: dev
+- id: q31
+  text: "hole in the wall"
+  city: boston
+  intents: [vibe]
+  split: dev
+- id: q32
+  text: "restaurant with a harbor view"
+  city: boston
+  intents: [vibe]
+  split: test
+- id: q33
+  text: "trendy cocktail bar"
+  city: boston
+  intents: [vibe, cuisine]
+  split: test
+- id: q34
+  text: "lobster roll"
+  city: boston
+  intents: [dish]
+  split: test
+- id: q35
+  text: "breakfast sandwich"
+  city: boston
+  intents: [dish]
+  split: test
+- id: q36
+  text: "ramen"
+  city: boston
+  intents: [dish]
+  split: test
+- id: q37
+  text: "cannoli"
+  city: boston
+  intents: [dish]
+  split: dev
+- id: q38
+  text: "pho"
+  city: boston
+  intents: [dish]
+  split: dev
+- id: q39
+  text: "falafel"
+  city: boston
+  intents: [dish]
+  split: dev
+- id: q40
+  text: "oysters"
+  city: boston
+  intents: [dish]
+  split: dev
+- id: q41
+  text: "burritos"
+  city: boston
+  intents: [dish]
+  split: test
+- id: q42
+  text: "dumplings"
+  city: boston
+  intents: [dish]
+  split: dev
+- id: q43
+  text: "bubble tea"
+  city: boston
+  intents: [dish]
+  split: dev
+- id: q44
+  text: "coffee near me"
+  city: boston
+  intents: [cuisine, location]
+  split: dev
+  user_location: {lat: 42.35545, lon: -71.06058}   # Downtown Crossing (OpenStreetMap place node, Geofabrik extract 2026-12-08)
+- id: q45
+  text: "food near fenway park"
+  city: boston
+  intents: [location]
+  split: dev
+- id: q46
+  text: "restaurants in back bay"
+  city: boston
+  intents: [location]
+  split: dev
+- id: q47
+  text: "breakfast in jamaica plain"
+  city: boston
+  intents: [location]
+  split: dev
+- id: q48
+  text: "lunch near harvard square"
+  city: boston
+  intents: [location]
+  split: dev
+- id: q49
+  text: "bars in south boston"
+  city: boston
+  intents: [cuisine, location]
+  split: test
+- id: q50
+  text: "somewhere to eat nearby"
+  city: boston
+  intents: [location]
+  split: dev
+  user_location: {lat: 42.34627, lon: -71.04216}   # Seaport (OpenStreetMap place node, Geofabrik extract 2026-12-08)
+- id: q51
+  text: "cheap eats in allston"
+  city: boston
+  intents: [combined, attribute, location]
+  split: dev
+- id: q52
+  text: "vegetarian indian food in cambridge"
+  city: boston
+  intents: [combined, attribute, cuisine, location]
+  split: test
+- id: q53
+  text: "quiet coffee shop with outlets near me"
+  city: boston
+  intents: [combined, vibe, attribute, cuisine, location]
+  split: dev
+  user_location: {lat: 42.35071, lon: -71.07973}   # Back Bay (OpenStreetMap place node, Geofabrik extract 2026-12-08)
+- id: q54
+  text: "late night pizza near me"
+  city: boston
+  intents: [combined, attribute, dish, location]
+  split: test
+  user_location: {lat: 42.35301, lon: -71.13212}   # Allston (OpenStreetMap place node, Geofabrik extract 2026-12-08)
+- id: q55
+  text: "kid friendly brunch in jamaica plain"
+  city: boston
+  intents: [combined, attribute, location]
+  split: dev
+- id: q56
+  text: "date night italian in the north end with outdoor seating"
+  city: boston
+  intents: [combined, vibe, cuisine, attribute, location]
+  split: dev
+- id: q57
+  text: "gluten free pizza in brighton"
+  city: boston
+  intents: [combined, attribute, dish, location]
+  split: dev
+- id: q58
+  text: "affordable sushi near me"
+  city: boston
+  intents: [combined, attribute, cuisine, location]
+  split: dev
+  user_location: {lat: 42.34883, lon: -71.09721}   # Fenway-Kenmore (OpenStreetMap place node, Geofabrik extract 2026-12-08)
+- id: q59
+  text: "seafood restaurant on the waterfront"
+  city: boston
+  intents: [cuisine, location]
+  split: dev
+- id: q60
+  text: "halal food truck downtown"
+  city: boston
+  intents: [combined, attribute, cuisine, location]
+  split: dev

@@ -43,7 +43,7 @@ export default function HowItWorks() {
       <Section id="method" title="How it's measured">
         <div className="max-w-3xl space-y-4">
           <p>
-            There are 60 test searches, written by the project owner and each tagged with what it asks for: a cuisine, an
+            There are 60 test searches, written by someone who also worked on the search, approved by the project owner and each tagged with what it asks for: a cuisine, an
             attribute, a vibe, a dish, a location, or a combination. 40 are dev queries, used for tuning; the other 20
             are run once, at the end.
           </p>
