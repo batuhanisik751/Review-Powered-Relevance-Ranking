@@ -1,3 +1,565 @@
 {
-  "status": "pending"
+  "status": "ready",
+  "splits": {
+    "dev": {
+      "split": "dev",
+      "createdAt": "2026-12-16T14:01:59-05:00",
+      "gitSha": "1dfffc0+dirty",
+      "indexVersion": 6,
+      "queries": 40,
+      "baseline": "legacy_minilm_location",
+      "systems": [
+        {
+          "system": "legacy_tfidf",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.5355641285244754,
+              "ciLow": 0.4445047564033428,
+              "ciHigh": 0.6262310101467042,
+              "n": 40
+            },
+            "mrr@10": {
+              "mean": 0.6523214285714286,
+              "ciLow": 0.5419047619047619,
+              "ciHigh": 0.7571577380952379,
+              "n": 40
+            },
+            "p@5": {
+              "mean": 0.515,
+              "ciLow": 0.41,
+              "ciHigh": 0.62,
+              "n": 40
+            },
+            "recall@50": {
+              "mean": 0.5792900647578495,
+              "ciLow": 0.4912620868581471,
+              "ciHigh": 0.6652130717891085,
+              "n": 40
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 40
+            }
+          }
+        },
+        {
+          "system": "legacy_minilm_location",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.4917557081929906,
+              "ciLow": 0.3959091265779323,
+              "ciHigh": 0.5893964116179757,
+              "n": 40
+            },
+            "mrr@10": {
+              "mean": 0.6052083333333333,
+              "ciLow": 0.4658333333333333,
+              "ciHigh": 0.7366666666666666,
+              "n": 40
+            },
+            "p@5": {
+              "mean": 0.485,
+              "ciLow": 0.36500000000000005,
+              "ciHigh": 0.605,
+              "n": 40
+            },
+            "recall@50": {
+              "mean": 0.4210722895713701,
+              "ciLow": 0.35230826007586047,
+              "ciHigh": 0.4905079866206781,
+              "n": 40
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 40
+            }
+          }
+        },
+        {
+          "system": "lexical",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.614024250743727,
+              "ciLow": 0.5187279882288502,
+              "ciHigh": 0.7065777733656985,
+              "n": 40
+            },
+            "mrr@10": {
+              "mean": 0.7233630952380953,
+              "ciLow": 0.6108630952380952,
+              "ciHigh": 0.8306547619047621,
+              "n": 40
+            },
+            "p@5": {
+              "mean": 0.5800000000000001,
+              "ciLow": 0.4699999999999999,
+              "ciHigh": 0.6900000000000001,
+              "n": 40
+            },
+            "recall@50": {
+              "mean": 0.5407581852027649,
+              "ciLow": 0.45668469339010137,
+              "ciHigh": 0.6239327660550337,
+              "n": 40
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 40
+            }
+          }
+        },
+        {
+          "system": "dense",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.65526290376415,
+              "ciLow": 0.5773851132830624,
+              "ciHigh": 0.7318680650495217,
+              "n": 40
+            },
+            "mrr@10": {
+              "mean": 0.7389583333333334,
+              "ciLow": 0.6235364583333334,
+              "ciHigh": 0.8456250000000001,
+              "n": 40
+            },
+            "p@5": {
+              "mean": 0.59,
+              "ciLow": 0.4800000000000001,
+              "ciHigh": 0.7,
+              "n": 40
+            },
+            "recall@50": {
+              "mean": 0.6423803178665428,
+              "ciLow": 0.561862504131077,
+              "ciHigh": 0.7188090816374633,
+              "n": 40
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 40
+            }
+          }
+        },
+        {
+          "system": "hybrid",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.7055161995290439,
+              "ciLow": 0.6225714030832008,
+              "ciHigh": 0.7856164559092356,
+              "n": 40
+            },
+            "mrr@10": {
+              "mean": 0.7800595238095238,
+              "ciLow": 0.6744047619047618,
+              "ciHigh": 0.875,
+              "n": 40
+            },
+            "p@5": {
+              "mean": 0.62,
+              "ciLow": 0.51,
+              "ciHigh": 0.725,
+              "n": 40
+            },
+            "recall@50": {
+              "mean": 0.771129111077362,
+              "ciLow": 0.7124502218905399,
+              "ciHigh": 0.8265645452231768,
+              "n": 40
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 40
+            }
+          }
+        }
+      ],
+      "byIntent": [
+        {
+          "intent": "cuisine",
+          "queries": 19,
+          "systems": {
+            "legacy_tfidf": 0.5292174919887088,
+            "legacy_minilm_location": 0.521061650511545,
+            "lexical": 0.5352113438233879,
+            "dense": 0.6122306020090779,
+            "hybrid": 0.6228120297355193
+          }
+        },
+        {
+          "intent": "attribute",
+          "queries": 13,
+          "systems": {
+            "legacy_tfidf": 0.43175274306315153,
+            "legacy_minilm_location": 0.3583749193210321,
+            "lexical": 0.5953240882282982,
+            "dense": 0.5314115667745783,
+            "hybrid": 0.6258994280478126
+          }
+        },
+        {
+          "intent": "vibe",
+          "queries": 8,
+          "systems": {
+            "legacy_tfidf": 0.4211608725669099,
+            "legacy_minilm_location": 0.4212835125131257,
+            "lexical": 0.5308672874317935,
+            "dense": 0.49457212691064995,
+            "hybrid": 0.5961237026349439
+          }
+        },
+        {
+          "intent": "dish",
+          "queries": 7,
+          "systems": {
+            "legacy_tfidf": 0.7180934042776502,
+            "legacy_minilm_location": 0.6770845338589092,
+            "lexical": 0.9159735563551665,
+            "dense": 0.8916711955255822,
+            "hybrid": 0.9688682282897955
+          }
+        },
+        {
+          "intent": "location",
+          "queries": 15,
+          "systems": {
+            "legacy_tfidf": 0.31563225177092347,
+            "legacy_minilm_location": 0.35734758286619606,
+            "lexical": 0.43337769460200815,
+            "dense": 0.5713684247935377,
+            "hybrid": 0.6015220302372476
+          }
+        },
+        {
+          "intent": "combined",
+          "queries": 7,
+          "systems": {
+            "legacy_tfidf": 0.28396150486617205,
+            "legacy_minilm_location": 0.29231953841428476,
+            "lexical": 0.45712304234424606,
+            "dense": 0.5270661250444518,
+            "hybrid": 0.5438756282829562
+          }
+        }
+      ],
+      "worst": [
+        {
+          "queryId": "q56",
+          "text": "date night italian in the north end with outdoor seating",
+          "ndcg10": 0.2519912679743782
+        },
+        {
+          "queryId": "q25",
+          "text": "bar with live music",
+          "ndcg10": 0.26783227333801696
+        },
+        {
+          "queryId": "q51",
+          "text": "cheap eats in allston",
+          "ndcg10": 0.293746606607882
+        },
+        {
+          "queryId": "q14",
+          "text": "cape verdean restaurant",
+          "ndcg10": 0.2972123967549512
+        },
+        {
+          "queryId": "q27",
+          "text": "romantic dinner spot",
+          "ndcg10": 0.30937244100931444
+        }
+      ]
+    },
+    "test": {
+      "split": "test",
+      "createdAt": "2026-12-16T14:02:42-05:00",
+      "gitSha": "1dfffc0+dirty",
+      "indexVersion": 6,
+      "queries": 20,
+      "baseline": "legacy_minilm_location",
+      "systems": [
+        {
+          "system": "legacy_tfidf",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.6814117190823905,
+              "ciLow": 0.547864357800873,
+              "ciHigh": 0.8085574470737499,
+              "n": 20
+            },
+            "mrr@10": {
+              "mean": 0.7474999999999999,
+              "ciLow": 0.5824999999999999,
+              "ciHigh": 0.8958333333333333,
+              "n": 20
+            },
+            "p@5": {
+              "mean": 0.6299999999999999,
+              "ciLow": 0.47000000000000003,
+              "ciHigh": 0.78,
+              "n": 20
+            },
+            "recall@50": {
+              "mean": 0.7014673534526475,
+              "ciLow": 0.5719749592727533,
+              "ciHigh": 0.8207531398340222,
+              "n": 20
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 20
+            }
+          }
+        },
+        {
+          "system": "legacy_minilm_location",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.6790510256236416,
+              "ciLow": 0.5739762329455889,
+              "ciHigh": 0.7820973727630497,
+              "n": 20
+            },
+            "mrr@10": {
+              "mean": 0.8625,
+              "ciLow": 0.725,
+              "ciHigh": 0.975,
+              "n": 20
+            },
+            "p@5": {
+              "mean": 0.69,
+              "ciLow": 0.5399999999999999,
+              "ciHigh": 0.8399999999999999,
+              "n": 20
+            },
+            "recall@50": {
+              "mean": 0.5522846298581593,
+              "ciLow": 0.4468931117901706,
+              "ciHigh": 0.654527913943355,
+              "n": 20
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 20
+            }
+          }
+        },
+        {
+          "system": "lexical",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.7257238418305411,
+              "ciLow": 0.6017416343425643,
+              "ciHigh": 0.8413069452980645,
+              "n": 20
+            },
+            "mrr@10": {
+              "mean": 0.8416666666666668,
+              "ciLow": 0.7083333333333333,
+              "ciHigh": 0.95,
+              "n": 20
+            },
+            "p@5": {
+              "mean": 0.7100000000000001,
+              "ciLow": 0.54,
+              "ciHigh": 0.8699999999999999,
+              "n": 20
+            },
+            "recall@50": {
+              "mean": 0.5952709640577287,
+              "ciLow": 0.49047847080751483,
+              "ciHigh": 0.6982921727305919,
+              "n": 20
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 20
+            }
+          }
+        },
+        {
+          "system": "dense",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.7368085066696237,
+              "ciLow": 0.6317535528582657,
+              "ciHigh": 0.8328797414918441,
+              "n": 20
+            },
+            "mrr@10": {
+              "mean": 0.9,
+              "ciLow": 0.775,
+              "ciHigh": 1.0,
+              "n": 20
+            },
+            "p@5": {
+              "mean": 0.73,
+              "ciLow": 0.5900000000000001,
+              "ciHigh": 0.8500000000000002,
+              "n": 20
+            },
+            "recall@50": {
+              "mean": 0.776005663726252,
+              "ciLow": 0.6779664687844835,
+              "ciHigh": 0.8648981366536515,
+              "n": 20
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 20
+            }
+          }
+        },
+        {
+          "system": "hybrid",
+          "metrics": {
+            "ndcg@10": {
+              "mean": 0.7720079016168999,
+              "ciLow": 0.6650813372505014,
+              "ciHigh": 0.8744399981544615,
+              "n": 20
+            },
+            "mrr@10": {
+              "mean": 0.8766666666666666,
+              "ciLow": 0.7583333333333333,
+              "ciHigh": 0.975,
+              "n": 20
+            },
+            "p@5": {
+              "mean": 0.7499999999999999,
+              "ciLow": 0.5999999999999999,
+              "ciHigh": 0.89,
+              "n": 20
+            },
+            "recall@50": {
+              "mean": 0.8780417730417731,
+              "ciLow": 0.7881041065416066,
+              "ciHigh": 0.9462795815295812,
+              "n": 20
+            },
+            "judged@10": {
+              "mean": 1.0,
+              "ciLow": 1.0,
+              "ciHigh": 1.0,
+              "n": 20
+            }
+          }
+        }
+      ],
+      "byIntent": [
+        {
+          "intent": "cuisine",
+          "queries": 11,
+          "systems": {
+            "legacy_tfidf": 0.6764421449829728,
+            "legacy_minilm_location": 0.6744984088638278,
+            "lexical": 0.771117758361266,
+            "dense": 0.8018541696148905,
+            "hybrid": 0.8127974149763382
+          }
+        },
+        {
+          "intent": "attribute",
+          "queries": 8,
+          "systems": {
+            "legacy_tfidf": 0.6375959831035334,
+            "legacy_minilm_location": 0.5276060203701254,
+            "lexical": 0.614724282721557,
+            "dense": 0.6160025194321092,
+            "hybrid": 0.7076956237453006
+          }
+        },
+        {
+          "intent": "vibe",
+          "queries": 2,
+          "systems": {
+            "legacy_tfidf": 0.5647361411743235,
+            "legacy_minilm_location": 0.8912452139338249,
+            "lexical": 0.5506050168534607,
+            "dense": 0.8374789391671837,
+            "hybrid": 0.7020854474236697
+          }
+        },
+        {
+          "intent": "dish",
+          "queries": 5,
+          "systems": {
+            "legacy_tfidf": 0.6822852713575762,
+            "legacy_minilm_location": 0.7278518262266985,
+            "lexical": 0.7634827728373819,
+            "dense": 0.6513089939462915,
+            "hybrid": 0.7446529751292739
+          }
+        },
+        {
+          "intent": "location",
+          "queries": 5,
+          "systems": {
+            "legacy_tfidf": 0.3950863588654773,
+            "legacy_minilm_location": 0.5638976974829873,
+            "lexical": 0.7584068715732781,
+            "dense": 0.6125471619737414,
+            "hybrid": 0.7374083389694682
+          }
+        },
+        {
+          "intent": "combined",
+          "queries": 2,
+          "systems": {
+            "legacy_tfidf": 0.3276028592025862,
+            "legacy_minilm_location": 0.46942966078986287,
+            "lexical": 0.5360005283659537,
+            "dense": 0.2827133501147363,
+            "hybrid": 0.5341389717811251
+          }
+        }
+      ],
+      "worst": [
+        {
+          "queryId": "q35",
+          "text": "breakfast sandwich",
+          "ndcg10": 0.34452237454462314
+        },
+        {
+          "queryId": "q32",
+          "text": "restaurant with a harbor view",
+          "ndcg10": 0.40417089484733953
+        },
+        {
+          "queryId": "q23",
+          "text": "kid friendly restaurant",
+          "ndcg10": 0.40981025336422
+        },
+        {
+          "queryId": "q52",
+          "text": "vegetarian indian food in cambridge",
+          "ndcg10": 0.41702583918835656
+        },
+        {
+          "queryId": "q15",
+          "text": "brewery that serves food",
+          "ndcg10": 0.48552380834180087
+        }
+      ]
+    }
+  }
 }

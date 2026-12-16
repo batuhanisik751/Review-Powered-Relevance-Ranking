@@ -174,7 +174,9 @@ def build_report(
 
 
 def _number(value: float) -> float | None:
-    return None if math.isnan(value) else round(float(value), 6)
+    # Full precision, so the site rounds each number to 3 places exactly as the report does;
+    # rounding to 6 places first can turn 0.747499... into 0.7475 and show 0.748.
+    return None if math.isnan(value) else float(value)
 
 
 def metrics_summary(

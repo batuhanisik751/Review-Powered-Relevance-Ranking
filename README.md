@@ -1,12 +1,12 @@
 # bostonbites
 
-**bostonbites** is a free search for Boston food and drink. Type what you want in plain words ("quiet cafe with wifi for studying", "vegan burger near Fenway") and get ranked places, each with the words that matched it and the open data it came from. It runs on free tiers only, for $0 a month, and its ranking is to be measured against human-graded queries rather than guessed.
+**bostonbites** is a free search for Boston food and drink. Type what you want in plain words ("quiet cafe with wifi for studying", "vegan burger near Fenway") and get ranked places, each with the words that matched it and the open data it came from. It runs on free tiers only, for $0 a month, and its ranking is measured against graded test searches rather than guessed: on 20 held-out searches it beats the 2025 course ranker, 0.772 to 0.679 nDCG@10 (see [Evaluation](#evaluation)).
 
 ![Results for "pizza in the north end": a ranked list of North End pizza places, each with its address, distance, matching text and sources, beside a map of the results](docs/images/search.png)
 
 <sub>The results page on production, 2026-12-15. Map: OpenFreeMap © OpenMapTiles, data from OpenStreetMap (© OpenStreetMap contributors, ODbL).</sub>
 
-**Status:** Phase 9 of 9 (launch). The site is deployed at https://bostonbites.vercel.app, behind Vercel's sign-in until launch. Its search-quality numbers wait on the labeled query set (see [Evaluation](#evaluation)). Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
+**Status:** Phase 9 of 9 (launch). The site is deployed at https://bostonbites.vercel.app, behind Vercel's sign-in until launch. Its search-quality numbers are in (see [Evaluation](#evaluation)). Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Credit
 
@@ -96,9 +96,19 @@ The 2025 course project's two rankers run on the live index as baselines: `uv ru
 
 ## Evaluation
 
-The ranking is measured against human relevance labels, not guessed. The method, the numbers and their limits are in [docs/EVAL.md](docs/EVAL.md).
+The ranking is measured against graded relevance labels, not guessed. The method, the numbers and their limits are in [docs/EVAL.md](docs/EVAL.md).
 
-**No numbers yet.** The 60 queries in `eval/queries.yaml` are written and frozen and every pooled place is graded (automatically, against `eval/RUBRIC.md`), but nothing has been measured yet, and the site's How it works page says so. The results, nDCG@10 and the others with 95% intervals for every system, go here once the labels are in.
+**Results (test split, 20 queries, run once on 2026-12-16).** bostonbites is `hybrid`; the 2025 course rankers are `legacy_tfidf` and `legacy_minilm_location`. Means with 95% bootstrap intervals; every pooled place is graded automatically against `eval/RUBRIC.md`.
+
+| System | nDCG@10 | MRR@10 | P@5 | Recall@50 | judged@10 | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|---|
+| legacy_tfidf | 0.681 (0.548–0.809) | 0.747 (0.582–0.896) | 0.630 (0.470–0.780) | 0.701 (0.572–0.821) | 1.000 (1.000–1.000) | — | — |
+| legacy_minilm_location | 0.679 (0.574–0.782) | 0.863 (0.725–0.975) | 0.690 (0.540–0.840) | 0.552 (0.447–0.655) | 1.000 (1.000–1.000) | — | — |
+| lexical | 0.726 (0.602–0.841) | 0.842 (0.708–0.950) | 0.710 (0.540–0.870) | 0.595 (0.490–0.698) | 1.000 (1.000–1.000) | 15 | 32 |
+| dense | 0.737 (0.632–0.833) | 0.900 (0.775–1.000) | 0.730 (0.590–0.850) | 0.776 (0.678–0.865) | 1.000 (1.000–1.000) | 16 | 27 |
+| hybrid | 0.772 (0.665–0.874) | 0.877 (0.758–0.975) | 0.750 (0.600–0.890) | 0.878 (0.788–0.946) | 1.000 (1.000–1.000) | 18 | 28 |
+
+Against the 2025 baseline, hybrid's nDCG@10 is +0.093 higher (95% CI +0.005 to +0.183, p = 0.040): a real gain whose size is uncertain with 20 queries. The dev results, the experiments and the limits are in [docs/EVAL.md](docs/EVAL.md); the site's How it works page shows both splits.
 
 1. **Queries:** `eval/queries.yaml` holds 60 queries (40 dev for tuning, 20 test used once at the end), each tagged with intents. `uv run engine eval queries check` lists problems and counts per intent; `uv run engine eval queries freeze` records the file's hash in `eval/queries.lock`, after which an edit is refused until it is frozen again.
 2. **Pool:** `uv run engine eval pool` runs the five systems on every query and adds each one's top 10 to `eval/pool.tsv`. It prints no metrics. The systems are the two 2025 rankers (`legacy_tfidf`, `legacy_minilm_location`) plus `lexical`, `dense` and `hybrid` through the real search API.

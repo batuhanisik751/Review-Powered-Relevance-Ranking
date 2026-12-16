@@ -1,0 +1,11 @@
+# Task 5.1, follow-up: 5.1 compares the models on dense retrieval alone; this compares them in
+# the full hybrid search the site runs, on the same experiment version (arctic-s, from the
+# live version's snapshots). Its finalists' new places were pooled and graded before the
+# logged run (decision 5.4); see decision F.14.
+# Run: uv run engine eval experiment eval/experiments/5.1b-hybrid-models.yaml
+id: 5.1b-hybrid-models
+task: "5.1"
+question: Does arctic-s also beat MiniLM in the full hybrid search?
+variants:
+  - {name: minilm, mode: hybrid, model: minilm}
+  - {name: arctic-s, mode: hybrid, model: arctic-s}

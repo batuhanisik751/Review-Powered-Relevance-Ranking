@@ -1,4 +1,5 @@
 import json
+import math
 import re
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import pytest
 
 from engine.eval.qrels import load_qrels
 from engine.eval.queries import load_queries
-from engine.eval.report import build_report, latency_summary, metrics_summary
+from engine.eval.report import _number, build_report, latency_summary, metrics_summary
 from engine.eval.systems import load_run
 
 FIX = Path(__file__).parents[1] / "fixtures" / "eval"
@@ -153,3 +154,12 @@ def test_summary_lists_worst_queries_with_text(report):
     section = report[report.index("## Worst") :]
     assert section.index('"vegan brunch"') < section.index('"tacos"') < section.index('"quiet cafe')
     assert len(worst) <= 5
+
+
+def test_site_numbers_round_like_the_report():
+    # A mean just below a tie (the report's 0.747) was rounded to 6 places first, which made it
+    # 0.7475, and the site then showed 0.748. The site's number must round as the report's does.
+    below_tie = math.nextafter(0.7475, 0)
+    assert f"{below_tie:.3f}" == "0.747"
+    assert f"{_number(below_tie):.3f}" == "0.747"
+    assert _number(float("nan")) is None
