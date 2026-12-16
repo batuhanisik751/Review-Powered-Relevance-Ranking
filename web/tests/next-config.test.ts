@@ -108,4 +108,12 @@ describe("vercel.json", () => {
     const vercel = JSON.parse(readFileSync(file, "utf8"));
     expect(vercel.buildCommand).toBe("npm run fetch-model && next build");
   });
+
+  // Decision F.15: each deployment keeps a copy of the model-sized search function, so only
+  // main deploys; branches get no preview build.
+  it("deploys main only", () => {
+    const file = path.join(__dirname, "..", "vercel.json");
+    const vercel = JSON.parse(readFileSync(file, "utf8"));
+    expect(vercel.git?.deploymentEnabled).toEqual({ "*": false, main: true });
+  });
 });
