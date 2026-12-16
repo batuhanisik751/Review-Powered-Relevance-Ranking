@@ -31,11 +31,14 @@ class SessionStats:
 
 
 def order_items(items: list[tuple[str, str]], queries: list[Query]) -> list[tuple[str, str]]:
-    """Query file order, then a hash of (query, key): no trace of system or rank."""
+    """Dev queries first (the refresh gate reads only dev labels), then test; within a
+    split, query file order, then a hash of (query, key): no trace of system or rank."""
     position = {q.id: i for i, q in enumerate(queries)}
+    split = {q.id: q.split for q in queries}
     return sorted(
         set(items),
         key=lambda item: (
+            split.get(item[0]) != "dev",
             position.get(item[0], len(position)),
             item[0],
             hashlib.sha256(f"{item[0]}\t{item[1]}".encode()).hexdigest(),
@@ -69,14 +72,21 @@ def render_card(query: Query, card: PlaceCard, progress: str) -> str:
     return "\n".join(lines)
 
 
-def _progress(items: list[tuple[str, str]], i: int) -> str:
+def _progress(items: list[tuple[str, str]], queries: list[Query], i: int) -> str:
     query_order = list(dict.fromkeys(q for q, _ in items))
     query_id = items[i][0]
     in_query = [k for q, k in items if q == query_id]
     m = sum(1 for q, _ in items[: i + 1] if q == query_id)
+    dev = {q.id for q in queries if q.split == "dev"}
+    dev_left = sum(1 for q, _ in items[i:] if q in dev)
+    dev_note = (
+        f"{dev_left} dev place{'' if dev_left == 1 else 's'} left"
+        if dev_left
+        else "dev places done"
+    )
     return (
         f"query {query_order.index(query_id) + 1} of {len(query_order)} · "
-        f"place {m} of {len(in_query)} · {len(items) - i} left in this session"
+        f"place {m} of {len(in_query)} · {dev_note} · {len(items) - i} left in this session"
     )
 
 
@@ -95,7 +105,7 @@ def run_session(
     i = 0
     while i < len(items):
         query_id, key = items[i]
-        show(render_card(by_id[query_id], cards[(query_id, key)], _progress(items, i)))
+        show(render_card(by_id[query_id], cards[(query_id, key)], _progress(items, queries, i)))
         try:
             pressed = read_key()
         except (KeyboardInterrupt, EOFError):

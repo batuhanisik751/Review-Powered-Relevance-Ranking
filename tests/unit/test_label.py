@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from engine.eval.label import decode_key, order_items, render_card, run_session
+from engine.eval.label import _progress, decode_key, order_items, render_card, run_session
 from engine.eval.places import PlaceCard
 from engine.eval.pool import pending
 from engine.eval.qrels import load_qrels
@@ -53,6 +53,29 @@ def test_order_hides_system_and_rank():
     items = sorted(POOL)
     assert order_items(items, QUERIES) == order_items(list(reversed(items)), QUERIES)
     assert [q for q, _ in order_items(items, QUERIES)] == ["q1", "q1", "q2"]
+
+
+def test_dev_queries_come_before_test_queries():
+    # The dev grades are needed first (the refresh gate reads only dev), so every dev
+    # place is asked before any test place, whatever the file order.
+    queries = [
+        Query("t1", "ramen", "boston", ("dish",), "test", None),
+        Query("d1", "quiet cafe", "boston", ("vibe",), "dev", None),
+        Query("d2", "pho", "boston", ("dish",), "dev", None),
+    ]
+    items = [("t1", "a"), ("d2", "b"), ("d1", "c"), ("t1", "d")]
+    assert [q for q, _ in order_items(items, queries)] == ["d1", "d2", "t1", "t1"]
+
+
+def test_progress_counts_the_dev_places_left():
+    queries = [
+        Query("d1", "quiet cafe", "boston", ("vibe",), "dev", None),
+        Query("t1", "ramen", "boston", ("dish",), "test", None),
+    ]
+    items = order_items([("d1", "a"), ("d1", "b"), ("t1", "c")], queries)
+    assert "2 dev places left" in _progress(items, queries, 0)
+    assert "1 dev place left" in _progress(items, queries, 1)
+    assert "dev places done" in _progress(items, queries, 2)
 
 
 def test_card_shows_the_place_not_the_system():
