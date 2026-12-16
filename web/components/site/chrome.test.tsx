@@ -7,6 +7,7 @@ import { Announcer } from "./Announcer";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 import { SiteShell } from "./SiteShell";
+import { ThemeToggleView } from "./ThemeToggle";
 
 const DATES = { osm: "2026-12-08", overture: "2026-11-18" };
 
@@ -33,6 +34,25 @@ describe("site chrome", () => {
     expect(html).toContain('href="/how-it-works"');
     expect(html).toContain('href="/about"');
     expect(html).toMatch(/<nav [^>]*aria-label="Site"/);
+  });
+
+  it("header has the night mode button", () => {
+    const html = renderToStaticMarkup(<SiteHeader />);
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>[\s\S]*Night mode[\s\S]*<\/button>/);
+  });
+
+  it("night mode button says whether night mode is on, once the page knows", () => {
+    const noop = () => {};
+    const on = renderToStaticMarkup(<ThemeToggleView dark={true} onToggle={noop} />);
+    const off = renderToStaticMarkup(<ThemeToggleView dark={false} onToggle={noop} />);
+    const unknown = renderToStaticMarkup(<ThemeToggleView dark={null} onToggle={noop} />);
+    expect(on).toContain('aria-pressed="true"');
+    expect(off).toContain('aria-pressed="false"');
+    expect(unknown).not.toMatch(/ aria-pressed="/);
+    // Without scripts it can't work, so it takes no space (the layout's noscript style).
+    expect(on).toContain("js-only");
+    // The icon is decoration; the button's name is its words.
+    expect(on).toMatch(/<svg[^>]*aria-hidden="true"/);
   });
 
   it("footer lists each source's date", () => {

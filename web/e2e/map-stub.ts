@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { MAP_STYLE_URL } from "../lib/site/map";
+import { mapStyleUrl } from "../lib/site/map";
 
 // Specs that only need a map to be there answer MapLibre's request for OpenFreeMap's style
 // with an empty style of their own (no sources, so no tiles are asked for), so they don't
@@ -9,7 +9,8 @@ import { MAP_STYLE_URL } from "../lib/site/map";
 const EMPTY_STYLE = { version: 8, sources: {}, layers: [] };
 
 export async function stubMapStyle(page: Page): Promise<void> {
-  const origin = new URL(MAP_STYLE_URL).origin;
+  // Day and night styles come from the same origin, so one route answers both.
+  const origin = new URL(mapStyleUrl("light")).origin;
   await page.route(`${origin}/**`, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(EMPTY_STYLE) }),
   );

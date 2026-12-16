@@ -10,7 +10,7 @@ export function WorstQueries({ split }: { split: SplitMetrics }) {
       {worst.map((w) => (
         <li key={w.queryId}>
           <span className="break-words">“{w.text}”</span>: nDCG@10{" "}
-          <span className="font-mono tabular-nums">{formatScore(w.ndcg10)}</span>
+          <span className="tabular-nums">{formatScore(w.ndcg10)}</span>
         </li>
       ))}
     </ol>

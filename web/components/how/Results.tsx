@@ -46,13 +46,13 @@ function SplitResults({ split }: { split: SplitMetrics }) {
       <MetricsTable split={split} />
       {split.byIntent && split.byIntent.length > 0 && (
         <div className="space-y-3">
-          <h4 className="font-mono">By intent</h4>
+          <h4 className="font-semibold">By intent</h4>
           <IntentChart split={split} />
         </div>
       )}
       {split.worst && split.worst.length > 0 && (
         <div className="space-y-3">
-          <h4 className="font-mono">Where {systemName(SITE_SYSTEM)} does worst</h4>
+          <h4 className="font-semibold">Where {systemName(SITE_SYSTEM)} does worst</h4>
           <p className="max-w-3xl">
             The {split.worst.length} {split.split} queries with the lowest nDCG@10 for {systemName(SITE_SYSTEM)}, worst
             first.

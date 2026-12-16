@@ -2,11 +2,12 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type { ResultsMap } from "@/components/map/ResultsMap";
 
-import { boundsFor, MAP_ATTRIBUTION, MAP_STYLE_URL, ONE_POINT_PAD_DEG, osmPinUrl } from "./map";
+import { boundsFor, MAP_ATTRIBUTION, mapStyleUrl, ONE_POINT_PAD_DEG, osmPinUrl } from "./map";
 
 describe("map helpers", () => {
-  it("the style is OpenFreeMap's dark style, with its attribution words", () => {
-    expect(MAP_STYLE_URL).toBe("https://tiles.openfreemap.org/styles/dark");
+  it("the style is OpenFreeMap's positron by day and its dark style at night, with its attribution words", () => {
+    expect(mapStyleUrl("light")).toBe("https://tiles.openfreemap.org/styles/positron");
+    expect(mapStyleUrl("dark")).toBe("https://tiles.openfreemap.org/styles/dark");
     expect(MAP_ATTRIBUTION).toBe("OpenFreeMap © OpenMapTiles Data from OpenStreetMap");
   });
 

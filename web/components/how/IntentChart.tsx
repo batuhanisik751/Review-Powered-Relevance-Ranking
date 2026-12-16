@@ -4,12 +4,14 @@ import type { SplitMetrics } from "@/lib/site/data";
 import { formatScore } from "@/lib/site/format";
 import { SITE_SYSTEM, systemName } from "@/lib/site/systems";
 
-// Emphasis form: the site's system in amber, the 2025 system in gray. Both checked with the
-// dataviz validator on the page surface #15130F: lightness band, CVD separation (protan ΔE
-// 11.8), normal-vision floor (ΔE 17.5) and 3:1 contrast all pass; the gray fails the chroma
-// floor on purpose, since it is the de-emphasis gray.
-const SITE_BAR = "#D97706";
-const BASELINE_BAR = "#7A7468";
+// Emphasis form: the site's system in blue, the 2025 system in gray, from the theme
+// (globals.css --bb-chart-site and --bb-chart-base, decision F.16). Checked with the dataviz
+// validator on each theme's page: day #1C5DB8 and #7A8799 on #F6F9FC (protan ΔE 16.2,
+// normal-vision ΔE 18.0), night #5B9BF5 and #66758B on #0C1726 (deutan ΔE 16.4, normal-vision
+// ΔE 17.0); lightness band and 3:1 contrast pass in both. The gray fails the chroma floor on
+// purpose, since it is the de-emphasis gray.
+const SITE_BAR = "var(--color-chart-site)";
+const BASELINE_BAR = "var(--color-chart-base)";
 
 const W = 360; // viewBox width; the svg scales to its column
 const LABEL_W = 78; // intent names

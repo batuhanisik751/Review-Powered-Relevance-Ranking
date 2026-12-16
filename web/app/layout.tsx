@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Inter } from "next/font/google";
 
 import { Suspense } from "react";
 
@@ -8,15 +8,16 @@ import { LiveFooter } from "@/components/site/LiveFooter";
 import { RouteFocus } from "@/components/site/RouteFocus";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteShell } from "@/components/site/SiteShell";
+import { THEME_SCRIPT } from "@/lib/site/theme";
 
 import siteIcon from "@/assets/icon.svg";
 
 import "./globals.css";
 
-// Both under the SIL Open Font License 1.1 (decision 7.1). next/font fetches them at
-// build time and serves them from the site, so a visitor's browser never asks Google.
+// Under the SIL Open Font License 1.1 (decision 7.1). next/font fetches it at build time and
+// serves it from the site, so a visitor's browser never asks Google. Code-like terms use the
+// device's own monospace font (decision F.16).
 const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
-const mono = JetBrains_Mono({ subsets: ["latin"], display: "swap", variable: "--font-jetbrains" });
 
 export const metadata: Metadata = {
   title: { default: "bostonbites", template: "%s · bostonbites" },
@@ -28,8 +29,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${mono.variable}`}>
+    // The head script may set data-theme before React loads, so <html> differs from the
+    // server's on purpose (night mode, lib/site/theme.ts).
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         {/* Controls that need scripts keep their space while scripts load, so nothing moves
             when they appear; without scripts they take no space at all. */}
         <noscript>

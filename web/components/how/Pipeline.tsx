@@ -73,7 +73,7 @@ export function Pipeline() {
               y={BOX_Y + 30}
               fontSize={11}
               textAnchor="middle"
-              className="fill-ink font-mono"
+              className="fill-ink font-medium"
             >
               {s.name}
             </text>
@@ -93,7 +93,7 @@ export function Pipeline() {
       <ol className="max-w-3xl list-decimal space-y-3 pl-6">
         {STEPS.map((s) => (
           <li key={s.name}>
-            <strong className="font-mono font-medium">{s.name}</strong>{" "}
+            <strong className="font-semibold">{s.name}</strong>{" "}
             <span className="text-muted">({s.when === "refresh" ? "at each data refresh" : "for each search"}).</span>{" "}
             {s.text}
           </li>

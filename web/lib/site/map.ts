@@ -1,7 +1,19 @@
 // The maps: OpenFreeMap's tiles (docs/DATA_SOURCES.md §4, decision 7.3), drawn by MapLibre.
 
-/** OpenFreeMap's dark style; it answered 200 with a style JSON on 2026-12-09. */
-export const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
+import type { Theme } from "./theme";
+
+/** OpenFreeMap's styles: positron by day, dark at night (night mode, decision F.16). Both
+ *  answered 200 with a style JSON (dark on 2026-12-09, positron on 2026-12-16). */
+const MAP_STYLE_URLS: Record<Theme, string> = {
+  light: "https://tiles.openfreemap.org/styles/positron",
+  dark: "https://tiles.openfreemap.org/styles/dark",
+};
+
+/** The map style that goes with the page's theme. */
+export function mapStyleUrl(theme: Theme): string {
+  return MAP_STYLE_URLS[theme];
+}
+
 /** OpenFreeMap's credit. MapLibre shows it from the tiles' TileJSON; pages may quote it. */
 export const MAP_ATTRIBUTION = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";
 /** MapLibre's worker, copied into public/ when Next starts (next.config.ts). */

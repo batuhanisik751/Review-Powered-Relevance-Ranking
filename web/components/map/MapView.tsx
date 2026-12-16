@@ -8,7 +8,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { getVersion, Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 
-import { boundsFor, type LatLon, MAP_STYLE_URL, MAP_WORKER_PATH } from "@/lib/site/map";
+import { boundsFor, type LatLon, MAP_WORKER_PATH, mapStyleUrl } from "@/lib/site/map";
+import { currentTheme } from "@/lib/site/theme";
+import { useTheme } from "@/lib/site/use-theme";
 
 import { MapFrame } from "./MapFrame";
 
@@ -38,7 +40,9 @@ function pinElement(pin: Pin): HTMLElement {
 export default function MapView({ label, alt, pins, maxZoom = 15 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
+  const style = useRef<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const theme = useTheme();
 
   // The map, once. An error before the style has loaded (no WebGL, tiles unreachable)
   // shows the words instead; later errors (one missing tile) don't.
@@ -47,9 +51,10 @@ export default function MapView({ label, alt, pins, maxZoom = 15 }: Props) {
     let m: MapLibreMap;
     try {
       setWorkerUrl(`${MAP_WORKER_PATH}?v=${getVersion()}`);
+      style.current = mapStyleUrl(currentTheme());
       m = new MapLibreMap({
         container: box.current,
-        style: MAP_STYLE_URL,
+        style: style.current,
         bounds: boundsFor(pins) ?? undefined,
         fitBoundsOptions: { ...FIT, maxZoom },
         attributionControl: { compact: true },
@@ -74,6 +79,15 @@ export default function MapView({ label, alt, pins, maxZoom = 15 }: Props) {
     // The map is made once; the pins effect below follows the pins.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Day or night: the map's style follows the page's theme (decision F.16). The pins are page
+  // elements, so they stay as they are.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !theme || style.current === mapStyleUrl(theme)) return;
+    style.current = mapStyleUrl(theme);
+    m.setStyle(style.current);
+  }, [theme]);
 
   // The pins, and the view around them, each time they change.
   useEffect(() => {

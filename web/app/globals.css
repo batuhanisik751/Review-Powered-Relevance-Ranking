@@ -1,25 +1,76 @@
 @import "tailwindcss";
 
-/* Amber Glow (decision 7.1). WCAG contrast on --color-page (on --color-panel): ink 16.0 (14.8),
-   muted 6.95 (6.43), accent 8.64 (7.99), accent-text 11.1 (10.3); page text on accent 8.64. */
+/* Harbor (decision F.16): a light page with Boston Harbor blue, and a night mode. Every color is a
+   --bb-* variable set twice, once for day and once for night; tests/theme-contrast.test.ts
+   checks each text and outline color against its background, by WCAG, in both. Night mode
+   follows the device's setting until the header's button saves a choice (lib/site/theme.ts). */
+:root {
+  color-scheme: light;
+  --bb-page: #f6f9fc;
+  --bb-panel: #ffffff;
+  --bb-rule: #dce4ee;
+  --bb-field: #76879f;
+  --bb-ink: #0e2240;
+  --bb-muted: #4a5d78;
+  --bb-accent: #1c5db8;
+  --bb-accent-text: #174e9c;
+  --bb-match: #0b7a55;
+  --bb-chart-site: #1c5db8;
+  --bb-chart-base: #7a8799;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bb-page: #0c1726;
+  --bb-panel: #122136;
+  --bb-rule: #1e3150;
+  --bb-field: #5f7799;
+  --bb-ink: #e8eff8;
+  --bb-muted: #a3b4cc;
+  --bb-accent: #7db0ff;
+  --bb-accent-text: #a6c8ff;
+  --bb-match: #5fd3a6;
+  --bb-chart-site: #5b9bf5;
+  --bb-chart-base: #66758b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bb-page: #0c1726;
+    --bb-panel: #122136;
+    --bb-rule: #1e3150;
+    --bb-field: #5f7799;
+    --bb-ink: #e8eff8;
+    --bb-muted: #a3b4cc;
+    --bb-accent: #7db0ff;
+    --bb-accent-text: #a6c8ff;
+    --bb-match: #5fd3a6;
+    --bb-chart-site: #5b9bf5;
+    --bb-chart-base: #66758b;
+  }
+}
+
 @theme inline {
-  --color-page: #15130f;
-  --color-panel: #1e1b16;
-  --color-rule: #2a261f;
-  --color-field: #3a352c;
-  --color-ink: #f2eee6;
-  --color-muted: #a39e93;
-  --color-accent: #f59e0b;
-  --color-accent-text: #fbbf24;
+  --color-page: var(--bb-page);
+  --color-panel: var(--bb-panel);
+  --color-rule: var(--bb-rule);
+  --color-field: var(--bb-field);
+  --color-ink: var(--bb-ink);
+  --color-muted: var(--bb-muted);
+  --color-accent: var(--bb-accent);
+  --color-accent-text: var(--bb-accent-text);
+  --color-match: var(--bb-match);
+  --color-chart-site: var(--bb-chart-site);
+  --color-chart-base: var(--bb-chart-base);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 @layer base {
   html {
     background: var(--color-page);
     color: var(--color-ink);
-    color-scheme: dark;
   }
   body {
     font-family: var(--font-sans);
@@ -30,8 +81,8 @@
   h1,
   h2,
   h3 {
-    font-family: var(--font-mono);
-    font-weight: 500;
+    font-weight: 650;
+    letter-spacing: -0.015em;
     line-height: 1.25;
     overflow-wrap: anywhere;
   }
@@ -121,7 +172,8 @@
     border-radius: 9999px;
     background: var(--color-accent);
     color: var(--color-page);
-    font: 600 0.75rem/1 var(--font-mono);
+    font: 600 0.75rem/1 var(--font-sans);
+    font-variant-numeric: tabular-nums;
     text-decoration: none;
     cursor: pointer;
   }
@@ -134,8 +186,8 @@
 
   mark.match {
     background: transparent;
-    color: var(--color-accent-text);
-    border-bottom: 2px solid var(--color-accent);
+    color: var(--color-match);
+    border-bottom: 2px solid var(--color-match);
   }
 }
 

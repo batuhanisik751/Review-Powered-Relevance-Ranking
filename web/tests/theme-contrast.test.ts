@@ -1,0 +1,88 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+// The Harbor theme's colors, read from the stylesheet itself (decision F.16), checked against
+// WCAG 2.2: text 4.5:1 (body text 7:1), and 3:1 for the outlines of controls and the focus ring
+// (1.4.11). Day and night both.
+const CSS = readFileSync(path.join(__dirname, "..", "app", "globals.css"), "utf8");
+
+/** The text of the first block whose selector is `selector`. */
+function block(selector: string): string {
+  const start = CSS.indexOf(`${selector} {`);
+  expect(start, `no "${selector} {" block in globals.css`).toBeGreaterThanOrEqual(0);
+  return CSS.slice(start, CSS.indexOf("}", start));
+}
+
+/** The --bb-* colors that block declares. */
+function tokens(selector: string): Record<string, string> {
+  return Object.fromEntries([...block(selector).matchAll(/--bb-([a-z-]+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]));
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const DAY = tokens(":root");
+const NIGHT = tokens(':root[data-theme="dark"]');
+const NIGHT_BY_SYSTEM = tokens(':root:not([data-theme="light"])');
+
+// [foreground, background, minimum]
+const PAIRS: [string, string, number][] = [
+  ["ink", "page", 7],
+  ["ink", "panel", 7],
+  ["muted", "page", 4.5],
+  ["muted", "panel", 4.5],
+  ["accent-text", "page", 4.5],
+  ["accent-text", "panel", 4.5],
+  ["match", "page", 4.5],
+  ["match", "panel", 4.5],
+  ["page", "accent", 4.5], // text on a filled button or a map pin
+  ["field", "page", 3], // outlines of the search box, buttons and chips
+  ["field", "panel", 3],
+  ["accent", "page", 3], // the focus ring
+  ["chart-site", "page", 3],
+  ["chart-base", "page", 3],
+];
+
+describe.each([
+  ["day", DAY],
+  ["night", NIGHT],
+])("the %s colors", (_, theme) => {
+  it("declare every color the pairs need", () => {
+    for (const [fg, bg] of PAIRS) {
+      expect(theme[fg], fg).toMatch(/^#/);
+      expect(theme[bg], bg).toMatch(/^#/);
+    }
+  });
+
+  it.each(PAIRS)("%s on %s is at least %d:1", (fg, bg, min) => {
+    expect(contrast(theme[fg], theme[bg])).toBeGreaterThanOrEqual(min);
+  });
+});
+
+describe("night mode in the stylesheet", () => {
+  it("is the same colors whether the button or the system asked for it", () => {
+    expect(NIGHT_BY_SYSTEM).toEqual(NIGHT);
+  });
+
+  it("follows the system only while no choice is saved", () => {
+    expect(CSS).toMatch(/@media \(prefers-color-scheme: dark\)\s*{\s*:root:not\(\[data-theme="light"\]\)/);
+  });
+
+  it("tells the browser which scheme each one is, for its own controls and scrollbars", () => {
+    expect(block(":root")).toContain("color-scheme: light");
+    expect(block(':root[data-theme="dark"]')).toContain("color-scheme: dark");
+    expect(block(':root:not([data-theme="light"])')).toContain("color-scheme: dark");
+  });
+});

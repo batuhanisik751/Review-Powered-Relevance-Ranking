@@ -167,7 +167,7 @@ Two scheduled workflows run on `main`: [Health](.github/workflows/health.yml) ev
 - **Map:** OpenFreeMap © OpenMapTiles, data from OpenStreetMap, credited on the map itself.
 - **Names of places outside the covered area** (so a search for one says it isn't covered): [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), public domain.
 - **Embedding model:** [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), Apache-2.0.
-- **Fonts:** Inter and JetBrains Mono, under the SIL Open Font License 1.1, served from the site.
+- **Fonts:** Inter, under the SIL Open Font License 1.1, served from the site; code-like terms use the device's own monospace font.
 
 Each source's license, required attribution and what may be shown are in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 

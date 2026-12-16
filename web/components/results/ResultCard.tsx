@@ -24,7 +24,7 @@ export function ResultCard({ result, rank, asked, q }: Props) {
   const kinds = formatCategories(result.categories);
   return (
     <article className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3">
-      <span aria-hidden="true" className="pt-0.5 font-mono text-lg text-accent-text tabular-nums">
+      <span aria-hidden="true" className="pt-0.5 text-lg font-semibold text-accent-text tabular-nums">
         {rank}
       </span>
       <div className="min-w-0 space-y-2">
