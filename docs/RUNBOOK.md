@@ -237,6 +237,7 @@ Stop and look before the next refresh if any page shows a charge, a payment meth
 |---|---|---|---|---|---|---|
 | 2026-12-10 | No payment method. Repository public, so Actions minutes are free; caches 2.66 GB of the 10 GB per repository | Hobby, active, no trial, no payment method; no billing data for the period | Free (`free_v3`), no payment method; this month 1.08 active hours at 0.25 CU (about 0.27 of 100 CU-hours), 5.5 MB of 5 GB transfer | 94 MB of 700 | CI, Health, Refresh `active` (the schedules start once merged to `main`) | owner (payment methods), agent (the rest) |
 | 2026-12-15 | Repository public, so Actions minutes are free; caches 2.74 GB of the 10 GB per repository. Payment methods not rechecked | Hobby, `active`, no trial; no charges recorded for December. Payment methods not rechecked | Free (`free_v3`); this month 3.8 active hours at 0.25 CU (about 0.95 of 100 CU-hours), 9.5 MB of 5 GB transfer. Payment methods not rechecked | 99 MB of 700 | CI, Health, Refresh `active` | agent (Phase 9.3 audit; payment methods still the owner's) |
+| 2026-12-16 | No payment method. Repository public, so Actions minutes are free; caches 2.74 GB of the 10 GB per repository | Hobby, active, no trial, no payment method. Usage shares are in `docs/private/vercel-usage.md` | Free (`free_v3`, $0 a month), no payment method; this month 5.4 active hours at 0.25 CU (about 1.4 of 100 CU-hours), 9.8 MB of 5 GB transfer | 99 MB of 700 | CI, Health, Refresh `active` | agent, on the owner's signed-in billing pages |
 
 ### Vercel's limits are shared
 
