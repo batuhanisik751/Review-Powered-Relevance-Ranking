@@ -2,14 +2,14 @@
 
 This page records how the search is measured and what the numbers are. The numbers come from `engine eval run`; the commands are in the README's Evaluation section.
 
-**Status (2026-12-15):** the tools, including Phase 5's experiment, tuning and latency commands, are built and tested. The 60 queries are written and frozen; the labels are being graded, so there are no numbers yet. The dev results go here once every system's judged@10 is at least 0.9.
+**Status (2026-12-15):** the tools, including Phase 5's experiment, tuning and latency commands, are built and tested. The 60 queries are written and frozen, and all 1,847 pooled places are graded; the dev results are not run yet, so there are no numbers yet. The dev results go here once every system's judged@10 is at least 0.9.
 
 ## Method
 
 - **Queries:** 60 queries, written by someone who also worked on the search and reviewed and approved by the project owner (decisions 4.3 and F.12), 40 dev (for tuning in Phase 5) and 20 test (run once, at the end of Phase 5). Each is tagged with one or more intents: cuisine, attribute, vibe, dish, location, combined. The set is frozen by its SHA-256 in `eval/queries.lock`.
 - **Systems:** the two 2025 rankers on today's data (`legacy_tfidf`; `legacy_minilm_location`, which uses the query's location or else the city center, decision 4.6), and `lexical`, `dense` and `hybrid` through the site's own search API.
 - **Pooling:** each system's top 10 per query (decision 4.4). Systems added later add their own top 10, and only unlabeled places are asked about.
-- **Labels:** one labeler, the project owner, grading every pooled place with no suggested grade (decision 4.1): 0 not relevant, 1 marginal, 2 relevant, 3 ideal. The label tool never shows which system found a place or at what rank. It asks about every dev query's places before any test query's, because the refresh gate reads only dev labels.
+- **Labels:** every pooled place was graded automatically against one written rubric, `eval/RUBRIC.md` (decision F.13, replacing 4.1): 0 not relevant, 1 marginal, 2 relevant, 3 ideal. The grader saw only the query and the place's card, never which system found the place or at what rank. The owner chose this over grading by hand. The label tool never shows which system found a place or at what rank. It asks about every dev query's places before any test query's, because the refresh gate reads only dev labels.
 - **Metrics:** nDCG@10 is the primary metric (gain 2^grade − 1, discount log2(rank + 1), ideal ranking from all of the query's labels). Secondary metrics are MRR@10, P@5, Recall@50 and judged@10 (the share of the top 10 that has a label), plus warm p50/p95 latency. Binary metrics count grade 2 or 3 as relevant. A query is left out of a metric that is undefined for it (nDCG when every label is 0; MRR and Recall when nothing is graded 2 or 3) rather than scored 0.
 - **Uncertainty:** 95% percentile bootstrap over queries (10,000 resamples, seed 0). Comparisons between systems use a paired bootstrap on the same resampled queries, with a two-sided p-value.
 - **Refresh gate:** `make refresh` builds a new index version without switching to it. It goes live only if its dev nDCG@10 (hybrid) is no more than 0.02 below the live version's, compared over the dev queries that can be scored under both versions. Each version's labels are read through its own alias map, and only dev labels are used.
@@ -92,7 +92,7 @@ Focus moved on every press and left the map after its own controls. The walkthro
 
 ## Limits
 
-- One labeler, so the grades reflect one person's judgment. There is no inter-annotator agreement.
+- The grades come from one written rubric applied automatically, not from people, so they follow its literal rules: an asked-for attribute or vibe the card doesn't show caps the grade, and location is judged by address and distance. They measure "relevant by this rubric"; there is no inter-annotator agreement. Every system is graded the same way, so comparisons between systems and the refresh gate stay fair.
 - The queries were written by someone who also worked on the search, not by an outside user, so they may lean toward searches it handles well. The 20 test queries were picked by a seeded random draw (`random.Random(20261215)`), not by hand, and none of the 60 was run against the search before the set was frozen.
 - Recall@50 only counts the relevant places that some system put in its top 10. A relevant place that no system found stays unknown.
 - Pool depth 10 means places that a system ranks 11th to 50th are usually unlabeled. That affects Recall@50 more than the top-10 metrics.

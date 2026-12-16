@@ -98,7 +98,7 @@ The 2025 course project's two rankers run on the live index as baselines: `uv ru
 
 The ranking is measured against human relevance labels, not guessed. The method, the numbers and their limits are in [docs/EVAL.md](docs/EVAL.md).
 
-**No numbers yet.** The 60 queries in `eval/queries.yaml` are written and frozen, but nothing has been graded or measured yet, and the site's How it works page says so. The results, nDCG@10 and the others with 95% intervals for every system, go here once the labels are in.
+**No numbers yet.** The 60 queries in `eval/queries.yaml` are written and frozen and every pooled place is graded (automatically, against `eval/RUBRIC.md`), but nothing has been measured yet, and the site's How it works page says so. The results, nDCG@10 and the others with 95% intervals for every system, go here once the labels are in.
 
 1. **Queries:** `eval/queries.yaml` holds 60 queries (40 dev for tuning, 20 test used once at the end), each tagged with intents. `uv run engine eval queries check` lists problems and counts per intent; `uv run engine eval queries freeze` records the file's hash in `eval/queries.lock`, after which an edit is refused until it is frozen again.
 2. **Pool:** `uv run engine eval pool` runs the five systems on every query and adds each one's top 10 to `eval/pool.tsv`. It prints no metrics. The systems are the two 2025 rankers (`legacy_tfidf`, `legacy_minilm_location`) plus `lexical`, `dense` and `hybrid` through the real search API.

@@ -49,8 +49,9 @@ export default function HowItWorks() {
           </p>
           <p>
             For each query, the top 10 places from five systems are pooled: the two 2025 course rankers on today&apos;s
-            data, keyword matches only, embedding matches only, and bostonbites. One person, the project owner, grades
-            each pooled place from 0 (not relevant) to 3 (ideal) without seeing which system found it or where it ranked.
+            data, keyword matches only, embedding matches only, and bostonbites. Each pooled place is graded automatically
+            against one written rubric, from 0 (not relevant) to 3 (ideal), without seeing which system found it or
+            where it ranked.
           </p>
           <dl className="space-y-2">
             <div>
@@ -92,7 +93,10 @@ export default function HowItWorks() {
 
       <Section id="limits" title="Limits">
         <ul className="max-w-3xl list-disc space-y-2 pl-6">
-          <li>One person graded every place, so the grades reflect one person&apos;s judgment.</li>
+          <li>
+            The grades follow one written rubric applied automatically, not people&apos;s judgment, so they measure
+            relevance by that rubric.
+          </li>
           <li>40 dev queries can tell apart only large differences; the 20 test queries are the honest number.</li>
           <li>
             Recall only counts relevant places that some system put in its top 10. A relevant place no system found
