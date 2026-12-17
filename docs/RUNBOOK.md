@@ -41,7 +41,7 @@ The database is a Neon project in the owner's existing org, on the Free plan (de
 
 ## First setup: the site on Vercel
 
-The site is the Vercel project `bostonbites` on the Hobby plan, gated behind Vercel login until launch (decisions 8.2 and 8.8).
+The site is the Vercel project `bostonbites` on the Hobby plan. It was gated behind Vercel login until launch (decisions 8.2 and 8.8) and has been public since 2026-12-17 (decision F.18): Vercel Authentication is on Standard Protection, so https://bostonbites.vercel.app answers everyone while each deployment's own URL still asks for the login, and the repository variable `SITE_GATED` is `false`.
 
 1. **The project.** `vercel project add bostonbites` creates it without deploying. Its settings, made through `vercel api` on 2026-12-10:
    - Root Directory `web`, with files outside it readable (the site reads `../config/models.json`);

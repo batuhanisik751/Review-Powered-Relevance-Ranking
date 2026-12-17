@@ -6,7 +6,7 @@
 
 <sub>The results page on production, 2026-12-15. Map: OpenFreeMap © OpenMapTiles, data from OpenStreetMap (© OpenStreetMap contributors, ODbL).</sub>
 
-**Status:** Phase 9 of 9 (launch). The site is deployed at https://bostonbites.vercel.app, behind Vercel's sign-in until launch. Its search-quality numbers are in (see [Evaluation](#evaluation)). Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
+**Status:** Launched on 2026-12-17. The site is public at https://bostonbites.vercel.app. Its search-quality numbers are in (see [Evaluation](#evaluation)). Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Credit
 
