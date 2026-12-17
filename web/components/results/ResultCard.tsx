@@ -2,10 +2,12 @@ import { SiteLink } from "@/components/site/SiteLink";
 
 import type { SiteSearch } from "@/lib/site/data";
 import { formatCategories, formatDistance } from "@/lib/site/format";
+import { kindOf } from "@/lib/site/kind";
 import { sitePlacePath } from "@/lib/site/paths";
 
 import { Chips } from "./Chips";
 import { Evidence } from "./Evidence";
+import { GoogleMapsLink, KindChip, PlaceTile } from "./PlaceKind";
 import { SourceList } from "./SourceList";
 import { VoteButtons } from "./VoteButtons";
 
@@ -16,17 +18,20 @@ type Props = {
   q: string; // the search answer's query, which a vote must send back
 };
 
-/** One result: its rank, name (a link to its page), what it is, where, and why it matched. */
+/** One result: its rank, picture tile, name (a link to its page), what it is, where, a link to
+ *  Google Maps, and why it matched. */
 export function ResultCard({ result, rank, asked, q }: Props) {
   const where = [result.address, result.distanceKm === undefined ? "" : `${formatDistance(result.distanceKm)} away`]
     .filter(Boolean)
     .join(", ");
   const kinds = formatCategories(result.categories);
+  const kind = kindOf(result.categories);
   return (
-    <article className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3">
+    <article className="grid grid-cols-[2rem_auto_minmax(0,1fr)] gap-x-3">
       <span aria-hidden="true" className="pt-0.5 text-lg font-semibold text-accent-text tabular-nums">
         {rank}
       </span>
+      <PlaceTile kind={kind} />
       <div className="min-w-0 space-y-2">
         <h2 className="text-lg break-words">
           <SiteLink href={sitePlacePath(result.key)} className="text-ink no-underline hover:underline">
@@ -39,6 +44,10 @@ export function ResultCard({ result, rank, asked, q }: Props) {
             {where && <p>{where}</p>}
           </div>
         )}
+        <div className="flex flex-wrap items-center gap-2">
+          <KindChip kind={kind} />
+          <GoogleMapsLink name={result.name} address={result.address} />
+        </div>
         <Chips attributes={result.attributes} asked={asked} />
         <Evidence snippets={result.evidence} />
         <SourceList sources={result.sources} />

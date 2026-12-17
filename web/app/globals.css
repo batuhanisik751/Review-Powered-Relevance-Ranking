@@ -17,6 +17,17 @@
   --bb-match: #0b7a55;
   --bb-chart-site: #1c5db8;
   --bb-chart-base: #7a8799;
+  /* Kind of place (decision F.21): tile color, and the icon color on it. */
+  --bb-kind-restaurant: #257de0;
+  --bb-kind-restaurant-on: #ffffff;
+  --bb-kind-cafe: #00b894;
+  --bb-kind-cafe-on: #0e2240;
+  --bb-kind-sweets: #ee7fac;
+  --bb-kind-sweets-on: #0e2240;
+  --bb-kind-bar: #f2a600;
+  --bb-kind-bar-on: #0e2240;
+  --bb-kind-pizza: #008a17;
+  --bb-kind-pizza-on: #ffffff;
 }
 
 :root[data-theme="dark"] {
@@ -32,6 +43,16 @@
   --bb-match: #5fd3a6;
   --bb-chart-site: #5b9bf5;
   --bb-chart-base: #66758b;
+  --bb-kind-restaurant: #338ced;
+  --bb-kind-restaurant-on: #0c1726;
+  --bb-kind-cafe: #00b3b3;
+  --bb-kind-cafe-on: #0c1726;
+  --bb-kind-sweets: #e24d8b;
+  --bb-kind-sweets-on: #0c1726;
+  --bb-kind-bar: #d28e05;
+  --bb-kind-bar-on: #0c1726;
+  --bb-kind-pizza: #0aac23;
+  --bb-kind-pizza-on: #0c1726;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -48,6 +69,16 @@
     --bb-match: #5fd3a6;
     --bb-chart-site: #5b9bf5;
     --bb-chart-base: #66758b;
+    --bb-kind-restaurant: #338ced;
+    --bb-kind-restaurant-on: #0c1726;
+    --bb-kind-cafe: #00b3b3;
+    --bb-kind-cafe-on: #0c1726;
+    --bb-kind-sweets: #e24d8b;
+    --bb-kind-sweets-on: #0c1726;
+    --bb-kind-bar: #d28e05;
+    --bb-kind-bar-on: #0c1726;
+    --bb-kind-pizza: #0aac23;
+    --bb-kind-pizza-on: #0c1726;
   }
 }
 
@@ -182,6 +213,48 @@
     height: 1rem;
     padding: 0;
     cursor: default;
+  }
+
+  /* Picture tiles, kind dots and map pin rings take their kind's color (lib/site/kind.ts). */
+  .kind-tile[data-kind-color="restaurant"],
+  .kind-dot[data-kind-color="restaurant"] {
+    background: var(--bb-kind-restaurant);
+    color: var(--bb-kind-restaurant-on);
+  }
+  .map-pin[data-kind-color="restaurant"] {
+    box-shadow: 0 0 0 3px var(--bb-kind-restaurant);
+  }
+  .kind-tile[data-kind-color="cafe"],
+  .kind-dot[data-kind-color="cafe"] {
+    background: var(--bb-kind-cafe);
+    color: var(--bb-kind-cafe-on);
+  }
+  .map-pin[data-kind-color="cafe"] {
+    box-shadow: 0 0 0 3px var(--bb-kind-cafe);
+  }
+  .kind-tile[data-kind-color="sweets"],
+  .kind-dot[data-kind-color="sweets"] {
+    background: var(--bb-kind-sweets);
+    color: var(--bb-kind-sweets-on);
+  }
+  .map-pin[data-kind-color="sweets"] {
+    box-shadow: 0 0 0 3px var(--bb-kind-sweets);
+  }
+  .kind-tile[data-kind-color="bar"],
+  .kind-dot[data-kind-color="bar"] {
+    background: var(--bb-kind-bar);
+    color: var(--bb-kind-bar-on);
+  }
+  .map-pin[data-kind-color="bar"] {
+    box-shadow: 0 0 0 3px var(--bb-kind-bar);
+  }
+  .kind-tile[data-kind-color="pizza"],
+  .kind-dot[data-kind-color="pizza"] {
+    background: var(--bb-kind-pizza);
+    color: var(--bb-kind-pizza-on);
+  }
+  .map-pin[data-kind-color="pizza"] {
+    box-shadow: 0 0 0 3px var(--bb-kind-pizza);
   }
 
   mark.match {

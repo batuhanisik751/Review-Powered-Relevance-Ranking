@@ -105,6 +105,12 @@ export default function About() {
               <a href="https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt">BSD-3-Clause</a>).
             </p>
           </Source>
+          <Source name="Icons">
+            <p>
+              The pictures for each kind of place are icons from <a href="https://tabler.io/icons">Tabler Icons</a> (
+              <a href="https://github.com/tabler/tabler-icons/blob/main/LICENSE">MIT</a>).
+            </p>
+          </Source>
           <Source name="Search">
             <p>
               Text is embedded with all-MiniLM-L6-v2 (<a href={LICENSES.apache}>Apache-2.0</a>, from{" "}
@@ -131,6 +137,10 @@ export default function About() {
             <a href="https://openfreemap.org/privacy/">privacy policy</a>. Your position is never sent there, but after
             you use your location, the tiles your browser asks for are around you. On phones, the results map loads only
             when you open it.
+          </li>
+          <li>
+            &ldquo;See on Google Maps&rdquo; is a plain link: the site sends Google nothing. Following it opens Google
+            Maps, which then falls under Google&apos;s <a href="https://policies.google.com/privacy">privacy policy</a>.
           </li>
           <li>
             The site&apos;s host, Vercel, keeps its own request log for an hour, with each request&apos;s path, the

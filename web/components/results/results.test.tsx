@@ -57,6 +57,19 @@ function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
 const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
 
 describe("ResultCard", () => {
+  it("shows a picture tile, the kind and a Google Maps link (decision F.20)", () => {
+    const out = html(<ResultCard result={RESULT} rank={1} asked={[]} q="pizza" />);
+    // The tile is decoration: its kind is in words right beside it.
+    expect(out).toMatch(/<div[^>]*data-kind-color="pizza"[^>]*aria-hidden="true"/);
+    expect(out).toContain(">Pizza<");
+    const link = out.match(/<a [^>]*href="https:\/\/www.google.com\/maps\/search\/[^"]*"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
+    expect(link).toContain("query=Boston+Kitchen+Pizza%2C+1+Stuart+St%2C+Boston");
+    expect(link).toContain('target="_blank"');
+    expect(link).toContain('rel="noopener noreferrer"');
+    expect(link).toContain("See on Google Maps");
+    expect(link).toContain("opens in a new tab");
+  });
+
   it("shows name link, categories, address, chips, evidence marks and sources", () => {
     const out = html(<ResultCard result={RESULT} rank={1} asked={["takeout"]} q="pizza with takeout" />);
     expect(out).toContain(`href="${sitePlacePath(RESULT.key).replace(/&/g, "&amp;")}"`);

@@ -168,6 +168,8 @@ Two scheduled workflows run on `main`: [Health](.github/workflows/health.yml) ev
 - **Names of places outside the covered area** (so a search for one says it isn't covered): [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), public domain.
 - **Embedding model:** [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), Apache-2.0.
 - **Fonts:** Inter, under the SIL Open Font License 1.1, served from the site; code-like terms use the device's own monospace font.
+- **Icons:** eight outline icons from [Tabler Icons](https://tabler.io/icons) (MIT), copied into `web/components/icons/` with their license.
+- **Google Maps:** each place links to a Google Maps search for it ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started): no key, no account); the site calls no Google API.
 
 Each source's license, required attribution and what may be shown are in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 

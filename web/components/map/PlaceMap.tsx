@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useMemo } from "react";
 
+import type { KindColor } from "@/lib/site/kind";
 import { PLACE_MAP_ALT } from "@/lib/site/map";
 
 const MapView = dynamic(() => import("./MapView"), {
@@ -16,8 +17,8 @@ const MapView = dynamic(() => import("./MapView"), {
  * since then there is no map. (A <noscript> stylesheet in the layout stopped RouteFocus
  * from moving focus after navigation, so it's done in CSS.)
  */
-export function PlaceMap({ lat, lon, name }: { lat: number; lon: number; name: string }) {
-  const pins = useMemo(() => [{ lat, lon, label: "" }], [lat, lon]);
+export function PlaceMap({ lat, lon, name, kindColor }: { lat: number; lon: number; name: string; kindColor?: KindColor }) {
+  const pins = useMemo(() => [{ lat, lon, label: "", kindColor }], [lat, lon, kindColor]);
   return (
     <div className="h-64 sm:h-80 noscript:hidden">
       <MapView label={`Map of ${name}`} alt={PLACE_MAP_ALT} pins={pins} maxZoom={16} />

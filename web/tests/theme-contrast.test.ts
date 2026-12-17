@@ -71,6 +71,21 @@ describe.each([
   });
 });
 
+// Picture tiles by kind of place (decision F.21): the icon on its tile is a graphic, so 3:1.
+// The tile itself is decoration (the kind is in words beside it), and the five tile colors were
+// checked with the dataviz validator (all pairs apart for normal vision, by day and at night).
+const KIND_COLORS = ["restaurant", "cafe", "sweets", "bar", "pizza"];
+
+describe.each([
+  ["day", DAY],
+  ["night", NIGHT],
+])("the %s kind colors", (_, theme) => {
+  it.each(KIND_COLORS)("the %s icon stands out on its tile, at least 3:1", (kind) => {
+    expect(theme[`kind-${kind}`], kind).toMatch(/^#/);
+    expect(contrast(theme[`kind-${kind}-on`], theme[`kind-${kind}`])).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("night mode in the stylesheet", () => {
   it("is the same colors whether the button or the system asked for it", () => {
     expect(NIGHT_BY_SYSTEM).toEqual(NIGHT);

@@ -8,13 +8,14 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { getVersion, Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 
+import type { KindColor } from "@/lib/site/kind";
 import { boundsFor, type LatLon, MAP_WORKER_PATH, mapStyleUrl } from "@/lib/site/map";
 import { currentTheme } from "@/lib/site/theme";
 import { useTheme } from "@/lib/site/use-theme";
 
 import { MapFrame } from "./MapFrame";
 
-export type Pin = LatLon & { label: string; href?: string };
+export type Pin = LatLon & { label: string; href?: string; kindColor?: KindColor };
 
 type Props = { label: string; alt: string; pins: Pin[]; maxZoom?: number };
 
@@ -29,6 +30,7 @@ function pinElement(pin: Pin): HTMLElement {
   const el = document.createElement(pin.href ? "a" : "span");
   el.className = "map-pin";
   el.textContent = pin.label;
+  if (pin.kindColor) el.dataset.kindColor = pin.kindColor; // its ring (globals.css)
   el.setAttribute("aria-hidden", "true");
   if (el instanceof HTMLAnchorElement && pin.href) {
     el.href = pin.href;

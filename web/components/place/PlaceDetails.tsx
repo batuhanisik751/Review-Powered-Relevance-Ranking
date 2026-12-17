@@ -1,7 +1,9 @@
 import { PlaceMap } from "@/components/map/PlaceMap";
 import { Evidence } from "@/components/results/Evidence";
+import { GoogleMapsLink, KindChip, PlaceTile } from "@/components/results/PlaceKind";
 import type { PlaceView } from "@/lib/api/place";
 import { formatCategories, formatDay, placeAttributeLabels } from "@/lib/site/format";
+import { KINDS, kindOf } from "@/lib/site/kind";
 import { osmPinUrl } from "@/lib/site/map";
 
 /** The website to link: http and https only, so no data's "javascript:" ever becomes a link. */
@@ -35,16 +37,24 @@ function Section({ id, title, children }: { id: string; title: string; children:
 /** Everything the index has on one place, with where each part came from. */
 export function PlaceDetails({ place }: { place: PlaceView }) {
   const kinds = formatCategories(place.categories);
+  const kind = kindOf(place.categories);
   const attributes = placeAttributeLabels(place.attributes);
   const website = safeWebsite(place.website);
   const tel = place.phone?.replace(/[^\d+]/g, "") || null;
   const evidence = place.evidence.map((e) => ({ ...e, highlights: [] as [number, number][] }));
   return (
     <article className="space-y-8">
-      <header className="space-y-2">
-        <h1 className="text-3xl leading-tight break-words">{place.name}</h1>
-        {kinds && <p className="text-muted">{kinds}</p>}
-        {place.address && <p className="break-words">{place.address}</p>}
+      <header className="flex items-start gap-4">
+        <PlaceTile kind={kind} large />
+        <div className="min-w-0 space-y-2">
+          <h1 className="text-3xl leading-tight break-words">{place.name}</h1>
+          {kinds && <p className="text-muted">{kinds}</p>}
+          {place.address && <p className="break-words">{place.address}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <KindChip kind={kind} />
+            <GoogleMapsLink name={place.name} address={place.address} />
+          </div>
+        </div>
       </header>
       {/* The details come first in the page, so Tab and screen readers reach them before
           the map; on wide screens the grid still shows the map on the right. */}
@@ -94,7 +104,7 @@ export function PlaceDetails({ place }: { place: PlaceView }) {
           </Section>
         </div>
         <aside aria-label="Map" className="space-y-2 lg:col-start-2 lg:row-start-1">
-          <PlaceMap lat={place.lat} lon={place.lon} name={place.name} />
+          <PlaceMap lat={place.lat} lon={place.lon} name={place.name} kindColor={KINDS[kind].color} />
           <p className="text-sm">
             <a href={osmPinUrl(place.lat, place.lon)}>Open this spot on OpenStreetMap</a>
           </p>

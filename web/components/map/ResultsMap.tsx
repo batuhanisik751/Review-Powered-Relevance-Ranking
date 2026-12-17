@@ -5,6 +5,7 @@ import { useId, useMemo, useState, useSyncExternalStore } from "react";
 
 import type { SiteSearch } from "@/lib/site/data";
 import { useHydrated } from "@/lib/site/hydrated";
+import { KINDS, kindOf } from "@/lib/site/kind";
 import { RESULTS_MAP_ALT } from "@/lib/site/map";
 
 const MapView = dynamic(() => import("./MapView"), {
@@ -52,7 +53,13 @@ export function ResultsMap({ results, first, layout }: Props) {
   const id = useId();
   const pins = useMemo(
     () =>
-      results.map((r, i) => ({ lat: r.lat, lon: r.lon, label: String(first + i), href: `#result-${first + i}` })),
+      results.map((r, i) => ({
+        lat: r.lat,
+        lon: r.lon,
+        label: String(first + i),
+        href: `#result-${first + i}`,
+        kindColor: KINDS[kindOf(r.categories)].color,
+      })),
     [results, first],
   );
   if (results.length === 0 || !hydrated || wide !== (layout === "wide")) return null;
