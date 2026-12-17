@@ -17,7 +17,9 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: pgvector/pgvector:0.8.7-pg16
+        # Google's public copy of Docker Hub (decision F.17): Docker Hub refused GitHub's runners
+        # with 429s on 16 Dec. Pinned to the digest of Docker Hub's pgvector/pgvector:0.8.7-pg16.
+        image: mirror.gcr.io/pgvector/pgvector:0.8.7-pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
         env:
           POSTGRES_USER: rprr
           POSTGRES_PASSWORD: rprr_ci_only
@@ -59,7 +61,9 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: pgvector/pgvector:0.8.7-pg16
+        # Google's public copy of Docker Hub (decision F.17): Docker Hub refused GitHub's runners
+        # with 429s on 16 Dec. Pinned to the digest of Docker Hub's pgvector/pgvector:0.8.7-pg16.
+        image: mirror.gcr.io/pgvector/pgvector:0.8.7-pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
         env:
           POSTGRES_USER: rprr
           POSTGRES_PASSWORD: rprr_ci_only
@@ -114,7 +118,9 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: pgvector/pgvector:0.8.7-pg16
+        # Google's public copy of Docker Hub (decision F.17): Docker Hub refused GitHub's runners
+        # with 429s on 16 Dec. Pinned to the digest of Docker Hub's pgvector/pgvector:0.8.7-pg16.
+        image: mirror.gcr.io/pgvector/pgvector:0.8.7-pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
         env:
           POSTGRES_USER: rprr
           POSTGRES_PASSWORD: rprr_ci_only
