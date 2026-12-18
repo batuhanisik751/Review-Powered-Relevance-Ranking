@@ -9,6 +9,7 @@ import { StatusLine } from "@/components/results/StatusLine";
 import { Examples } from "@/components/search/Examples";
 import { SearchForm } from "@/components/search/SearchForm";
 import { UseMyLocation } from "@/components/search/UseMyLocation";
+import { cachedRatings } from "@/lib/site/cached";
 import { SITE_CITIES } from "@/lib/site/cities";
 import { PAGE_SIZE } from "@/lib/site/data";
 import { loadSearch } from "@/lib/site/search-data";
@@ -34,6 +35,9 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const q = one(params.q) ?? "";
   const city = one(params.city);
   const first = state.kind === "results" ? (state.page - 1) * PAGE_SIZE + 1 : 1;
+  // Read beside the search, not with it: a new rating expires these at once (decision F.25),
+  // while the search itself is kept for an hour.
+  const ratings = state.kind === "results" ? await cachedRatings(state.res.results.map((r) => r.key)) : null;
   return (
     <div className="space-y-6">
       <h1 className="sr-only">{q.trim() ? `Search results for ${q.trim()}` : "Search"}</h1>
@@ -47,7 +51,14 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
               <ol start={first} className="space-y-3">
                 {state.res.results.map((r, i) => (
                   <li key={r.key} id={`result-${first + i}`}>
-                    <ResultCard result={r} rank={first + i} asked={state.res.parsed.attributes} q={state.res.query} scoring={state.res.scoring} />
+                    <ResultCard
+                      result={r}
+                      rank={first + i}
+                      asked={state.res.parsed.attributes}
+                      q={state.res.query}
+                      scoring={state.res.scoring}
+                      rating={ratings ? (ratings[r.key] ?? null) : null}
+                    />
                   </li>
                 ))}
               </ol>

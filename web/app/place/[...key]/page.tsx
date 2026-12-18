@@ -3,7 +3,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 
 import { PlaceDetails } from "@/components/place/PlaceDetails";
 import { PlaceResting } from "@/components/place/PlaceResting";
-import { cachedPlace } from "@/lib/site/cached";
+import { cachedPlace, cachedRatings } from "@/lib/site/cached";
 import { BUILD_PLACE_KEY } from "@/lib/site/data";
 import { placeMetadata } from "@/lib/site/place-meta";
 
@@ -31,5 +31,7 @@ export default async function PlacePage({ params }: PageProps<"/place/[...key]">
   if (state.kind === "moved") permanentRedirect(state.to);
   if (state.kind === "missing") notFound();
   if (state.kind === "resting") return <PlaceResting />;
-  return <PlaceDetails place={state.place} />;
+  // Kept with the page, and expired at once by a new rating on this place (decision F.25).
+  const ratings = await cachedRatings([state.place.key]);
+  return <PlaceDetails place={state.place} rating={ratings ? (ratings[state.place.key] ?? null) : null} />;
 }

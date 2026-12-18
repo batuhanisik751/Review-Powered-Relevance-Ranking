@@ -44,6 +44,8 @@
   --bb-band-rule: #2a5592;
   --bb-band-input-ink: #0e2240;
   --bb-band-input-muted: #4a5d78;
+  /* Visitor rating stars (decision F.25). */
+  --bb-star: #b07000;
 }
 
 :root[data-theme="dark"] {
@@ -83,6 +85,7 @@
   --bb-band-rule: #24497f;
   --bb-band-input-ink: #e8eff8;
   --bb-band-input-muted: #a3b4cc;
+  --bb-star: #f2b33d;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -123,6 +126,7 @@
     --bb-band-rule: #24497f;
     --bb-band-input-ink: #e8eff8;
     --bb-band-input-muted: #a3b4cc;
+    --bb-star: #f2b33d;
   }
 }
 
@@ -138,6 +142,7 @@
   --color-match: var(--bb-match);
   --color-chart-site: var(--bb-chart-site);
   --color-chart-base: var(--bb-chart-base);
+  --color-star: var(--bb-star);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }

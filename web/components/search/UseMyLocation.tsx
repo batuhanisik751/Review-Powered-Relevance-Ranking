@@ -9,6 +9,7 @@ import { MAX_WINDOW } from "@/lib/search/limits";
 import { LOCATION_PRIVACY } from "@/lib/site/copy";
 import { useHydrated } from "@/lib/site/hydrated";
 import { type Coords, locationReducer, locationStatus, searchMore, searchNearMe } from "@/lib/site/location";
+import { useRatings } from "@/lib/site/use-ratings";
 
 
 type Props = {
@@ -26,6 +27,7 @@ type Props = {
 export function UseMyLocation({ q, city, area, children }: Props) {
   const hydrated = useHydrated();
   const [state, dispatch] = useReducer(locationReducer, { kind: "idle" });
+  const ratings = useRatings(state.kind === "done" ? state.res.results.map((r) => r.key) : []);
   const where = useRef<Coords | null>(null);
   const busy = state.kind === "locating" || state.kind === "searching";
 
@@ -64,7 +66,14 @@ export function UseMyLocation({ q, city, area, children }: Props) {
             <ol className="space-y-3">
               {state.res.results.map((r, i) => (
                 <li key={r.key} id={`result-${i + 1}`}>
-                  <ResultCard result={r} rank={i + 1} asked={state.res.parsed.attributes} q={state.res.query} scoring={state.res.scoring} />
+                  <ResultCard
+                    result={r}
+                    rank={i + 1}
+                    asked={state.res.parsed.attributes}
+                    q={state.res.query}
+                    scoring={state.res.scoring}
+                    rating={ratings ? (ratings[r.key] ?? null) : null}
+                  />
                 </li>
               ))}
             </ol>

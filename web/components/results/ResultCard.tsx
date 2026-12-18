@@ -1,5 +1,7 @@
+import { RatingSummaryLine } from "@/components/place/Stars";
 import { SiteLink } from "@/components/site/SiteLink";
 
+import type { RatingSummary } from "@/lib/api/ratings";
 import type { Scoring } from "@/lib/search/types";
 import type { SiteSearch } from "@/lib/site/data";
 import { formatCategories, formatDistance } from "@/lib/site/format";
@@ -19,11 +21,12 @@ type Props = {
   asked: string[]; // the attributes the query asked for (parsed.attributes)
   q: string; // the search answer's query, which a vote must send back
   scoring: Scoring; // how the search's scores compare (decision F.24)
+  rating?: RatingSummary | null; // visitors' ratings (decision F.25); null or left out when unread
 };
 
 /** One result: its rank, picture tile, name (a link to its page), what it is, where, its
- *  relevance, a link to Google Maps, and why it matched. */
-export function ResultCard({ result, rank, asked, q, scoring }: Props) {
+ *  visitors' rating, its relevance, a link to Google Maps, and why it matched. */
+export function ResultCard({ result, rank, asked, q, scoring, rating = null }: Props) {
   const where = [result.address, result.distanceKm === undefined ? "" : `${formatDistance(result.distanceKm)} away`]
     .filter(Boolean)
     .join(", ");
@@ -50,6 +53,7 @@ export function ResultCard({ result, rank, asked, q, scoring }: Props) {
             {where && <p>{where}</p>}
           </div>
         )}
+        <RatingSummaryLine summary={rating} />
         <Relevance result={result} scoring={scoring} />
         <div className="flex flex-wrap items-center gap-2">
           <KindChip kind={kind} />

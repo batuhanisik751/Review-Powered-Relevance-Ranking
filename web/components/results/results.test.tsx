@@ -97,6 +97,30 @@ describe("ResultCard relevance (decision F.24)", () => {
   });
 });
 
+describe("ResultCard rating (decision F.25)", () => {
+  const text = (out: string) => out.replace(/<[^>]+>/g, "");
+
+  it("shows the place's visitor rating summary", () => {
+    const out = html(
+      <ResultCard scoring={SCORING} rating={{ count: 12, average: 4.25 }} result={RESULT} rank={1} asked={[]} q="pizza" />,
+    );
+    expect(text(out)).toContain("4.3 out of 5 from 12 bostonbites visitors");
+  });
+
+  it("says when nobody has rated the place yet", () => {
+    const out = html(
+      <ResultCard scoring={SCORING} rating={{ count: 0, average: null }} result={RESULT} rank={1} asked={[]} q="pizza" />,
+    );
+    expect(text(out)).toContain("No ratings yet");
+    expect(text(out)).not.toContain("0.0");
+  });
+
+  it("shows no rating line when the ratings couldn't be read", () => {
+    const out = html(<ResultCard scoring={SCORING} rating={null} result={RESULT} rank={1} asked={[]} q="pizza" />);
+    expect(text(out)).not.toMatch(/rating|out of 5/i);
+  });
+});
+
 describe("ResultCard", () => {
   it("is tinted with its kind's color (decision F.22)", () => {
     const out = html(<ResultCard scoring={SCORING} result={RESULT} rank={1} asked={[]} q="pizza" />);

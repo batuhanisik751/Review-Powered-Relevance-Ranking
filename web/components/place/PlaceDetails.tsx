@@ -1,7 +1,9 @@
 import { PlaceMap } from "@/components/map/PlaceMap";
 import { Evidence } from "@/components/results/Evidence";
 import { GoogleMapsLink, KindChip, PlaceTile } from "@/components/results/PlaceKind";
+import { RatingSummaryLine } from "./Stars";
 import type { PlaceView } from "@/lib/api/place";
+import type { RatingSummary } from "@/lib/api/ratings";
 import { formatCategories, formatDay, placeAttributeLabels } from "@/lib/site/format";
 import { KINDS, kindOf } from "@/lib/site/kind";
 import { osmPinUrl } from "@/lib/site/map";
@@ -34,8 +36,9 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-/** Everything the index has on one place, with where each part came from. */
-export function PlaceDetails({ place }: { place: PlaceView }) {
+/** Everything the index has on one place, with where each part came from, and its visitors'
+ *  rating (decision F.25; null when it couldn't be read). */
+export function PlaceDetails({ place, rating = null }: { place: PlaceView; rating?: RatingSummary | null }) {
   const kinds = formatCategories(place.categories);
   const kind = kindOf(place.categories);
   const attributes = placeAttributeLabels(place.attributes);
@@ -50,6 +53,7 @@ export function PlaceDetails({ place }: { place: PlaceView }) {
           <h1 className="text-3xl leading-tight break-words">{place.name}</h1>
           {kinds && <p className="text-muted">{kinds}</p>}
           {place.address && <p className="break-words">{place.address}</p>}
+          <RatingSummaryLine summary={rating} large />
           <div className="flex flex-wrap items-center gap-2">
             <KindChip kind={kind} />
             <GoogleMapsLink name={place.name} address={place.address} />

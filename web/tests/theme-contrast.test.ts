@@ -164,6 +164,18 @@ describe("the band in the stylesheet", () => {
   });
 });
 
+// Visitor rating stars (decision F.25): a picture beside the words that give the average, so
+// 3:1 as a graphic, on the page, the panel and every result card tint.
+describe.each([
+  ["day", DAY],
+  ["night", NIGHT],
+])("the %s star color", (_, theme) => {
+  it.each(["page", "panel", ...KIND_COLORS.map((k) => `kind-${k}-tint`)])("stands out on %s, at least 3:1", (bg) => {
+    expect(theme.star, "star").toMatch(/^#/);
+    expect(contrast(theme.star, theme[bg])).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("night mode in the stylesheet", () => {
   it("is the same colors whether the button or the system asked for it", () => {
     expect(NIGHT_BY_SYSTEM).toEqual(NIGHT);
