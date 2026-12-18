@@ -6,7 +6,8 @@ import { MIN_SHOWN, ratingView } from "@/lib/site/rating";
 // A place's visitor rating (decision F.25): the words say it all, and the stars beside them are
 // a picture only, so screen readers skip them.
 
-function StarShape({ filled }: { filled: boolean }) {
+/** One star, filled or outlined, in the current text color, at the size of its box. */
+export function StarShape({ filled }: { filled: boolean }) {
   return (
     <svg
       aria-hidden="true"

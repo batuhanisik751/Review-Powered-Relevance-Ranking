@@ -1,12 +1,14 @@
 import { PlaceMap } from "@/components/map/PlaceMap";
 import { Evidence } from "@/components/results/Evidence";
 import { GoogleMapsLink, KindChip, PlaceTile } from "@/components/results/PlaceKind";
-import { RatingSummaryLine } from "./Stars";
 import type { PlaceView } from "@/lib/api/place";
 import type { RatingSummary } from "@/lib/api/ratings";
 import { formatCategories, formatDay, placeAttributeLabels } from "@/lib/site/format";
 import { KINDS, kindOf } from "@/lib/site/kind";
 import { osmPinUrl } from "@/lib/site/map";
+
+import { RateThisPlace } from "./RateThisPlace";
+import { RatingSummaryLine } from "./Stars";
 
 /** The website to link: http and https only, so no data's "javascript:" ever becomes a link. */
 function safeWebsite(url: string | null): URL | null {
@@ -64,6 +66,7 @@ export function PlaceDetails({ place, rating = null }: { place: PlaceView; ratin
           the map; on wide screens the grid still shows the map on the right. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
+          <RateThisPlace placeKey={place.key} name={place.name} />
           {(website || tel) && (
             <Section id="contact" title="Contact">
               <ul className="space-y-1 break-words">

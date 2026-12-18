@@ -63,6 +63,14 @@ export function sendVote(v: { q: string; place: string; vote: "up" | "down"; tok
   return post("/api/v1/feedback", v, async () => null);
 }
 
+/** Rate a place 1 to 5 stars: only the place and the stars are sent (decision F.25). */
+export function sendRating(r: {
+  place: string;
+  stars: number;
+}): Promise<ClientResult<{ place: string; visitorRating: RatingSummary }>> {
+  return post("/api/v1/ratings", { place: r.place, stars: r.stars }, (res) => res.json());
+}
+
 /** The most places one GET /ratings takes. */
 const RATINGS_PER_ASK = 20;
 

@@ -27,3 +27,20 @@ test("a new rating shows on the place page and on a search listing it at the nex
   const card = page.getByRole("article").filter({ hasText: "Harborlight Pizza" });
   await expect(card.getByText("4.0 out of 5 from 3 bostonbites visitors")).toBeVisible();
 });
+
+test("a visitor rates a place with the keyboard alone, and this device remembers it", async ({ page }) => {
+  await page.goto("/place/overture:e2e-02"); // Brick Oven Thirteen
+  const group = page.getByRole("group", { name: "Rate this place" });
+  await group.getByRole("radio", { name: "1 star" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(group.getByRole("radio", { name: "4 stars" })).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Save rating" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Saved. Thank you.")).toBeVisible();
+  await expect(page.getByText("1 rating so far; the average shows from 3.").last()).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("You rated this 4 stars on this device.")).toBeVisible();
+});
