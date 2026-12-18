@@ -5,7 +5,7 @@ import { rolledBack } from "../../tests/rolled-back";
 
 import { createPool } from "@/lib/db";
 
-import { BUILD_PLACE_KEY, loadCities, loadMetrics, loadPlace, PAGE_SIZE } from "./data";
+import { BUILD_PLACE_KEY, loadCities, loadMetrics, loadPlace, loadRatings, PAGE_SIZE } from "./data";
 import { loadSearch, searchLife, searchOutcome } from "./search-data";
 
 // The seeded rprr_web_test database (tests/global-setup.ts); `down` is a port nothing
@@ -106,6 +106,26 @@ describe("loadSearch", () => {
 
   it("rests when the database is unavailable", async () => {
     expect(await loadSearch({ q: "pizza" }, { db: down })).toEqual({ kind: "resting" });
+  });
+});
+
+describe("loadRatings", () => {
+  it("gives each key's summary in the live version", async () => {
+    await rolledBack(seeded, async (db) => {
+      await db.query("insert into place_rating (place_key, stars) values ('overture:seed-pizza', 4)");
+      expect(await loadRatings(["overture:seed-pizza", "osm:node/1"], { db })).toEqual({
+        "overture:seed-pizza": { count: 1, average: 4 },
+        "osm:node/1": { count: 0, average: null },
+      });
+    });
+  });
+
+  it("is null when the database can't be read, so a page shows no rating rather than a wrong one", async () => {
+    expect(await loadRatings(["overture:seed-pizza"], { db: down })).toBeNull();
+  });
+
+  it("asks nothing for no keys", async () => {
+    expect(await loadRatings([], { db: down })).toEqual({});
   });
 });
 

@@ -9,7 +9,8 @@ import metricsJson from "@/data/metrics.json";
 import { cities, type CityView } from "@/lib/api/cities";
 import { apiErrorFor } from "@/lib/api/errors";
 import { isPlaceKey, keyFromPath, place, type PlaceView } from "@/lib/api/place";
-import { errorLogLine, getPool } from "@/lib/db";
+import { ratingSummaries, type RatingSummary } from "@/lib/api/ratings";
+import { errorLogLine, getPool, liveVersion } from "@/lib/db";
 import type { SearchDeps } from "@/lib/search/search";
 
 import { keyFromSegments, sitePlacePath } from "./paths";
@@ -54,6 +55,25 @@ export async function loadPlace(segments: string[], deps: Pick<Deps, "db"> = {})
   } catch (err) {
     const state = stateFor(err);
     return state.kind === "resting" ? state : { kind: "missing" };
+  }
+}
+
+/** Each key's visitor rating summary in the live version (decision F.25), or null when they
+ * can't be read: a page then shows no rating line rather than a wrong one. The pages read it
+ * through cachedRatings (cached.ts), which a new rating expires. */
+export async function loadRatings(
+  keys: string[],
+  deps: Pick<Deps, "db"> = {},
+): Promise<Record<string, RatingSummary> | null> {
+  if (keys.length === 0) return {};
+  try {
+    const db = deps.db ?? getPool();
+    const live = await liveVersion(db);
+    if (!live) return null;
+    return Object.fromEntries(await ratingSummaries(db, live.id, keys));
+  } catch (err) {
+    console.error("site: ratings unreadable:", errorLogLine(err));
+    return null;
   }
 }
 

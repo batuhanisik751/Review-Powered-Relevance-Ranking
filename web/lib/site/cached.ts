@@ -9,7 +9,9 @@
 
 import { cacheLife, cacheTag } from "next/cache";
 
-import { loadCities, loadPlace, type PlaceState } from "./data";
+import { ratingTag, type RatingSummary } from "@/lib/api/ratings";
+
+import { loadCities, loadPlace, loadRatings, type PlaceState } from "./data";
 
 /** The live index's data dates for the footer, or null when they can't be read. */
 export async function footerDates(): Promise<Record<string, string> | null> {
@@ -29,4 +31,19 @@ export async function cachedPlace(segments: string[]): Promise<PlaceState> {
   if (state.kind === "resting") cacheLife("minutes");
   else cacheLife("hours");
   return state;
+}
+
+/**
+ * Visitor rating summaries for these places (decision F.25), kept for an hour under one tag per
+ * place, which a new rating on it expires at once (app/api/v1/ratings/route.ts), so the place
+ * page and any search page listing it show the new count on their next view. Null when they
+ * can't be read, kept for minutes.
+ */
+export async function cachedRatings(keys: string[]): Promise<Record<string, RatingSummary> | null> {
+  "use cache";
+  cacheTag("live-version", ...keys.map(ratingTag));
+  const ratings = await loadRatings(keys);
+  if (ratings) cacheLife("hours");
+  else cacheLife("minutes");
+  return ratings;
 }

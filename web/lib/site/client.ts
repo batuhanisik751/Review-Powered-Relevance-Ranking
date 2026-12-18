@@ -1,7 +1,9 @@
 // The browser's calls to the API: a search with the visitor's location (a POST, so the
-// location is never in a URL; decision 6.3) and votes (decision 6.1).
+// location is never in a URL; decision 6.3), votes (decision 6.1), and visitor ratings and
+// their summaries (decision F.25).
 
 import type { ErrorCode } from "@/lib/api/errors";
+import type { RatingSummary } from "@/lib/api/ratings";
 import type { SiteSearch } from "@/lib/api/vote";
 
 import { PAGE_SIZE } from "./limits";
@@ -59,4 +61,27 @@ export function searchWithLocation(req: {
 
 export function sendVote(v: { q: string; place: string; vote: "up" | "down"; token: string }): Promise<ClientResult<null>> {
   return post("/api/v1/feedback", v, async () => null);
+}
+
+/** The most places one GET /ratings takes. */
+const RATINGS_PER_ASK = 20;
+
+/**
+ * Each key's rating summary, asked 20 places a time; null when any answer fails, so the list
+ * shows no rating lines rather than some missing.
+ */
+export async function fetchRatings(keys: string[]): Promise<Record<string, RatingSummary> | null> {
+  const unique = [...new Set(keys)];
+  const out: Record<string, RatingSummary> = {};
+  for (let i = 0; i < unique.length; i += RATINGS_PER_ASK) {
+    const params = new URLSearchParams(unique.slice(i, i + RATINGS_PER_ASK).map((k) => ["place", k]));
+    try {
+      const res = await fetch(`/api/v1/ratings?${params}`);
+      if (!res.ok) return null;
+      Object.assign(out, ((await res.json()) as { ratings: Record<string, RatingSummary> }).ratings);
+    } catch {
+      return null;
+    }
+  }
+  return out;
 }

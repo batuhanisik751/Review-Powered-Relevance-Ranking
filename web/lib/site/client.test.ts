@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { searchWithLocation, sendVote } from "./client";
+import { fetchRatings, searchWithLocation, sendVote } from "./client";
 
 type Call = { url: string; init: RequestInit };
 
@@ -74,6 +74,30 @@ describe("site client", () => {
     expect(await sendVote(vote)).toEqual({ ok: true, data: null });
     expect(calls[0].url).toBe("/api/v1/feedback");
     expect(JSON.parse(String(calls[0].init.body))).toEqual(vote);
+  });
+
+  it("fetchRatings asks for up to 20 places a time and merges the answers", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(url);
+      const keys = new URL(url, "http://x").searchParams.getAll("place");
+      const ratings = Object.fromEntries(keys.map((k) => [k, { count: 1, average: 5 }]));
+      return new Response(JSON.stringify({ ratings }), { status: 200 });
+    });
+    const keys = Array.from({ length: 25 }, (_, i) => `osm:node/${i}`);
+    const got = await fetchRatings(keys);
+    expect(calls).toHaveLength(2);
+    expect(new URL(calls[0], "http://x").pathname).toBe("/api/v1/ratings");
+    expect(new URL(calls[0], "http://x").searchParams.getAll("place")).toHaveLength(20);
+    expect(Object.keys(got ?? {})).toHaveLength(25);
+  });
+
+  it("fetchRatings is null when any answer fails, and asks nothing for no keys", async () => {
+    stubFetch(503, { error: { code: "db_unavailable", message: "x" } });
+    expect(await fetchRatings(["osm:node/1"])).toBeNull();
+    const calls = stubFetch(200, { ratings: {} });
+    expect(await fetchRatings([])).toEqual({});
+    expect(calls).toHaveLength(0);
   });
 
   it("sendVote passes the API's error code on", async () => {
