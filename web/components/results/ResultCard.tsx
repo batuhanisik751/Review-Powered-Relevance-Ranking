@@ -2,7 +2,7 @@ import { SiteLink } from "@/components/site/SiteLink";
 
 import type { SiteSearch } from "@/lib/site/data";
 import { formatCategories, formatDistance } from "@/lib/site/format";
-import { kindOf } from "@/lib/site/kind";
+import { KINDS, kindOf } from "@/lib/site/kind";
 import { sitePlacePath } from "@/lib/site/paths";
 
 import { Chips } from "./Chips";
@@ -27,7 +27,10 @@ export function ResultCard({ result, rank, asked, q }: Props) {
   const kinds = formatCategories(result.categories);
   const kind = kindOf(result.categories);
   return (
-    <article className="grid grid-cols-[2rem_auto_minmax(0,1fr)] gap-x-3">
+    <article
+      data-kind-color={KINDS[kind].color}
+      className="kind-card grid grid-cols-[2rem_auto_minmax(0,1fr)] gap-x-3 rounded-xl p-4 sm:p-5"
+    >
       <span aria-hidden="true" className="pt-0.5 text-lg font-semibold text-accent-text tabular-nums">
         {rank}
       </span>

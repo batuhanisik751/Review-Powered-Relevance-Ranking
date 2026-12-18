@@ -61,9 +61,9 @@ export function UseMyLocation({ q, city, area, children }: Props) {
         <div className="space-y-6">
           <HintLines res={state.res} />
           <ResultsWithMap results={state.res.results} first={1}>
-            <ol className="divide-y divide-rule">
+            <ol className="space-y-3">
               {state.res.results.map((r, i) => (
-                <li key={r.key} id={`result-${i + 1}`} className="py-6 first:pt-0">
+                <li key={r.key} id={`result-${i + 1}`}>
                   <ResultCard result={r} rank={i + 1} asked={state.res.parsed.attributes} q={state.res.query} />
                 </li>
               ))}

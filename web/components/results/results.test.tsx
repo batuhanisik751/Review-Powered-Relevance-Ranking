@@ -57,6 +57,12 @@ function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
 const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
 
 describe("ResultCard", () => {
+  it("is tinted with its kind's color (decision F.22)", () => {
+    const out = html(<ResultCard result={RESULT} rank={1} asked={[]} q="pizza" />);
+    expect(out).toMatch(/<article[^>]*data-kind-color="pizza"/);
+    expect(out).toMatch(/<article[^>]*class="[^"]*kind-card/);
+  });
+
   it("shows a picture tile, the kind and a Google Maps link (decision F.20)", () => {
     const out = html(<ResultCard result={RESULT} rank={1} asked={[]} q="pizza" />);
     // The tile is decoration: its kind is in words right beside it.

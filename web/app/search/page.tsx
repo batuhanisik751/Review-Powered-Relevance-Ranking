@@ -44,9 +44,9 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
             <StatusLine state={state} />
             <HintLines res={state.res} />
             <ResultsWithMap results={state.res.results} first={first}>
-              <ol start={first} className="divide-y divide-rule">
+              <ol start={first} className="space-y-3">
                 {state.res.results.map((r, i) => (
-                  <li key={r.key} id={`result-${first + i}`} className="py-6 first:pt-0">
+                  <li key={r.key} id={`result-${first + i}`}>
                     <ResultCard result={r} rank={first + i} asked={state.res.parsed.attributes} q={state.res.query} />
                   </li>
                 ))}

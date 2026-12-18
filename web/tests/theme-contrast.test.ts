@@ -84,6 +84,24 @@ describe.each([
     expect(theme[`kind-${kind}`], kind).toMatch(/^#/);
     expect(contrast(theme[`kind-${kind}-on`], theme[`kind-${kind}`])).toBeGreaterThanOrEqual(3);
   });
+
+  // Result cards tinted by kind (decision F.22): everything a card shows stays as readable on its
+  // tint as on the page.
+  const ON_TINT: [string, number][] = [
+    ["ink", 7],
+    ["muted", 4.5],
+    ["accent-text", 4.5],
+    ["match", 4.5],
+    ["field", 3],
+    ["accent", 3],
+  ];
+  it.each(KIND_COLORS.flatMap((kind) => ON_TINT.map(([fg, min]) => [kind, fg, min] as const)))(
+    "on the %s card tint, %s is at least %d:1",
+    (kind, fg, min) => {
+      expect(theme[`kind-${kind}-tint`], `kind-${kind}-tint`).toMatch(/^#/);
+      expect(contrast(theme[fg], theme[`kind-${kind}-tint`])).toBeGreaterThanOrEqual(min);
+    },
+  );
 });
 
 describe("night mode in the stylesheet", () => {
