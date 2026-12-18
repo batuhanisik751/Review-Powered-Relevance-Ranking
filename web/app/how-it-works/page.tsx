@@ -33,7 +33,7 @@ export default function HowItWorks() {
         <h1 className="text-3xl leading-tight sm:text-4xl">How search works</h1>
         <p>
           bostonbites searches open data only: Overture Maps Places, OpenStreetMap tags and Wikivoyage text. Its search
-          is measured against places a person graded for each query, not guessed.
+          is measured against places graded for each test query by one written rubric, not guessed.
         </p>
       </div>
 

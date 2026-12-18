@@ -45,7 +45,7 @@ flowchart LR
 
 - **Data:** open data only: Overture Maps Places, OpenStreetMap tags and Wikivoyage text. Sources, licenses and attribution are in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 - **Offline (`engine/`, Python):** loads places into Postgres with pgvector, embeds their text, and runs the evaluation. The Refresh workflow does this on the 25th of each month. Before a new index goes live, the eval gate compares it with the live one; until the labeled queries exist it has nothing to compare, and lets it through.
-- **Online (`web/`, Next.js):** the pages and the `/api/v1` search API. A search embeds the query on the server, combines keyword and embedding matches, then re-ranks them by relevance, distance and attributes.
+- **Online (`web/`, Next.js):** the pages and the `/api/v1` search API. A search embeds the query on the server, combines keyword and embedding matches, then re-ranks them by relevance, distance and attributes. Each result shows its relevance out of 100 with the parts that count in that search (decision F.24), and visitors can rate places 1 to 5 stars, stored with nothing about them (decision F.25).
 - **Watching it:** the Health workflow calls `/api/v1/health` every hour and fails, opening an issue for the owner, if the site is down, the data is stale or the day's search budget runs out.
 
 ## What it costs: $0
@@ -134,7 +134,7 @@ Labels and runs hold place keys (`overture:<id>`, `osm:node/<id>`), never databa
 
 ## Search API
 
-`/api/v1` has search (`GET` without a location, `POST` with one), place pages by key, the covered cities, health, the eval metrics and anonymous feedback. [docs/API.md](docs/API.md) documents every endpoint, parameter, error code and cache rule, with examples. A visitor's location only ever travels in a POST body, so it is never in a URL, a log or a cache.
+`/api/v1` has search (`GET` without a location, `POST` with one), place pages by key, the covered cities, health, the eval metrics, anonymous feedback and visitor ratings. [docs/API.md](docs/API.md) documents every endpoint, parameter, error code and cache rule, with examples. A visitor's location only ever travels in a POST body, so it is never in a URL, a log or a cache.
 
 ```bash
 curl "http://localhost:3000/api/v1/search?q=pizza+in+the+north+end&limit=5"

@@ -174,6 +174,15 @@ Every search that would run the embedding model first counts one unit of the day
 - **Test runs spend it**: a deployed browser run (`make e2e-deployed`) spends some of the day's full searches on production. The local suites don't: their databases keep the real days at 0.
 - **A keyword-only answer** is cached for 5 minutes on the CDN (the API) and for about a minute in the search page's memory, instead of an hour, so full search is back within minutes of midnight UTC; a page answering keyword-only that no one opened since may be shown once more.
 
+## Visitor ratings
+
+Visitors rate a place 1 to 5 stars on its page (decision F.25). The table `place_rating` keeps only the place key, the stars and the time; the site's role may add and read ratings, never change or delete them. Limits are in `config/usage.json`: `ratingsPerDay` across the site, `ratingsPerPlacePerDay` on one place, `ratingsMaxRows` in all; past one, the API answers 503 `ratings_full` and the form says ratings are paused for today. Ratings never change the ranking.
+
+- **See them**: in Neon's SQL editor, `select place_key, count(*), round(avg(stars), 2) from place_rating group by 1 order by 2 desc limit 20;`, or for the last day `... where created_at > now() - interval '1 day' ...`.
+- **Pause them**: set `ratingsPerDay` to 0 in a pull request; it takes effect with the deploy.
+- **Remove spam**: as the owner, with the writer role (the site's role can't delete), `delete from place_rating where place_key = '<key>' and created_at > '<when it started>';` after checking the same `where` with `select count(*)`. The place's summary on the site updates within an hour, at once with the next rating on that place, or with the next deploy.
+- **After a data refresh**: a place keeps the ratings stored under its own key or any of its sources' keys, so ratings survive while one of its sources remains.
+
 ## The firewall rule
 
 Hobby allows one rate-limit rule per project (decision 8.10), and bostonbites uses it on every path except the files the CDN serves without the app: Next's built files (`/_next/static/`) and the map worker. So a flood of page requests from one address is turned away with 429 before it reaches a function. The rule is defined in `web/lib/site/rate-limit.mjs`; its limit, window and id are in `docs/private/firewall-rule.md` (owner only, not in the repository).

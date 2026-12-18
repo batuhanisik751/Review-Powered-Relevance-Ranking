@@ -144,6 +144,24 @@ describe("Pipeline", () => {
   });
 });
 
+describe("About on ratings (decision F.25)", () => {
+  it("says what a rating stores, that this device's note is never sent, and that ratings aren't verified", () => {
+    const text = html(<About />)
+      .replace(/<[^>]+>/g, "")
+      .replace(/&#x27;/g, "'");
+    expect(text).toContain("Ratings store the place, the stars and the time, and nothing about you");
+    expect(text).toContain("never sent");
+    expect(text).toContain("aren't verified");
+  });
+});
+
+describe("How it works intro", () => {
+  it("says the test searches were graded by a written rubric, as its limits say, not by a person", () => {
+    const text = html(<HowItWorks />).replace(/<[^>]+>/g, "");
+    expect(text).not.toContain("a person graded");
+  });
+});
+
 describe("About", () => {
   it("about credits the team, links every source license and the ODbL download, and has the privacy and accessibility notes", () => {
     const out = html(<About />);

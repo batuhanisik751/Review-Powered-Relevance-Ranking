@@ -133,6 +133,11 @@ export default function About() {
             cookie.
           </li>
           <li>
+            Ratings store the place, the stars and the time, and nothing about you: no location, IP address or cookie.
+            Your browser keeps a note that you rated a place, so the form shows your rating; that note is never sent.
+            Ratings come from bostonbites visitors and aren&apos;t verified, and the site takes a limited number a day.
+          </li>
+          <li>
             Your browser fetches the map tiles from OpenFreeMap, so those requests fall under its{" "}
             <a href="https://openfreemap.org/privacy/">privacy policy</a>. Your position is never sent there, but after
             you use your location, the tiles your browser asks for are around you. On phones, the results map loads only
