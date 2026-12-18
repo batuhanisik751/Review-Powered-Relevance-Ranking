@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { CDN_HOUR, NO_STORE } from "@/lib/api/cache";
 import { ApiError, apiJson, errorResponse, otherMethods } from "@/lib/api/errors";
 import { keyFromPath, place } from "@/lib/api/place";
+import { NO_RATINGS, ratingSummaries } from "@/lib/api/ratings";
 import { checkParams } from "@/lib/api/schemas";
 import { getPool } from "@/lib/db";
 
@@ -11,7 +12,8 @@ import { getPool } from "@/lib/db";
 export async function GET(request: NextRequest): Promise<Response> {
   try {
     checkParams(request.nextUrl.searchParams, [], "GET /places/{key}");
-    const found = await place(getPool(), keyFromPath(request.nextUrl.pathname));
+    const db = getPool();
+    const found = await place(db, keyFromPath(request.nextUrl.pathname));
     if (!found) throw new ApiError(404, "not_found", "No place has that key.");
     if ("redirectTo" in found) {
       return new Response(null, {
@@ -19,7 +21,9 @@ export async function GET(request: NextRequest): Promise<Response> {
         headers: { Location: found.redirectTo, "Cache-Control": NO_STORE },
       });
     }
-    return apiJson(found, { cache: CDN_HOUR });
+    // The visitors' ratings (decision F.25), as of this answer, which the CDN keeps for an hour.
+    const visitorRating = (await ratingSummaries(db, found.indexVersion, [found.key])).get(found.key) ?? NO_RATINGS;
+    return apiJson({ ...found, visitorRating }, { cache: CDN_HOUR });
   } catch (err) {
     return errorResponse(err);
   }

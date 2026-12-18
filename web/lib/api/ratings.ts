@@ -28,6 +28,13 @@ export type RatingSummary = { count: number; average: number | null };
 
 export const NO_RATINGS: RatingSummary = { count: 0, average: null };
 
+/** The cache tag a place's rating summary is kept under: a new rating expires it at once
+ *  (app/api/v1/ratings/route.ts, web/lib/site/cached.ts). Tags hold at most 256 characters, and
+ *  a key at most 200. */
+export function ratingTag(key: string): string {
+  return `rating:${key}`;
+}
+
 const ratingBody = z.object(
   {
     place: z

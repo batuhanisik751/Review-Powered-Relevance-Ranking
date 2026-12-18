@@ -67,7 +67,8 @@ describe("place", () => {
     const a = await getPath("overture:seed-pizza");
     expect(a.status).toBe(200);
     expect(a.cache).toBe(CDN_HOUR);
-    expect(a.body).toEqual(JSON.parse(JSON.stringify(view)));
+    // The API adds the visitors' ratings (decision F.25), as of the answer.
+    expect(a.body).toEqual({ ...JSON.parse(JSON.stringify(view)), visitorRating: { count: 0, average: null } });
   });
 
   it("a key with a slash, a space and a #", async () => {

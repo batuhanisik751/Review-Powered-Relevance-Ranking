@@ -89,7 +89,7 @@ For "tacos in san francisco" the answer has no results and `"notice": {"code": "
 
 `GET /api/v1/places/{key}`, for example `/api/v1/places/osm:node/123`. Keys may hold `/`, which needs no encoding; encode `#`, spaces and other reserved characters (`/api/v1/places/wikivoyage:Boston/Charlestown%23Navy%20Yard%20Bistro`). A key that a data refresh merged into another place answers 308 with `Location` set to that place's path. A key with accents is found whether the client sends it composed or decomposed ("é" or "e" + a combining accent; every key is stored composed, NFC). An unknown key is 404 `not_found`.
 
-The answer has the place's `key`, `name`, `categories`, `address`, `city`, `region`, `country`, `lat`, `lon`, `attributes`, `rating`, `ratingCount`, `website`, `phone` and `dataAsOf`; its `sources` (each `id`, `name`, `license`, `attribution` and `url`); up to 20 `evidence` texts (`chunkId`, `kind`, `text`, `attribution`), descriptions first, then reviews, then the generated profile; and `indexVersion`.
+The answer has the place's `key`, `name`, `categories`, `address`, `city`, `region`, `country`, `lat`, `lon`, `attributes`, `rating`, `ratingCount` (from the data sources, which have none yet, so both are null), `website`, `phone` and `dataAsOf`; its `sources` (each `id`, `name`, `license`, `attribution` and `url`); up to 20 `evidence` texts (`chunkId`, `kind`, `text`, `attribution`), descriptions first, then reviews, then the generated profile; `indexVersion`; and `visitorRating`, the bostonbites visitors' ratings as of the answer (see [Ratings](#ratings)).
 
 For `/api/v1/places/overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735`, run against the local index on 2026-12-15 (`Cache-Control: public, s-maxage=3600`):
 
@@ -117,7 +117,8 @@ For `/api/v1/places/overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735`, run against 
   "evidence": [
     { "chunkId": 47577, "kind": "profile", "text": "Ernesto's Pizza. Pizza restaurant, restaurant, pizza. 69 Salem St, Boston.", "attribution": null }
   ],
-  "indexVersion": 6
+  "indexVersion": 6,
+  "visitorRating": { "count": 0, "average": null }
 }
 ```
 
@@ -187,6 +188,16 @@ A vote that counts answers 204 with no body. With a token that search didn't giv
 { "error": { "code": "validation_failed", "message": "token: send the voteToken that this place's search result carried, with that search's query" } }
 ```
 
+## Ratings
+
+Visitor ratings (decision F.25): 1 to 5 stars on a place, from anyone, with no account. Only the place key, the stars and the time are stored: no location, IP address, cookie or user agent, and other fields are ignored. So ratings aren't verified, and one person can rate a place more than once; daily limits bound that.
+
+`POST /api/v1/ratings` with `{"place": "<place key>", "stars": 4}` answers 200 `{"place": "<the place's key>", "visitorRating": {"count": 12, "average": 4.25}}`, never cached. `stars` is a whole number from 1 to 5; anything else gets 422 `validation_failed`. A key a data refresh merged into another place counts for that place, and the answer gives that place's key; a key that isn't a place of the live index gets 422 `unknown_place`. Once 300 ratings have come in during the last 24 hours, or 10 on that place, or 100,000 are stored, more get 503 `ratings_full` (`config/usage.json`). A rating expires the place's summary on the site at once, so its page and search pages listing it show the new count on their next view.
+
+`GET /api/v1/ratings?place=<key>&place=<key>...` (1 to 20 places) answers `{"ratings": {"<key>": {"count": 0, "average": null}, ...}}`, kept by the CDN for a minute (`public, s-maxage=60`). A place's summary counts the ratings stored under its own key or any of its sources' keys, so it keeps them across data refreshes while one of its sources remains. `average` is null when nobody has rated the place; the site shows an average only from 3 ratings.
+
+Ratings never change the ranking: their weight in `config/weights.json` is 0.
+
 ## Errors
 
 Every error the API's handlers send is `{"error": {"code": "...", "message": "..."}}` with `Cache-Control: no-store`. The message is written to be shown; it never quotes a location. That includes a path with no endpoint (404 `not_found`), a method an endpoint doesn't take (405 `method_not_allowed`) and a path that isn't valid URL encoding (400 `bad_request`), which Next.js would otherwise answer with its own HTML or an empty body (decision C.9).
@@ -200,25 +211,26 @@ For example, `GET /api/v1/nope` answers 404 `{"error": {"code": "not_found", "me
 | 405 | `method_not_allowed` | A method the endpoint doesn't take (`DELETE /search`); `Allow` lists the ones it does |
 | 422 | `validation_failed` | A field is missing, of the wrong type or out of range; the message names it (`limit: ...`, `lat and lon go together`). Also an unknown or repeated URL parameter on a `GET` (search, places, `/cities`, `/health`, `/metrics`), and a vote whose `token` doesn't match its `q` and `place` |
 | 422 | `location_in_url` | A `GET /search` with a non-blank `lat`, `lon` or `radius_km` (any of its values) |
-| 422 | `unknown_place` | Feedback on a key that isn't a place of the live index |
+| 422 | `unknown_place` | Feedback or a rating on a key that isn't a place of the live index |
 | 500 | `internal` | Anything unexpected; details go to the server log only |
 | 503 | `db_unavailable` | The database can't be reached or is too busy (the free tier sleeps); comes with `Retry-After: 30` |
 | 503 | `index_not_ready` | No index version is live yet |
 | 503 | `feedback_full` | 500 votes came in during the last 24 hours, or the table holds 50,000 |
 | 503 | `feedback_off` | Production without `FEEDBACK_SECRET` |
+| 503 | `ratings_full` | 300 ratings came in during the last 24 hours, or 10 on that place, or the table holds 100,000 |
 
 A 429 comes from Vercel's firewall rate limit, with Vercel's own body rather than this shape. Its one rule counts requests per IP address on every path, pages included, except the files the CDN serves without the app (`/_next/static/` and the map worker; decisions 6.4 and 9.2).
 
 ## Caching
 
-Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /search` answers are kept for an hour (`public, s-maxage=3600`), and answers that fell back to keyword matching (`lexical_only`: the day's search budget is spent, or the model couldn't run) for 5 minutes (`public, s-maxage=300`), so full search is back soon after midnight UTC or a fix. Place pages are kept for an hour, `/cities` and `/metrics` for a day. Never cached: any `POST`, any error, `/health` (with or without `db=1`), redirects, and answers in eval mode. Vercel's docs say CDN cache times are best-effort.
+Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /search` answers are kept for an hour (`public, s-maxage=3600`), and answers that fell back to keyword matching (`lexical_only`: the day's search budget is spent, or the model couldn't run) for 5 minutes (`public, s-maxage=300`), so full search is back soon after midnight UTC or a fix. Place pages are kept for an hour, `GET /ratings` for a minute, `/cities` and `/metrics` for a day. Never cached: any `POST`, any error, `/health` (with or without `db=1`), redirects, and answers in eval mode. Vercel's docs say CDN cache times are best-effort.
 
 ## Privacy
 
 - A location is used for its one request. It only ever arrives in a POST body. It is never put in a URL, a redirect, a log line, a cache or the database. Distances are worked out in the app; a radius search asks the database for places in a box rounded out to 0.01° (about 1 km), never the exact point, and stores nothing.
 - The API logs nothing about a search. A 500, a `db_unavailable` or a search that fell back to keywords (`lexical_only`) logs one line: the error's name and message, or for a database error its SQLSTATE only, since the message could quote a value.
 - Vercel keeps its own request log for an hour on the free plan, with each request's path, its search parameters and the browser name (decision 6.2). So a search's words are there for an hour; a location is not, unless a client puts one in a URL, which the API refuses.
-- Nothing about searches is stored in the database, except the feedback a visitor chooses to send.
+- Nothing about searches is stored in the database, except the feedback a visitor chooses to send. A rating stores the place, the stars and the time, nothing about the person.
 
 ## Eval mode
 

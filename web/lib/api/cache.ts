@@ -7,3 +7,5 @@ export const CDN_HOUR = "public, s-maxage=3600";
 // full search is back soon after midnight UTC or a fix.
 export const CDN_FIVE_MIN = "public, s-maxage=300";
 export const CDN_DAY = "public, s-maxage=86400";
+// Rating summaries (decision F.25) for a minute only, so a new rating shows soon.
+export const CDN_MINUTE = "public, s-maxage=60";
