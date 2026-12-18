@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { AREA, WEIGHTS, areaRadiusKm } from "./config";
 import { haversineKm } from "./geo";
-import { DUPLICATE_KM, decay, rerank, rrf } from "./rank";
+import { DUPLICATE_KM, decay, rerank, rrf, scoringFor } from "./rank";
 import type { Candidate, ParsedQuery } from "./types";
 
 const facts = { name: "Test Place", lat: 42.36, lon: -71.06, attributes: {}, rating: null };
@@ -159,5 +159,55 @@ describe("rank", () => {
       ],
     ];
     expect(rerank(lists, pq, null, WEIGHTS).map((r) => r.placeId)).toEqual([1, 3, 4]);
+  });
+});
+
+// How a search's scores compare (decision F.24): the best score a place could get in this search,
+// from the parts that can be earned in it.
+describe("scoringFor", () => {
+  const user = { lat: 42.36, lon: -71.06 };
+  const area = { name: "north end", lat: 42.365, lon: -71.054, radiusKm: 0.4 };
+
+  it("counts only the description when there is nothing to measure from and no features", () => {
+    expect(scoringFor(pq, null, WEIGHTS)).toEqual({ max: WEIGHTS.rel, distance: false, features: false });
+    expect(WEIGHTS.rel).toBe(1);
+  });
+
+  it("counts distance from a named area with the area's weight", () => {
+    const s = scoringFor({ ...pq, area }, user, WEIGHTS);
+    expect(s).toEqual({ max: WEIGHTS.rel + WEIGHTS.area.dist, distance: true, features: false });
+    expect(s.max).toBeCloseTo(1.5, 12);
+  });
+
+  it("counts distance from the visitor with the top-level weight", () => {
+    const s = scoringFor(pq, user, WEIGHTS);
+    expect(s).toEqual({ max: WEIGHTS.rel + WEIGHTS.dist, distance: true, features: false });
+    expect(s.max).toBeCloseTo(1.25, 12);
+  });
+
+  it("counts features only when the query asks for some", () => {
+    const s = scoringFor({ ...pq, attributes: new Set(["wifi"]) }, null, WEIGHTS);
+    expect(s).toEqual({ max: WEIGHTS.rel + WEIGHTS.attr, distance: false, features: true });
+    expect(s.max).toBeCloseTo(1.15, 12);
+  });
+
+  it("counts a rating only while its weight is above 0, and never a weight below 0", () => {
+    expect(scoringFor(pq, null, { ...WEIGHTS, rating: 0.2 }).max).toBeCloseTo(WEIGHTS.rel + 0.2, 12);
+    expect(scoringFor(pq, user, { ...WEIGHTS, dist: -0.1 }).max).toBeCloseTo(WEIGHTS.rel, 12);
+  });
+
+  it("no ranked place scores above it", () => {
+    const lexical = [cand(1, 1), cand(2, 2), cand(3, 3)];
+    const dense = [cand(1, 1, "dense"), cand(3, 2, "dense")];
+    const asks = { ...pq, attributes: new Set(["wifi"]) };
+    for (const [query, from] of [
+      [pq, null],
+      [pq, user],
+      [{ ...pq, area }, null],
+      [asks, user],
+    ] as const) {
+      const max = scoringFor(query, from, WEIGHTS).max;
+      for (const r of rerank([lexical, dense], query, from, WEIGHTS)) expect(r.score).toBeLessThanOrEqual(max + 1e-12);
+    }
   });
 });

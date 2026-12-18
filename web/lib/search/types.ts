@@ -139,6 +139,14 @@ export type Hint =
   | "location_outside_city"
   | "loose_matches";
 
+/** How a search's scores compare (decision F.24): the best score a place could get in it, and
+ *  whether distance and features can be earned in it at all. */
+export type Scoring = {
+  max: number;
+  distance: boolean; // there is a place to measure from: a named area or the visitor
+  features: boolean; // the query asks for features
+};
+
 export type SearchResponse = {
   query: string; // as asked
   parsed: {
@@ -148,6 +156,7 @@ export type SearchResponse = {
     attributes: string[];
     nearMe: boolean;
   };
+  scoring: Scoring;
   results: ResultView[];
   total: number; // ranked places, at most MAX_WINDOW; results is the page of them asked for
   notice?: SearchNotice;

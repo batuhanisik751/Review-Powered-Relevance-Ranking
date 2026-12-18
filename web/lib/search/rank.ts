@@ -1,7 +1,7 @@
 import { areaRadiusKm } from "./config";
 import { haversineKm } from "./geo";
 import { normalize } from "./normalize";
-import type { Candidate, DecayShape, LatLon, ParsedQuery, Result, ScoreParts, Weights } from "./types";
+import type { Candidate, DecayShape, LatLon, ParsedQuery, Result, Scoring, ScoreParts, Weights } from "./types";
 
 // Second stage: fuse the candidate lists, then score each place on relevance, distance,
 // rating and attributes with the weights in config/weights.json.
@@ -54,6 +54,33 @@ export function attributeShare(
   return matched / requested.size;
 }
 
+/**
+ * Where distance is measured from, how it falls and how much it weighs: from the named area when
+ * the query has one (free within its radius, then w.area's steeper fall and larger weight), else
+ * from the user with the weights' own. Shared by rerank and scoringFor so they can't drift.
+ */
+function distanceRule(pq: ParsedQuery, user: LatLon | null, w: Weights) {
+  const origin: LatLon | null = pq.area ?? user;
+  const fall = pq.area
+    ? { freeRadiusKm: areaRadiusKm(pq.area, w.area.pointRadiusKm), decayPerKm: w.area.decayPerKm }
+    : w;
+  return { origin, fall, weight: pq.area ? w.area.dist : w.dist };
+}
+
+/**
+ * The best score a place could get in this search (decision F.24): the weight of each part that
+ * can be earned in it. Distance can be earned only with a place to measure from, features only
+ * when the query asks for some, and a rating only while its weight is above 0; a weight below 0
+ * can only lower a score. Every place rerank scores is at or below it.
+ */
+export function scoringFor(pq: ParsedQuery, user: LatLon | null, w: Weights): Scoring {
+  const { origin, weight } = distanceRule(pq, user, w);
+  const distance = origin !== null;
+  const features = pq.attributes.size > 0;
+  const counted = [w.rel, distance ? weight : 0, features ? w.attr : 0, w.rating];
+  return { max: counted.reduce((sum, x) => sum + Math.max(0, x), 0), distance, features };
+}
+
 export type RankedPlace = Omit<Result, "evidence"> & {
   chunkIds: number[]; // best chunk from each list, best-ranked first
 };
@@ -69,11 +96,7 @@ export function rerank(
   user: LatLon | null,
   w: Weights,
 ): RankedPlace[] {
-  const origin: LatLon | null = pq.area ?? user;
-  const fall = pq.area
-    ? { freeRadiusKm: areaRadiusKm(pq.area, w.area.pointRadiusKm), decayPerKm: w.area.decayPerKm }
-    : w;
-  const distWeight = pq.area ? w.area.dist : w.dist;
+  const { origin, fall, weight: distWeight } = distanceRule(pq, user, w);
   const relevance = rrf(lists, w.rrfK);
   const seen = new Map<number, { facts: Candidate["place"]; picks: [number, number][] }>();
   for (const list of lists) {

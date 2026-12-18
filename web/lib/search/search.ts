@@ -10,7 +10,7 @@ import { IndexNotReady, SearchInputError } from "./errors";
 import { haversineKm, inBox, widenedBox } from "./geo";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_WINDOW, RADIUS_KM } from "./limits";
 import { parseQuery } from "./parse";
-import { rerank, type RankedPlace } from "./rank";
+import { rerank, scoringFor, type RankedPlace } from "./rank";
 import { highlightSnippet } from "./snippets";
 import { STOPWORDS } from "./stopwords";
 import type {
@@ -248,6 +248,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       attributes: [...parsed.attributes].sort(),
       nearMe: parsed.nearMe,
     },
+    scoring: scoringFor(parsed, user, w),
     results: [] as ResultView[],
     total: 0,
     ...(notice ? { notice } : {}),

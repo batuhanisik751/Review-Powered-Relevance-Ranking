@@ -17,6 +17,7 @@ function answer(keys: string[], total = 40): SiteSearch {
   return {
     query: "pizza",
     parsed: { matchText: "pizza", city: "boston", area: null, attributes: [], nearMe: false },
+    scoring: { max: 1.25, distance: true, features: false },
     results: keys.map((key, i) => ({
       placeId: i,
       score: 1,

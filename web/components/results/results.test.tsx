@@ -43,6 +43,7 @@ function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
   return {
     query: "pizza with takeout",
     parsed: { matchText: "pizza", city: "boston", area: null, attributes: ["takeout"], nearMe: false },
+    scoring: { max: 1.15, distance: false, features: true },
     results: [RESULT],
     total: 100,
     hints: [],

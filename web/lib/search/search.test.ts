@@ -413,6 +413,18 @@ describe("the daily search budget", () => {
     throw new Error("the model was used past the budget");
   });
 
+  it("every answer says how its scores compare, keyword-only and empty ones included (decision F.24)", async () => {
+    const keywordOnly = await search({ q: "slice pizza" }, { db, embed: noEmbed, claim: async () => false });
+    expect(keywordOnly.scoring).toEqual({ max: 1, distance: false, features: false });
+    for (const r of keywordOnly.results) expect(r.score).toBeLessThanOrEqual(keywordOnly.scoring.max + 1e-12);
+    const empty = await search({ q: "the" }, { db, embed: noEmbed, claim: async () => false });
+    expect(empty.notice?.code).toBe("empty_query");
+    expect(empty.scoring).toEqual({ max: 1, distance: false, features: false });
+    const near = await search({ q: "slice pizza", ...center }, { db, embed: noEmbed, claim: async () => false });
+    expect(near.scoring.distance).toBe(true);
+    for (const r of near.results) expect(r.score).toBeLessThanOrEqual(near.scoring.max + 1e-12);
+  });
+
   it("past the budget, search is keyword-only and never uses the model", async () => {
     noEmbed.mockClear();
     const res = await search({ q: "slice pizza" }, { db, embed: noEmbed, claim: async () => false });
