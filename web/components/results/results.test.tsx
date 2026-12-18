@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { SiteSearch } from "@/lib/site/data";
+import type { Scoring } from "@/lib/search/types";
 import { sitePlacePath } from "@/lib/site/paths";
 
 import { HintLines } from "./HintLines";
@@ -39,6 +40,9 @@ const RESULT: Result = {
   voteToken: null,
 };
 
+// A search with a location that asks for features: every part counts (decision F.24).
+const SCORING: Scoring = { max: 1.4, distance: true, features: true };
+
 function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
   return {
     query: "pizza with takeout",
@@ -57,15 +61,51 @@ function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
 
+describe("ResultCard relevance (decision F.24)", () => {
+  const scored = { ...RESULT, score: 1.288, scoreParts: { relevance: 0.888, distance: 1, rating: 0, attributes: 0.5 } };
+
+  it("shows Relevance as a whole number out of 100", () => {
+    const out = html(<ResultCard scoring={SCORING} result={scored} rank={1} asked={[]} q="pizza" />);
+    expect(out).toContain("Relevance 92 / 100");
+  });
+
+  it("lists only the parts that count in the search", () => {
+    const all = html(<ResultCard scoring={SCORING} result={scored} rank={1} asked={[]} q="pizza" />);
+    expect(all).toMatch(/Description match 89<\/li>/);
+    expect(all).toMatch(/Distance 100<\/li>/);
+    expect(all).toMatch(/Features 50<\/li>/);
+    const noFeatures = html(
+      <ResultCard scoring={{ ...SCORING, max: 1.25, features: false }} result={scored} rank={1} asked={[]} q="pizza" />,
+    );
+    expect(noFeatures).toContain("Distance 100");
+    expect(noFeatures).not.toContain("Features");
+  });
+
+  it("with only the description counting, says so in words and lists no parts", () => {
+    const only = { ...RESULT, score: 0.857, scoreParts: { relevance: 0.857, distance: 0, rating: 0, attributes: 0 } };
+    const out = html(
+      <ResultCard scoring={{ max: 1, distance: false, features: false }} result={only} rank={1} asked={[]} q="pizza" />,
+    );
+    expect(out.replace(/<[^>]+>/g, "")).toContain("Relevance 86 / 100, from how well the description matches");
+    expect(out).not.toContain("Distance");
+    expect(out).not.toContain("Description match");
+  });
+
+  it("links to what the score means", () => {
+    const out = html(<ResultCard scoring={SCORING} result={scored} rank={1} asked={[]} q="pizza" />);
+    expect(out).toMatch(/<a[^>]*href="\/how-it-works#relevance-score"[^>]*>What this score means<\/a>/);
+  });
+});
+
 describe("ResultCard", () => {
   it("is tinted with its kind's color (decision F.22)", () => {
-    const out = html(<ResultCard result={RESULT} rank={1} asked={[]} q="pizza" />);
+    const out = html(<ResultCard scoring={SCORING} result={RESULT} rank={1} asked={[]} q="pizza" />);
     expect(out).toMatch(/<article[^>]*data-kind-color="pizza"/);
     expect(out).toMatch(/<article[^>]*class="[^"]*kind-card/);
   });
 
   it("shows a picture tile, the kind and a Google Maps link (decision F.20)", () => {
-    const out = html(<ResultCard result={RESULT} rank={1} asked={[]} q="pizza" />);
+    const out = html(<ResultCard scoring={SCORING} result={RESULT} rank={1} asked={[]} q="pizza" />);
     // The tile is decoration: its kind is in words right beside it.
     expect(out).toMatch(/<div[^>]*data-kind-color="pizza"[^>]*aria-hidden="true"/);
     expect(out).toContain(">Pizza<");
@@ -78,7 +118,7 @@ describe("ResultCard", () => {
   });
 
   it("shows name link, categories, address, chips, evidence marks and sources", () => {
-    const out = html(<ResultCard result={RESULT} rank={1} asked={["takeout"]} q="pizza with takeout" />);
+    const out = html(<ResultCard scoring={SCORING} result={RESULT} rank={1} asked={["takeout"]} q="pizza with takeout" />);
     expect(out).toContain(`href="${sitePlacePath(RESULT.key).replace(/&/g, "&amp;")}"`);
     expect(out).toContain("Boston Kitchen Pizza");
     expect(out).toContain("Pizza restaurant, restaurant, pizza");
@@ -92,9 +132,9 @@ describe("ResultCard", () => {
   });
 
   it("shows distance only when present", () => {
-    expect(html(<ResultCard result={RESULT} rank={1} asked={[]} q="pizza" />)).not.toContain(" km");
+    expect(html(<ResultCard scoring={SCORING} result={RESULT} rank={1} asked={[]} q="pizza" />)).not.toContain(" km");
     const near = { ...RESULT, distanceKm: 2.44 };
-    expect(html(<ResultCard result={near} rank={1} asked={[]} q="pizza" />)).toContain("2.4 km");
+    expect(html(<ResultCard scoring={SCORING} result={near} rank={1} asked={[]} q="pizza" />)).toContain("2.4 km");
   });
 
   it("shows Wikivoyage credit when the snippet has attribution", () => {
@@ -112,14 +152,14 @@ describe("ResultCard", () => {
         },
       ],
     };
-    const out = html(<ResultCard result={credited} rank={1} asked={[]} q="pizza" />);
+    const out = html(<ResultCard scoring={SCORING} result={credited} rank={1} asked={[]} q="pizza" />);
     expect(out).toContain('href="https://en.wikivoyage.org/wiki/Boston/Charlestown"');
     expect(out).toContain("CC BY-SA 4.0");
   });
 
   it("wraps long names and text instead of overflowing", () => {
     const long = { ...RESULT, name: "Pizza".repeat(24) };
-    const out = html(<ResultCard result={long} rank={1} asked={[]} q="pizza" />);
+    const out = html(<ResultCard scoring={SCORING} result={long} rank={1} asked={[]} q="pizza" />);
     expect(out).toContain("break-words");
     expect(out).not.toContain("nowrap");
   });

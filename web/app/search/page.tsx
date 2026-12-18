@@ -47,7 +47,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
               <ol start={first} className="space-y-3">
                 {state.res.results.map((r, i) => (
                   <li key={r.key} id={`result-${first + i}`}>
-                    <ResultCard result={r} rank={first + i} asked={state.res.parsed.attributes} q={state.res.query} />
+                    <ResultCard result={r} rank={first + i} asked={state.res.parsed.attributes} q={state.res.query} scoring={state.res.scoring} />
                   </li>
                 ))}
               </ol>

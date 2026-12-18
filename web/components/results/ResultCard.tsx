@@ -1,5 +1,6 @@
 import { SiteLink } from "@/components/site/SiteLink";
 
+import type { Scoring } from "@/lib/search/types";
 import type { SiteSearch } from "@/lib/site/data";
 import { formatCategories, formatDistance } from "@/lib/site/format";
 import { KINDS, kindOf } from "@/lib/site/kind";
@@ -8,6 +9,7 @@ import { sitePlacePath } from "@/lib/site/paths";
 import { Chips } from "./Chips";
 import { Evidence } from "./Evidence";
 import { GoogleMapsLink, KindChip, PlaceTile } from "./PlaceKind";
+import { Relevance } from "./Relevance";
 import { SourceList } from "./SourceList";
 import { VoteButtons } from "./VoteButtons";
 
@@ -16,11 +18,12 @@ type Props = {
   rank: number; // the number the map's marker shows too
   asked: string[]; // the attributes the query asked for (parsed.attributes)
   q: string; // the search answer's query, which a vote must send back
+  scoring: Scoring; // how the search's scores compare (decision F.24)
 };
 
-/** One result: its rank, picture tile, name (a link to its page), what it is, where, a link to
- *  Google Maps, and why it matched. */
-export function ResultCard({ result, rank, asked, q }: Props) {
+/** One result: its rank, picture tile, name (a link to its page), what it is, where, its
+ *  relevance, a link to Google Maps, and why it matched. */
+export function ResultCard({ result, rank, asked, q, scoring }: Props) {
   const where = [result.address, result.distanceKm === undefined ? "" : `${formatDistance(result.distanceKm)} away`]
     .filter(Boolean)
     .join(", ");
@@ -47,6 +50,7 @@ export function ResultCard({ result, rank, asked, q }: Props) {
             {where && <p>{where}</p>}
           </div>
         )}
+        <Relevance result={result} scoring={scoring} />
         <div className="flex flex-wrap items-center gap-2">
           <KindChip kind={kind} />
           <GoogleMapsLink name={result.name} address={result.address} />

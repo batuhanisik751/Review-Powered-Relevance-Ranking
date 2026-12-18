@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { Pipeline } from "@/components/how/Pipeline";
 import { Results } from "@/components/how/Results";
+import { WEIGHTS } from "@/lib/search/config";
 import { loadMetrics } from "@/lib/site/data";
 import { EVAL_DOC_URL } from "@/lib/site/links";
 
@@ -38,6 +39,35 @@ export default function HowItWorks() {
 
       <Section id="pipeline" title="From open data to a ranked list">
         <Pipeline />
+      </Section>
+
+      <Section id="relevance-score" title="What the relevance score means">
+        <div className="max-w-3xl space-y-4">
+          <p>
+            Every result shows Relevance, a number out of 100: the place&apos;s ranking score as a share of the best score
+            any place could get in that search, so it goes down the list in order. The score adds up to three parts, and a
+            result lists the ones that count in its search:
+          </p>
+          <ul className="list-disc space-y-2 pl-6">
+            <li>
+              <strong>Description match</strong> (weight {WEIGHTS.rel}): how high the two ways of searching, matching
+              words and matching meaning, ranked the place&apos;s description. 100 means first in both.
+            </li>
+            <li>
+              <strong>Distance</strong> (weight {WEIGHTS.dist} from your location, {WEIGHTS.area.dist} from a neighborhood
+              or square you name): 100 within {WEIGHTS.freeRadiusKm} km of your location or inside the named area, then
+              lower the farther away. It counts only when there is a place to measure from.
+            </li>
+            <li>
+              <strong>Features</strong> (weight {WEIGHTS.attr}): the share of the features you asked for, such as wifi or
+              outdoor seating, that the place lists. It counts only when you ask for some.
+            </li>
+          </ul>
+          <p>
+            The number compares places within one search; numbers from two different searches don&apos;t compare, and it
+            isn&apos;t the chance that a place is good. Visitor ratings don&apos;t change it.
+          </p>
+        </div>
       </Section>
 
       <Section id="method" title="How it's measured">

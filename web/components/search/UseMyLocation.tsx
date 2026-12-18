@@ -64,7 +64,7 @@ export function UseMyLocation({ q, city, area, children }: Props) {
             <ol className="space-y-3">
               {state.res.results.map((r, i) => (
                 <li key={r.key} id={`result-${i + 1}`}>
-                  <ResultCard result={r} rank={i + 1} asked={state.res.parsed.attributes} q={state.res.query} />
+                  <ResultCard result={r} rank={i + 1} asked={state.res.parsed.attributes} q={state.res.query} scoring={state.res.scoring} />
                 </li>
               ))}
             </ol>

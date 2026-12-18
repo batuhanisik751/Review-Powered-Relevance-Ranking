@@ -152,7 +152,7 @@ describe("long input", () => {
       sources: ["osm"],
       voteToken: null,
     };
-    const card = html(<ResultCard result={result} rank={1} asked={[]} q="pizza" />);
+    const card = html(<ResultCard scoring={{ max: 1, distance: false, features: false }} result={result} rank={1} asked={[]} q="pizza" />);
     expect(card).not.toContain("nowrap");
     expect(card.match(/break-words/g)!.length).toBeGreaterThanOrEqual(3);
   });

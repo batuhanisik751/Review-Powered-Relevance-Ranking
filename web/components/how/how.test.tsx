@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import About from "@/app/about/page";
+import HowItWorks from "@/app/how-it-works/page";
+import { WEIGHTS } from "@/lib/search/config";
 import type { MetricValue, SplitMetrics } from "@/lib/site/data";
 
 import { IntentChart } from "./IntentChart";
@@ -168,5 +170,19 @@ describe("About", () => {
     expect(out).toMatch(/after you use your location, the tiles your browser asks for are around you/i);
     expect(out).toContain("WCAG 2.2");
     expect(out).toContain(`href="${REPO}/issues"`);
+  });
+});
+
+describe("How it works", () => {
+  it("explains the relevance score: its three parts, their weights from the config, and what it compares", () => {
+    const out = html(<HowItWorks />);
+    const start = out.indexOf('id="relevance-score"');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const section = out.slice(start, out.indexOf("</section>", start));
+    for (const part of ["Description match", "Distance", "Features"]) expect(section).toContain(part);
+    for (const w of [WEIGHTS.rel, WEIGHTS.dist, WEIGHTS.area.dist, WEIGHTS.attr, WEIGHTS.freeRadiusKm]) {
+      expect(section).toContain(String(w));
+    }
+    expect(section).toContain("compares places within one search");
   });
 });
