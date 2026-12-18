@@ -19,6 +19,7 @@ export type ErrorCode =
   | "index_not_ready"
   | "feedback_full"
   | "feedback_off"
+  | "ratings_full"
   | "method_not_allowed";
 
 export type ErrorStatus = 400 | 404 | 405 | 422 | 500 | 503;

@@ -7,7 +7,8 @@ import type { Pool } from "pg";
 
 import usage from "../../../config/usage.json";
 
-function wholeNumber(name: string, value: unknown): number {
+/** A limit from config/usage.json, which must be a whole number of 0 or more. */
+export function wholeNumber(name: string, value: unknown): number {
   if (!Number.isSafeInteger(value) || (value as number) < 0) {
     throw new Error(`config/usage.json: ${name} must be a whole number of 0 or more`);
   }
