@@ -1,5 +1,9 @@
 {
   "note": "The usage guard (decisions 8.10 and 9.1, docs/PLAN.md 9.0). fullSearchesPerDay caps the searches a day that run the embedding model; past it, search is keyword-only until midnight UTC. keywordOnlyFloodPerDay is how many searches past the cap in one day the health check calls a flood. Both are seen from outside anyway (health reports the count), so they needn't be private.",
   "fullSearchesPerDay": 100,
-  "keywordOnlyFloodPerDay": 5000
+  "keywordOnlyFloodPerDay": 5000,
+  "ratings_note": "Visitor ratings (decision F.25): at most ratingsPerDay new ratings in any 24 hours across the site, ratingsPerPlacePerDay on one place, and ratingsMaxRows kept in all. Past any of them the API answers 503 ratings_full. Setting ratingsPerDay to 0 pauses ratings (a deploy is needed).",
+  "ratingsPerDay": 300,
+  "ratingsPerPlacePerDay": 10,
+  "ratingsMaxRows": 100000
 }

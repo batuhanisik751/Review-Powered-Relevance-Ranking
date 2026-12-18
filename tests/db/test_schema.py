@@ -46,3 +46,31 @@ def test_only_one_live_index_version(fresh_db_url):
             conn.execute(
                 "insert into index_version (embed_model, dim, status) values ('m', 384, 'live')"
             )
+
+
+def test_place_rating_keeps_only_the_place_the_stars_and_the_time(fresh_db_url):
+    # Nothing about the person rating: no location, IP address, cookie or user agent
+    # (decision F.25).
+    with connect(fresh_db_url, autocommit=True) as conn:
+        migrate(conn)
+        columns = {
+            row[0]
+            for row in conn.execute(
+                "select column_name from information_schema.columns "
+                "where table_name = 'place_rating'"
+            )
+        }
+        assert columns == {"id", "created_at", "place_key", "stars"}
+
+
+@pytest.mark.parametrize("stars", [0, 6, -1])
+def test_place_rating_takes_1_to_5_stars_only(fresh_db_url, stars):
+    with connect(fresh_db_url, autocommit=True) as conn:
+        migrate(conn)
+        conn.execute("insert into place_rating (place_key, stars) values ('osm:node/1', 5)")
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                "insert into place_rating (place_key, stars) values ('osm:node/1', %s)", (stars,)
+            )
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute("insert into place_rating (place_key, stars) values ('', 3)")

@@ -69,12 +69,26 @@ def test_site_role_can_count_searches_and_nothing_more(conn):
     for statement in ("delete from search_budget", "truncate search_budget"):
         with pytest.raises(errors.InsufficientPrivilege):
             as_site(conn, statement)
-    # grant_site's own check found nothing beyond these three.
+    # grant_site's own check found nothing beyond these four.
     assert sorted(_table_writes(conn, ROLE)) == [
         ("feedback", "INSERT"),
+        ("place_rating", "INSERT"),
         ("search_budget", "INSERT"),
         ("search_budget", "UPDATE"),
     ]
+
+
+def test_site_role_can_add_and_read_ratings_but_not_change_them(conn):
+    grant_site(conn, ROLE)
+    as_site(conn, "insert into place_rating (place_key, stars) values ('osm:node/1', 4)")
+    assert as_site(conn, "select stars from place_rating") == [(4,)]
+    for statement in (
+        "update place_rating set stars = 5",
+        "delete from place_rating",
+        "truncate place_rating",
+    ):
+        with pytest.raises(errors.InsufficientPrivilege):
+            as_site(conn, statement)
 
 
 def test_site_role_reads_tables_made_later(conn):
