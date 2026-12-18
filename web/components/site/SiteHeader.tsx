@@ -1,11 +1,12 @@
 import { SiteLink } from "@/components/site/SiteLink";
 import { ThemeToggle } from "@/components/site/ThemeToggle";
 
+/** The harbor band (decision F.23): its links and button take the band's colors. */
 export function SiteHeader() {
   return (
-    <header className="border-b border-rule">
+    <header className="band border-b border-rule">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6">
-        <SiteLink href="/" className="text-lg font-semibold tracking-tight text-accent-text no-underline">
+        <SiteLink href="/" className="text-lg font-semibold tracking-tight text-ink no-underline">
           bostonbites
         </SiteLink>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

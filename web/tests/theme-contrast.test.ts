@@ -104,6 +104,66 @@ describe.each([
   );
 });
 
+// The harbor band (decision F.23): the header on every page and the home page's search. Inside it
+// the `.band` block swaps the page's colors for the band's, so these are what a visitor reads
+// there; the search box keeps the page's own text colors on its panel.
+const BAND_PAIRS: [string, string, number][] = [
+  ["band-ink", "band", 7],
+  ["band-muted", "band", 4.5],
+  ["band-accent-text", "band", 4.5],
+  ["band", "band-accent", 4.5], // text on the Search button
+  ["band", "band-accent-text", 4.5], // the same button, hovered
+  ["band-accent", "band", 3], // the focus ring and the button's edge
+  ["band-field", "band", 3], // outlines of the night mode button and the search box
+  ["band-input-ink", "panel", 7],
+  ["band-input-muted", "panel", 4.5],
+];
+
+describe.each([
+  ["day", DAY],
+  ["night", NIGHT],
+])("the %s band colors", (_, theme) => {
+  it.each(BAND_PAIRS)("%s on %s is at least %d:1", (fg, bg, min) => {
+    expect(theme[fg], fg).toMatch(/^#/);
+    expect(theme[bg], bg).toMatch(/^#/);
+    expect(contrast(theme[fg], theme[bg])).toBeGreaterThanOrEqual(min);
+  });
+
+  it("keeps the search box's text as it is everywhere else", () => {
+    expect(theme["band-input-ink"]).toBe(theme.ink);
+    expect(theme["band-input-muted"]).toBe(theme.muted);
+  });
+});
+
+describe("the band in the stylesheet", () => {
+  it("swaps each page color for the band's", () => {
+    const band = block(".band");
+    expect(band).toContain("--bb-page: var(--bb-band);");
+    for (const t of ["ink", "muted", "accent", "accent-text", "field", "rule"]) {
+      expect(band).toContain(`--bb-${t}: var(--bb-band-${t});`);
+    }
+  });
+
+  it("gives the search box its own text colors back", () => {
+    const field = block(".band :is(input, select)");
+    expect(field).toContain("--bb-ink: var(--bb-band-input-ink);");
+    expect(field).toContain("--bb-muted: var(--bb-band-input-muted);");
+  });
+
+  it("has rules read colors only through --bb-*, so the band's swap reaches all of them", () => {
+    // A --color-* variable is worked out once, at the root, so a rule using one would keep the
+    // page's color inside the band: the focus ring would be the page's blue on the band's blue.
+    expect(CSS).not.toContain("var(--color-");
+  });
+
+  it("outlines each result card in its kind's color, so it stands out on the sky-blue page", () => {
+    expect(block(".kind-card")).toMatch(/border: 1px solid color-mix\(in srgb, var\(--kind\)/);
+    for (const kind of KIND_COLORS) {
+      expect(block(`.kind-card[data-kind-color="${kind}"]`)).toContain(`--kind: var(--bb-kind-${kind});`);
+    }
+  });
+});
+
 describe("night mode in the stylesheet", () => {
   it("is the same colors whether the button or the system asked for it", () => {
     expect(NIGHT_BY_SYSTEM).toEqual(NIGHT);

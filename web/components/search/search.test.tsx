@@ -1,12 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import Home from "@/app/page";
 import { ResultCard } from "@/components/results/ResultCard";
 import type { SiteSearch } from "@/lib/site/data";
 import { SITE_CITIES } from "@/lib/site/cities";
 import { EXAMPLES } from "@/lib/site/examples";
+import { KIND_SEARCHES, KINDS } from "@/lib/site/kind";
 
 import { Examples } from "./Examples";
+import { KindTiles } from "./KindTiles";
 import { type FormCity, SearchForm } from "./SearchForm";
 
 const BOSTON: FormCity = {
@@ -79,6 +82,50 @@ describe("home", () => {
       expect(out).toContain(`href="/search?${new URLSearchParams({ q })}"`);
       expect(out).toContain(`>${q}</a>`);
     }
+  });
+
+  it("puts the heading and the search box in a full-width harbor band (decision F.23)", () => {
+    const out = html(<Home />);
+    const start = out.indexOf('<section class="band full-bleed');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const band = out.slice(start, out.indexOf("</section>", start));
+    expect(band).toContain("<h1");
+    expect(band).toContain('role="search"');
+  });
+
+  it("shows the kind tiles below the band, then the examples", () => {
+    const out = html(<Home />);
+    const band = out.indexOf('role="search"');
+    const tiles = out.indexOf('aria-labelledby="kinds"');
+    const examples = out.indexOf('aria-labelledby="examples"');
+    expect(band).toBeGreaterThanOrEqual(0);
+    expect(tiles).toBeGreaterThan(band);
+    expect(examples).toBeGreaterThan(tiles);
+  });
+});
+
+describe("kind tiles", () => {
+  it("has one tile per kind of place, in the kinds' order", () => {
+    expect(KIND_SEARCHES.map((k) => k.kind)).toEqual(Object.keys(KINDS));
+    expect(new Set(KIND_SEARCHES.map((k) => k.q)).size).toBe(KIND_SEARCHES.length);
+  });
+
+  it("each tile is a /search link with its kind's colored picture and its name in words", () => {
+    const out = html(<KindTiles />);
+    expect(out.match(/<a /g)).toHaveLength(KIND_SEARCHES.length);
+    for (const { kind, label, q } of KIND_SEARCHES) {
+      const href = `href="/search?${new URLSearchParams({ q })}"`;
+      const link = out.slice(out.indexOf(href), out.indexOf("</a>", out.indexOf(href)));
+      expect(link, kind).toContain(`data-kind-color="${KINDS[kind].color}"`);
+      expect(link, kind).toMatch(/class="kind-tile[^"]*"[^>]*aria-hidden="true"|aria-hidden="true"[^>]*class="kind-tile/);
+      expect(link, kind).toContain(`>${label}</span>`);
+    }
+  });
+
+  it("is a section named by its heading", () => {
+    const out = html(<KindTiles />);
+    expect(out).toMatch(/<section[^>]*aria-labelledby="kinds"/);
+    expect(out).toMatch(/<h2 id="kinds"[^>]*>Browse by kind of place<\/h2>/);
   });
 });
 

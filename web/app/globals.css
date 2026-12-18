@@ -6,7 +6,7 @@
    follows the device's setting until the header's button saves a choice (lib/site/theme.ts). */
 :root {
   color-scheme: light;
-  --bb-page: #f6f9fc;
+  --bb-page: #eaf2fb;
   --bb-panel: #ffffff;
   --bb-rule: #dce4ee;
   --bb-field: #76879f;
@@ -34,6 +34,16 @@
   --bb-kind-sweets-tint: #fceaf2;
   --bb-kind-bar-tint: #fdf3d8;
   --bb-kind-pizza-tint: #e2f3e5;
+  /* The harbor band (decision F.23): the header on every page and the home page's search. */
+  --bb-band: #123f7a;
+  --bb-band-ink: #ffffff;
+  --bb-band-muted: #cfe0f7;
+  --bb-band-accent: #8fc0ff;
+  --bb-band-accent-text: #cfe3ff;
+  --bb-band-field: #8fb4e6;
+  --bb-band-rule: #2a5592;
+  --bb-band-input-ink: #0e2240;
+  --bb-band-input-muted: #4a5d78;
 }
 
 :root[data-theme="dark"] {
@@ -64,6 +74,15 @@
   --bb-kind-sweets-tint: #2f1a29;
   --bb-kind-bar-tint: #2e2711;
   --bb-kind-pizza-tint: #132e1c;
+  --bb-band: #16386a;
+  --bb-band-ink: #ffffff;
+  --bb-band-muted: #c3d5ee;
+  --bb-band-accent: #8fc0ff;
+  --bb-band-accent-text: #cfe3ff;
+  --bb-band-field: #7fa3d6;
+  --bb-band-rule: #24497f;
+  --bb-band-input-ink: #e8eff8;
+  --bb-band-input-muted: #a3b4cc;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -95,6 +114,15 @@
     --bb-kind-sweets-tint: #2f1a29;
     --bb-kind-bar-tint: #2e2711;
     --bb-kind-pizza-tint: #132e1c;
+    --bb-band: #16386a;
+    --bb-band-ink: #ffffff;
+    --bb-band-muted: #c3d5ee;
+    --bb-band-accent: #8fc0ff;
+    --bb-band-accent-text: #cfe3ff;
+    --bb-band-field: #7fa3d6;
+    --bb-band-rule: #24497f;
+    --bb-band-input-ink: #e8eff8;
+    --bb-band-input-muted: #a3b4cc;
   }
 }
 
@@ -116,8 +144,8 @@
 
 @layer base {
   html {
-    background: var(--color-page);
-    color: var(--color-ink);
+    background: var(--bb-page);
+    color: var(--bb-ink);
   }
   body {
     font-family: var(--font-sans);
@@ -140,7 +168,7 @@
     text-underline-offset: 3px;
   }
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--bb-accent);
     outline-offset: 2px;
   }
   /* A map's frame cuts off anything outside it (MapFrame's overflow-hidden), so the map's
@@ -161,8 +189,8 @@
     z-index: 50;
     padding: 0.5rem 0.75rem;
     border-radius: 0.375rem;
-    background: var(--color-accent);
-    color: var(--color-page);
+    background: var(--bb-accent);
+    color: var(--bb-page);
   }
   .skip-link:focus {
     top: 1rem;
@@ -177,12 +205,12 @@
     caption-side: top;
     padding-bottom: 0.5rem;
     text-align: left;
-    color: var(--color-muted);
+    color: var(--bb-muted);
   }
   table.data-table th,
   table.data-table td {
     padding: 0.4rem 0.6rem;
-    border-bottom: 1px solid var(--color-rule);
+    border-bottom: 1px solid var(--bb-rule);
     text-align: left;
     white-space: nowrap;
   }
@@ -192,7 +220,7 @@
   }
   table.data-table thead th {
     font-weight: 500;
-    color: var(--color-muted);
+    color: var(--bb-muted);
     white-space: normal;
     vertical-align: bottom;
   }
@@ -205,7 +233,7 @@
   }
   table.data-table td[colspan] {
     text-align: left;
-    color: var(--color-muted);
+    color: var(--bb-muted);
   }
 
   /* Map pins: the result's rank, as the list shows it. */
@@ -215,10 +243,10 @@
     min-width: 1.5rem;
     height: 1.5rem;
     padding: 0 0.3rem;
-    border: 2px solid var(--color-page);
+    border: 2px solid var(--bb-page);
     border-radius: 9999px;
-    background: var(--color-accent);
-    color: var(--color-page);
+    background: var(--bb-accent);
+    color: var(--bb-page);
     font: 600 0.75rem/1 var(--font-sans);
     font-variant-numeric: tabular-nums;
     text-decoration: none;
@@ -273,27 +301,61 @@
     box-shadow: 0 0 0 3px var(--bb-kind-pizza);
   }
 
-  /* Result cards take a soft tint of their kind's color (decision F.22). */
+  /* Result cards take a soft tint of their kind's color (decision F.22), outlined in that color
+     so a card stands out on the sky-blue page (decision F.23). */
+  .kind-card {
+    border: 1px solid color-mix(in srgb, var(--kind) 35%, transparent);
+  }
   .kind-card[data-kind-color="restaurant"] {
+    --kind: var(--bb-kind-restaurant);
     background: var(--bb-kind-restaurant-tint);
   }
   .kind-card[data-kind-color="cafe"] {
+    --kind: var(--bb-kind-cafe);
     background: var(--bb-kind-cafe-tint);
   }
   .kind-card[data-kind-color="sweets"] {
+    --kind: var(--bb-kind-sweets);
     background: var(--bb-kind-sweets-tint);
   }
   .kind-card[data-kind-color="bar"] {
+    --kind: var(--bb-kind-bar);
     background: var(--bb-kind-bar-tint);
   }
   .kind-card[data-kind-color="pizza"] {
+    --kind: var(--bb-kind-pizza);
     background: var(--bb-kind-pizza-tint);
+  }
+
+  /* The harbor band (decision F.23): inside it every page color is swapped for the band's, so
+     the header's links, the night mode button, the heading and the search form need no colors of
+     their own. The search box keeps its own text colors on its panel. */
+  .band {
+    --bb-page: var(--bb-band);
+    --bb-ink: var(--bb-band-ink);
+    --bb-muted: var(--bb-band-muted);
+    --bb-accent: var(--bb-band-accent);
+    --bb-accent-text: var(--bb-band-accent-text);
+    --bb-field: var(--bb-band-field);
+    --bb-rule: var(--bb-band-rule);
+    background: var(--bb-band);
+    color: var(--bb-band-ink);
+  }
+  .band :is(input, select) {
+    --bb-ink: var(--bb-band-input-ink);
+    --bb-muted: var(--bb-band-input-muted);
+  }
+  /* The band's color out to the window's edges from inside the page's column, without making
+     the page any wider. */
+  .full-bleed {
+    box-shadow: 0 0 0 100vmax var(--bb-band);
+    clip-path: inset(0 -100vmax);
   }
 
   mark.match {
     background: transparent;
-    color: var(--color-match);
-    border-bottom: 2px solid var(--color-match);
+    color: var(--bb-match);
+    border-bottom: 2px solid var(--bb-match);
   }
 }
 

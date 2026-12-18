@@ -18,6 +18,19 @@ export const KINDS: Record<Kind, { label: string; color: KindColor; icon: Tabler
   pizza: { label: "Pizza", color: "pizza", icon: "pizza" },
 };
 
+/** The home page's kind tiles: each starts a plain search for its kind (decision F.23). On the
+ *  local live index on 2026-12-18 each query's 20 results were all of its kind, but for pizza
+ *  (18 of 20). */
+export const KIND_SEARCHES: { kind: Kind; label: string; q: string }[] = [
+  { kind: "restaurant", label: "Restaurants", q: "restaurant" },
+  { kind: "fastfood", label: "Fast food", q: "fast food" },
+  { kind: "cafe", label: "Cafés", q: "cafe" },
+  { kind: "bakery", label: "Bakeries", q: "bakery" },
+  { kind: "dessert", label: "Desserts", q: "dessert" },
+  { kind: "bar", label: "Bars", q: "bar" },
+  { kind: "pizza", label: "Pizza", q: "pizza" },
+];
+
 // The categories that name a kind, from the live index's most common ones (2026-12-17).
 // Anything else (restaurant, casual_eatery, a cuisine) leaves the place a restaurant.
 const BY_CATEGORY: Record<string, Kind> = {

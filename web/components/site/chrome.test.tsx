@@ -36,6 +36,11 @@ describe("site chrome", () => {
     expect(html).toMatch(/<nav [^>]*aria-label="Site"/);
   });
 
+  it("header is the harbor band, the same on every page (decision F.23)", () => {
+    const html = renderToStaticMarkup(<SiteHeader />);
+    expect(html).toMatch(/<header class="band[ "]/);
+  });
+
   it("header has the night mode button", () => {
     const html = renderToStaticMarkup(<SiteHeader />);
     expect(html).toMatch(/<button[^>]*type="button"[^>]*>[\s\S]*Night mode[\s\S]*<\/button>/);
