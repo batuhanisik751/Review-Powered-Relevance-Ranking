@@ -66,8 +66,8 @@ export function RatingSummaryLine({ summary, large = false }: { summary: RatingS
     <p className={`flex flex-wrap items-center gap-x-2 ${large ? "" : "text-sm"}`}>
       <Stars value={v.stars} large={large} />
       <span>
-        <span className="font-semibold text-ink tabular-nums">{v.average}</span> out of 5 from {v.count} bostonbites
-        visitors
+        <span className="font-semibold text-ink tabular-nums">{v.average}</span> out of 5 from {v.count} ratings by
+        bostonbites visitors
       </span>
     </p>
   );

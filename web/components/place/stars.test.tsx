@@ -11,7 +11,7 @@ const text = (out: string) => out.replace(/<[^>]+>/g, "");
 describe("RatingSummaryLine", () => {
   it("from 3 ratings: the average and count in words, the stars hidden from screen readers", () => {
     const out = html(<RatingSummaryLine summary={{ count: 12, average: 4.25 }} />);
-    expect(text(out)).toBe("4.3 out of 5 from 12 bostonbites visitors");
+    expect(text(out)).toBe("4.3 out of 5 from 12 ratings by bostonbites visitors");
     expect(out).toMatch(/<span[^>]*aria-hidden="true"[^>]*class="[^"]*text-star/);
   });
 

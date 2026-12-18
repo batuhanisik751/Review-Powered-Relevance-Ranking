@@ -11,7 +11,9 @@ import {
   RATINGS_PER_PLACE_PER_DAY,
   ratingFromBody,
   ratingSummaries,
+  ratingTag,
   recordRating,
+  withVisitorRatings,
 } from "./ratings";
 
 import { rolledBack } from "../../tests/rolled-back";
@@ -67,13 +69,46 @@ describe("recordRating", () => {
     expect([RATINGS_PER_DAY, RATINGS_PER_PLACE_PER_DAY, RATINGS_MAX_ROWS]).toEqual([300, 10, 100_000]);
   });
 
-  it("stores the live key, the stars and the time, and nothing else", async () => {
+  it("stores the live key, the place's source keys, the stars and the time, and nothing else", async () => {
     await rolledBack(seeded, async (db) => {
+      await mergeOsm(db, "node/4241");
       await recordRating(db, { place: PIZZA, stars: 4 });
       const { rows } = await db.query("select * from place_rating");
       expect(rows).toHaveLength(1);
-      expect(Object.keys(rows[0]).sort()).toEqual(["created_at", "id", "place_key", "stars"]);
+      expect(Object.keys(rows[0]).sort()).toEqual(["created_at", "id", "place_key", "source_keys", "stars"]);
       expect(rows[0]).toMatchObject({ place_key: PIZZA, stars: 4 });
+      expect([...rows[0].source_keys].sort()).toEqual(["osm:node/4241", PIZZA]);
+    });
+  });
+
+  it("a rating still counts after a refresh drops the source it was stored under, while another remains", async () => {
+    // Review finding: a place keyed by its Overture record becomes its OSM record's key when a
+    // refresh drops the Overture one; its ratings must come along.
+    await rolledBack(seeded, async (db) => {
+      await mergeOsm(db, "node/4244");
+      await recordRating(db, { place: PIZZA, stars: 4 });
+      const live = (await liveVersion(db))!;
+      await db.query(
+        "delete from place_source where index_version = $1 and source_id = 'overture' and source_place_id = 'seed-pizza'",
+        [live.id],
+      );
+      await db.query("update place set key = 'osm:node/4244' where index_version = $1 and key = $2", [live.id, PIZZA]);
+      expect((await ratingSummaries(db, live.id, ["osm:node/4244"])).get("osm:node/4244")).toEqual({
+        count: 1,
+        average: 4,
+      });
+    });
+  });
+
+  it("a summary that can't be read after saving doesn't undo or hide the save", async () => {
+    // Review finding: a failed read after the insert made the visitor think the rating was lost.
+    await rolledBack(seeded, async (db) => {
+      const flaky = {
+        query: (text: string, params?: unknown[]) =>
+          text.includes("with places as") ? Promise.reject(new Error("read failed")) : db.query(text, params),
+      } as unknown as Pool;
+      expect(await recordRating(flaky, { place: PIZZA, stars: 5 })).toEqual({ key: PIZZA, summary: null });
+      expect(await count(db)).toBe(1);
     });
   });
 
@@ -145,7 +180,8 @@ describe("ratingSummaries", () => {
     await rolledBack(seeded, async (db) => {
       await mergeOsm(db, "node/4243");
       await db.query(
-        `insert into place_rating (place_key, stars) values ('${PIZZA}', 4), ('osm:node/4243', 2), ('osm:node/9', 5)`,
+        `insert into place_rating (place_key, source_keys, stars) values
+           ('${PIZZA}', '{${PIZZA}}', 4), ('osm:node/4243', '{osm:node/4243}', 2), ('osm:node/9', '{osm:node/9}', 5)`,
       );
       const live = (await liveVersion(db))!;
       expect((await ratingSummaries(db, live.id, [PIZZA])).get(PIZZA)).toEqual({ count: 2, average: 3 });
@@ -154,5 +190,36 @@ describe("ratingSummaries", () => {
 
   it("answers for no keys without asking the database", async () => {
     expect((await ratingSummaries({} as Pool, 1, [])).size).toBe(0);
+  });
+});
+
+describe("ratingTag", () => {
+  it("encodes the key, so a comma or space in a Wikivoyage name can't split a list of tags", () => {
+    // Review finding: Vercel carries a page's tags in one comma-separated header.
+    const key = "wikivoyage:Boston/Back Bay#Petit Café, Newbury";
+    expect(ratingTag(key)).toBe(`rating:${encodeURIComponent(key)}`);
+    expect(ratingTag(key)).not.toMatch(/[ ,]/);
+  });
+});
+
+describe("withVisitorRatings", () => {
+  const answer = (keys: string[], indexVersion: number) => ({
+    indexVersion,
+    results: keys.map((key) => ({ key, name: key })),
+  });
+
+  it("gives each result its place's summary, as of the answer", async () => {
+    await rolledBack(seeded, async (db) => {
+      const live = (await liveVersion(db))!;
+      await recordRating(db, { place: PIZZA, stars: 3 });
+      const got = await withVisitorRatings(db, answer([PIZZA], live.id));
+      expect(got.results).toEqual([{ key: PIZZA, name: PIZZA, visitorRating: { count: 1, average: 3 } }]);
+    });
+  });
+
+  it("leaves every result's summary null, rather than failing the answer, when they can't be read", async () => {
+    const broken = { query: () => Promise.reject(new Error("down")) } as unknown as Pool;
+    const got = await withVisitorRatings(broken, answer([PIZZA, "osm:node/1"], 1));
+    expect(got.results.map((r) => r.visitorRating)).toEqual([null, null]);
   });
 });

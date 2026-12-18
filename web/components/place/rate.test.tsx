@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 import { PICK_FIRST, RateThisPlace, RateView, rememberedStars, submitRating } from "./RateThisPlace";
 
 // Rating a place (decision F.25): five radio buttons and a Save button, in words for screen
@@ -50,10 +52,11 @@ describe("RateView", () => {
     expect(out).toMatch(/value="4"[^>]*checked=""|checked=""[^>]*value="4"/);
   });
 
-  it("after saving: Saved. Thank you, and the new summary", () => {
-    const out = view({ chosen: 5, state: { kind: "saved", stars: 5, summary: { count: 4, average: 4.5 } } });
+  it("after saving: Saved. Thank you, and no second summary (the page's own one is refreshed)", () => {
+    // Review finding: the widget's summary and the page's older one disagreed on one screen.
+    const out = view({ chosen: 5, state: { kind: "saved", stars: 5 } });
     expect(text(out)).toContain("Saved. Thank you.");
-    expect(text(out)).toContain("4.5 out of 5 from 4 bostonbites visitors");
+    expect(text(out)).not.toMatch(/out of 5|so far|No ratings/);
     expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Save rating/);
   });
 
@@ -89,22 +92,20 @@ describe("submitRating", () => {
         status: 200,
       });
     });
-    expect(await submitRating("osm:node/1", 4)).toEqual({
-      kind: "saved",
-      stars: 4,
-      summary: { count: 3, average: 4 },
-    });
+    expect(await submitRating("osm:node/1", 4)).toEqual({ kind: "saved", stars: 4 });
     expect(calls).toEqual([{ url: "/api/v1/ratings", body: { place: "osm:node/1", stars: 4 } }]);
     expect(store.get("bostonbites-rated:osm:node/1")).toBe("4");
     expect(rememberedStars("osm:node/1")).toBe(4);
   });
 
-  it("ratings_full says they're paused for today; a network failure says the rating wasn't saved", async () => {
+  it("ratings_full shows the API's own message, which says which limit; a network failure says it wasn't saved", async () => {
+    // Review finding: "paused for today" was wrong when only this place, or the table, was full.
     stubStorage();
+    const full = "This place has had all the ratings it can take today.";
     vi.stubGlobal("fetch", async () =>
-      new Response(JSON.stringify({ error: { code: "ratings_full", message: "x" } }), { status: 503 }),
+      new Response(JSON.stringify({ error: { code: "ratings_full", message: full } }), { status: 503 }),
     );
-    expect(await submitRating("osm:node/1", 3)).toEqual({ kind: "failed", message: "Ratings are paused for today." });
+    expect(await submitRating("osm:node/1", 3)).toEqual({ kind: "failed", message: full });
     vi.stubGlobal("fetch", async () => {
       throw new TypeError("offline");
     });

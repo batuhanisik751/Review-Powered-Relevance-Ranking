@@ -202,5 +202,6 @@ describe("How it works", () => {
       expect(section).toContain(String(w));
     }
     expect(section).toContain("compares places within one search");
+    expect(section).toContain("or first in the only list");
   });
 });

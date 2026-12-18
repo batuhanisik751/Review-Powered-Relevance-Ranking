@@ -51,7 +51,8 @@ export default function HowItWorks() {
           <ul className="list-disc space-y-2 pl-6">
             <li>
               <strong>Description match</strong> (weight {WEIGHTS.rel}): how high the two ways of searching, matching
-              words and matching meaning, ranked the place&apos;s description. 100 means first in both.
+              words and matching meaning, ranked the place&apos;s description. 100 means first in both (or first in the
+              only list, when search matches words only).
             </li>
             <li>
               <strong>Distance</strong> (weight {WEIGHTS.dist} from your location, {WEIGHTS.area.dist} from a neighborhood

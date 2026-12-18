@@ -1,5 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// The place page's rating form refreshes the page through Next's router, which only runs inside
+// the app (components/place/RateThisPlace.tsx).
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { PlaceDetails } from "@/components/place/PlaceDetails";
 import type { PlaceView } from "@/lib/api/place";

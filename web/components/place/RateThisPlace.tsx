@@ -1,12 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
-import type { RatingSummary } from "@/lib/api/ratings";
 import { sendRating } from "@/lib/site/client";
 import { useHydrated } from "@/lib/site/hydrated";
 
-import { RatingSummaryLine, StarShape } from "./Stars";
+import { StarShape } from "./Stars";
 
 // Rating a place (decision F.25). Only the place and the stars are sent. This device keeps a note
 // that it rated the place (localStorage, never sent), so the form shows the rating it gave rather
@@ -15,14 +15,11 @@ import { RatingSummaryLine, StarShape } from "./Stars";
 export type RateState =
   | { kind: "idle" }
   | { kind: "sending"; stars: number }
-  | { kind: "saved"; stars: number; summary: RatingSummary }
+  | { kind: "saved"; stars: number }
   | { kind: "failed"; message: string };
 
 export const PICK_FIRST = "Pick 1 to 5 stars first.";
-const MESSAGES: Partial<Record<string, string>> = {
-  ratings_full: "Ratings are paused for today.",
-  network: "Couldn't reach bostonbites, so your rating wasn't saved.",
-};
+const NETWORK = "Couldn't reach bostonbites, so your rating wasn't saved.";
 const FAILED = "Couldn't save your rating. Try again.";
 const REMEMBER = "bostonbites-rated:";
 
@@ -46,13 +43,17 @@ function remember(place: string, stars: number): void {
   }
 }
 
-/** Send the chosen stars; the state to show after. Nothing is sent without a choice. */
+/** Send the chosen stars; the state to show after. Nothing is sent without a choice. A full day
+ *  shows the API's own message, which says which limit was reached. */
 export async function submitRating(place: string, chosen: number | null): Promise<RateState> {
   if (chosen === null) return { kind: "failed", message: PICK_FIRST };
   const r = await sendRating({ place, stars: chosen });
-  if (!r.ok) return { kind: "failed", message: MESSAGES[r.code] ?? FAILED };
+  if (!r.ok) {
+    if (r.code === "network") return { kind: "failed", message: NETWORK };
+    return { kind: "failed", message: r.code === "ratings_full" ? r.message : FAILED };
+  }
   remember(place, chosen);
-  return { kind: "saved", stars: chosen, summary: r.data.visitorRating };
+  return { kind: "saved", stars: chosen };
 }
 
 type ViewProps = {
@@ -124,7 +125,6 @@ export function RateView({ name, chosen, state, remembered, hydrated, onChoose, 
         <p aria-live="polite" className="min-h-5 text-sm">
           {message}
         </p>
-        {saved && <RatingSummaryLine summary={state.summary} />}
       </form>
       <p className="text-xs text-muted">
         Ratings of {name} come from bostonbites visitors and aren&apos;t verified. Only the place, the stars and the
@@ -136,8 +136,11 @@ export function RateView({ name, chosen, state, remembered, hydrated, onChoose, 
 
 const noSubscribe = () => () => {};
 
-/** Rating a place, on its page. */
+/** Rating a place, on its page. After a save the page is refreshed from the server, whose summary
+ *  the rating has just expired, so its own summary line shows the new count. Going Back to a
+ *  search list may still show that list as it was, until it is loaded again. */
 export function RateThisPlace({ placeKey, name }: { placeKey: string; name: string }) {
+  const router = useRouter();
   const hydrated = useHydrated();
   const remembered = useSyncExternalStore(
     noSubscribe,
@@ -148,7 +151,9 @@ export function RateThisPlace({ placeKey, name }: { placeKey: string; name: stri
   const [state, setState] = useState<RateState>({ kind: "idle" });
   const save = async () => {
     if (chosen !== null) setState({ kind: "sending", stars: chosen });
-    setState(await submitRating(placeKey, chosen));
+    const next = await submitRating(placeKey, chosen);
+    setState(next);
+    if (next.kind === "saved") router.refresh();
   };
   return (
     <RateView

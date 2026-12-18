@@ -48,6 +48,20 @@ async function getPath(encoded: string) {
   return { status: res.status, cache: res.headers.get("cache-control"), location: res.headers.get("location"), body };
 }
 
+describe("place answer's visitor rating", () => {
+  it("a ratings read that fails leaves the place answer whole, with visitorRating null", async () => {
+    // Review finding: one failed read (or a deploy before migration 0008) made every place a 500.
+    state.db = {
+      query: (text: string, params?: unknown[]) =>
+        text.includes("place_rating") ? Promise.reject(new Error("no table")) : seeded.query(text, params),
+    } as unknown as Pool;
+    const a = await getPath("overture:seed-pizza");
+    expect(a.status).toBe(200);
+    expect(a.body.name).toBe("Slice Theory Pizza");
+    expect(a.body.visitorRating).toBeNull();
+  });
+});
+
 describe("place", () => {
   it("a place by its key", async () => {
     const view = await place(seeded, "overture:seed-pizza");

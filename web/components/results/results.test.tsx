@@ -104,7 +104,7 @@ describe("ResultCard rating (decision F.25)", () => {
     const out = html(
       <ResultCard scoring={SCORING} rating={{ count: 12, average: 4.25 }} result={RESULT} rank={1} asked={[]} q="pizza" />,
     );
-    expect(text(out)).toContain("4.3 out of 5 from 12 bostonbites visitors");
+    expect(text(out)).toContain("4.3 out of 5 from 12 ratings by bostonbites visitors");
   });
 
   it("says when nobody has rated the place yet", () => {

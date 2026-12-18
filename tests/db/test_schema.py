@@ -48,9 +48,10 @@ def test_only_one_live_index_version(fresh_db_url):
             )
 
 
-def test_place_rating_keeps_only_the_place_the_stars_and_the_time(fresh_db_url):
+def test_place_rating_keeps_only_the_place_its_source_keys_the_stars_and_the_time(fresh_db_url):
     # Nothing about the person rating: no location, IP address, cookie or user agent
-    # (decision F.25).
+    # (decision F.25). The place's source keys let a rating survive a refresh that drops
+    # the source whose key is place_key, while another of its sources remains.
     with connect(fresh_db_url, autocommit=True) as conn:
         migrate(conn)
         columns = {
@@ -60,17 +61,18 @@ def test_place_rating_keeps_only_the_place_the_stars_and_the_time(fresh_db_url):
                 "where table_name = 'place_rating'"
             )
         }
-        assert columns == {"id", "created_at", "place_key", "stars"}
+        assert columns == {"id", "created_at", "place_key", "source_keys", "stars"}
 
 
 @pytest.mark.parametrize("stars", [0, 6, -1])
 def test_place_rating_takes_1_to_5_stars_only(fresh_db_url, stars):
     with connect(fresh_db_url, autocommit=True) as conn:
         migrate(conn)
-        conn.execute("insert into place_rating (place_key, stars) values ('osm:node/1', 5)")
+        insert = "insert into place_rating (place_key, source_keys, stars) values (%s, %s, %s)"
+        conn.execute(insert, ("osm:node/1", ["osm:node/1"], 5))
         with pytest.raises(psycopg.errors.CheckViolation):
-            conn.execute(
-                "insert into place_rating (place_key, stars) values ('osm:node/1', %s)", (stars,)
-            )
+            conn.execute(insert, ("osm:node/1", ["osm:node/1"], stars))
         with pytest.raises(psycopg.errors.CheckViolation):
-            conn.execute("insert into place_rating (place_key, stars) values ('', 3)")
+            conn.execute(insert, ("", [""], 3))
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(insert, ("osm:node/1", [], 3))

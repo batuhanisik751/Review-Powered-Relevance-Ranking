@@ -17,6 +17,10 @@ const state = vi.hoisted(() => ({
   db: null as Pool | null,
   embed: undefined as undefined | ((text: string, model: string) => Promise<Float32Array>),
 }));
+vi.mock("@/lib/db", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/db")>();
+  return { ...real, getPool: () => state.db ?? real.getPool() };
+});
 vi.mock("@/lib/search/search", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/search/search")>();
   return {
@@ -204,6 +208,15 @@ describe("GET /api/v1/search", () => {
     expect(body).not.toHaveProperty("notices");
     expect(body).not.toHaveProperty("reason");
   }, 30_000);
+
+  it("each result carries its visitors' rating summary, by GET and by POST (decision F.25)", async () => {
+    // So the "Use my location" list needs no second request naming the places near the visitor.
+    for (const a of [await get("q=slice+pizza"), await post({ q: "slice pizza", lat: 42.36, lon: -71.06 })]) {
+      expect(a.status).toBe(200);
+      expect(a.body.results.length).toBeGreaterThan(0);
+      for (const r of a.body.results) expect(r.visitorRating).toEqual({ count: 0, average: null });
+    }
+  });
 
   it("each result carries the token a vote on it needs", async () => {
     const { body } = await get("q=%20pizza");

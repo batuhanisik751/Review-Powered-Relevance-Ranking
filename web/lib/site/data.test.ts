@@ -112,7 +112,9 @@ describe("loadSearch", () => {
 describe("loadRatings", () => {
   it("gives each key's summary in the live version", async () => {
     await rolledBack(seeded, async (db) => {
-      await db.query("insert into place_rating (place_key, stars) values ('overture:seed-pizza', 4)");
+      await db.query(
+        "insert into place_rating (place_key, source_keys, stars) values ('overture:seed-pizza', '{overture:seed-pizza}', 4)",
+      );
       expect(await loadRatings(["overture:seed-pizza", "osm:node/1"], { db })).toEqual({
         "overture:seed-pizza": { count: 1, average: 4 },
         "osm:node/1": { count: 0, average: null },

@@ -2,8 +2,10 @@ import type { NextRequest } from "next/server";
 
 import { CDN_FIVE_MIN, CDN_HOUR, NO_STORE } from "@/lib/api/cache";
 import { apiJson, errorResponse, otherMethods } from "@/lib/api/errors";
+import { withVisitorRatings } from "@/lib/api/ratings";
 import { readJson, searchFromBody, searchFromQuery } from "@/lib/api/schemas";
 import { withVoteTokens } from "@/lib/api/vote";
+import { getPool } from "@/lib/db";
 import { search } from "@/lib/search/search";
 import type { SearchResponse } from "@/lib/search/types";
 
@@ -25,7 +27,7 @@ function cacheFor(res: SearchResponse): string {
 export async function GET(request: NextRequest): Promise<Response> {
   try {
     const res = await search(searchFromQuery(request.nextUrl.searchParams, evalMode()));
-    return apiJson(withVoteTokens(res), { cache: cacheFor(res) });
+    return apiJson(await withVisitorRatings(getPool(), withVoteTokens(res)), { cache: cacheFor(res) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -33,7 +35,10 @@ export async function GET(request: NextRequest): Promise<Response> {
 
 export async function POST(request: NextRequest): Promise<Response> {
   try {
-    return apiJson(withVoteTokens(await search(searchFromBody(await readJson(request), evalMode()))));
+    const res = await search(searchFromBody(await readJson(request), evalMode()));
+    // Each result's visitor rating comes with the answer (decision F.25), so the browser needn't
+    // ask again with a URL naming the places near the visitor.
+    return apiJson(await withVisitorRatings(getPool(), withVoteTokens(res)));
   } catch (err) {
     return errorResponse(err);
   }

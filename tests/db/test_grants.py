@@ -80,7 +80,11 @@ def test_site_role_can_count_searches_and_nothing_more(conn):
 
 def test_site_role_can_add_and_read_ratings_but_not_change_them(conn):
     grant_site(conn, ROLE)
-    as_site(conn, "insert into place_rating (place_key, stars) values ('osm:node/1', 4)")
+    as_site(
+        conn,
+        "insert into place_rating (place_key, source_keys, stars) "
+        "values ('osm:node/1', '{osm:node/1}', 4)",
+    )
     assert as_site(conn, "select stars from place_rating") == [(4,)]
     for statement in (
         "update place_rating set stars = 5",

@@ -34,16 +34,24 @@ export async function cachedPlace(segments: string[]): Promise<PlaceState> {
 }
 
 /**
- * Visitor rating summaries for these places (decision F.25), kept for an hour under one tag per
- * place, which a new rating on it expires at once (app/api/v1/ratings/route.ts), so the place
- * page and any search page listing it show the new count on their next view. Null when they
- * can't be read, kept for minutes.
+ * How long rating summaries are kept (seconds). Next's own cache tracks tags on each server
+ * separately (the shipped 16.5.1 docs, "Distributed Tag Coordination"), so a rating's expired tag
+ * reaches only the server that took it; others catch up once this runs out: re-read in the
+ * background after a minute, and never served more than five minutes old.
+ */
+export const RATINGS_CACHE_LIFE = { stale: 30, revalidate: 60, expire: 300 };
+
+/**
+ * Visitor rating summaries for these places (decision F.25), under one tag per place, which a new
+ * rating on it expires at once on the server that took it (app/api/v1/ratings/route.ts); others
+ * show it within about a minute (RATINGS_CACHE_LIFE). Null when they can't be read, kept for
+ * minutes.
  */
 export async function cachedRatings(keys: string[]): Promise<Record<string, RatingSummary> | null> {
   "use cache";
   cacheTag("live-version", ...keys.map(ratingTag));
   const ratings = await loadRatings(keys);
-  if (ratings) cacheLife("hours");
+  if (ratings) cacheLife(RATINGS_CACHE_LIFE);
   else cacheLife("minutes");
   return ratings;
 }

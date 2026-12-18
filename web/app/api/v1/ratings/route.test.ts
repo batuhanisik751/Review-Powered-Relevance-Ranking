@@ -8,8 +8,8 @@ import { rolledBack } from "../../../../tests/rolled-back";
 
 import { GET, POST, PUT } from "./route";
 
-// POST /api/v1/ratings rates a place; GET reads summaries (decision F.25). Every test runs in a
-// rolled-back transaction, so no rating outlives it.
+// POST /api/v1/ratings rates a place (decision F.25). Every test runs in a rolled-back
+// transaction, so no rating outlives it.
 
 const state = vi.hoisted(() => ({ db: undefined as Pool | undefined }));
 vi.mock("@/lib/db", async (importOriginal) => {
@@ -46,11 +46,6 @@ async function rate(body: unknown) {
   return { status: res.status, cache: res.headers.get("cache-control"), body: await res.json() };
 }
 
-async function read(query: string) {
-  const res = await GET(new NextRequest(`http://localhost/api/v1/ratings?${query}`));
-  return { status: res.status, cache: res.headers.get("cache-control"), body: await res.json() };
-}
-
 /** Runs fn with the routes reading and writing inside one rolled-back transaction. */
 async function inTransaction(fn: (db: Pool) => Promise<void>) {
   await rolledBack(seeded, async (db) => {
@@ -76,7 +71,7 @@ describe("POST /api/v1/ratings", () => {
   it("expires the place's rating tag at once, so pages showing it recompute their summary", async () => {
     await inTransaction(async () => {
       await rate({ place: PIZZA, stars: 5 });
-      expect(cache.revalidateTag).toHaveBeenCalledWith(`rating:${PIZZA}`, { expire: 0 });
+      expect(cache.revalidateTag).toHaveBeenCalledWith(`rating:${encodeURIComponent(PIZZA)}`, { expire: 0 });
     });
   });
 
@@ -84,7 +79,7 @@ describe("POST /api/v1/ratings", () => {
     await inTransaction(async (db) => {
       expect((await rate({ place: PIZZA, stars: 3, lat: 42.36, lon: -71.06, note: "hi" })).status).toBe(200);
       const { rows } = await db.query("select * from place_rating");
-      expect(Object.keys(rows[0]).sort()).toEqual(["created_at", "id", "place_key", "stars"]);
+      expect(Object.keys(rows[0]).sort()).toEqual(["created_at", "id", "place_key", "source_keys", "stars"]);
     });
   });
 
@@ -99,29 +94,23 @@ describe("POST /api/v1/ratings", () => {
     });
   });
 
-  it("other methods are 405", async () => {
-    expect((await PUT()).status).toBe(405);
-  });
-});
-
-describe("GET /api/v1/ratings", () => {
-  it("answers each place's summary, cached by the CDN for a minute", async () => {
-    await inTransaction(async () => {
-      await rate({ place: PIZZA, stars: 2 });
-      const a = await read(`place=${encodeURIComponent(PIZZA)}&place=${encodeURIComponent("osm:node/1")}`);
+  it("answers 200 with no summary, and still expires the tag, when the summary can't be read after saving", async () => {
+    await inTransaction(async (db) => {
+      state.db = {
+        query: (text: string, params?: unknown[]) =>
+          text.includes("with places as") ? Promise.reject(new Error("read failed")) : db.query(text, params),
+      } as unknown as Pool;
+      const a = await rate({ place: PIZZA, stars: 4 });
       expect(a.status).toBe(200);
-      expect(a.cache).toBe("public, s-maxage=60");
-      expect(a.body).toEqual({
-        ratings: { [PIZZA]: { count: 1, average: 2 }, "osm:node/1": { count: 0, average: null } },
-      });
+      expect(a.body).toEqual({ place: PIZZA, visitorRating: null });
+      expect(cache.revalidateTag).toHaveBeenCalledWith(`rating:${encodeURIComponent(PIZZA)}`, { expire: 0 });
     });
   });
 
-  it("takes 1 to 20 places and no other parameter", async () => {
-    expect((await read("")).status).toBe(422);
-    const many = Array.from({ length: 21 }, (_, i) => `place=osm:node/${i}`).join("&");
-    expect((await read(many)).status).toBe(422);
-    expect((await read(`place=${PIZZA}&q=pizza`)).body.error.code).toBe("validation_failed");
-    expect((await read("place=")).status).toBe(422);
+  it("other methods are 405, GET included: summaries come with places and searches", async () => {
+    // Review finding: a GET listing the places near a visitor would put a sign of their location
+    // in a URL, where Vercel's request log keeps it (decisions 6.2 and 6.3).
+    expect((await PUT()).status).toBe(405);
+    expect((await GET()).status).toBe(405);
   });
 });
