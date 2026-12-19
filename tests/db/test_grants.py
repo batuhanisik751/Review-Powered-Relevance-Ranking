@@ -1,4 +1,5 @@
-"""The website's database role: reads every table, adds votes, counts searches, nothing else."""
+"""The website's database role: reads every table, adds votes and ratings, counts searches,
+nothing else."""
 
 import pytest
 from psycopg import errors, sql
@@ -134,7 +135,8 @@ def test_grant_site_and_size_commands(conn, fresh_db_url, monkeypatch, capsys):
 
     monkeypatch.setenv("DATABASE_URL", fresh_db_url)
     assert main(["db", "grant-site", ROLE]) == 0
-    assert f"granted {ROLE}" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"granted {ROLE}" in out and "adds votes and ratings" in out
     assert main(["db", "size"]) == 0
     out = capsys.readouterr().out
     assert " MB" in out and "postgresql://" not in out
