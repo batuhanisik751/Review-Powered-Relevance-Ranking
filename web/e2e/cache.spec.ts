@@ -6,14 +6,14 @@ import { Pool } from "pg";
 import { e2eDatabaseUrl } from "./db.mjs";
 import { deployedTarget } from "./deployed";
 
-// Pages served without running a function (docs/PLAN.md 9.0): home, About and How search
-// works come from the build, and a place page from the cache after its first visit. Under
+// Pages served without running a function (docs/PLAN.md 9.0): home, About, How search
+// works, Saved places and the shared list page come from the build, and a place page from the cache after its first visit. Under
 // `next start` the answer says so in x-nextjs-cache; production's check reads Vercel's own
 // header (docs/RUNBOOK.md).
 
 test.skip(!!deployedTarget(), "local only: Vercel reports its cache in x-vercel-cache");
 
-for (const path of ["/", "/about", "/how-it-works"]) {
+for (const path of ["/", "/about", "/how-it-works", "/saved", "/list"]) {
   test(`${path} comes from the build`, async ({ request }) => {
     const res = await request.get(path);
     expect(res.status()).toBe(200);

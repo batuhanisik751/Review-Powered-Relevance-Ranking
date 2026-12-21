@@ -20,6 +20,8 @@ const PAGES = [
   ["place", ""], // from placePath: the seed's awkward key locally, a real place when deployed
   ["how it works", "/how-it-works"],
   ["about", "/about"],
+  ["saved, empty", "/saved"],
+  ["shared list, no list", "/list"],
   ["404", "/nowhere"],
 ] as const;
 const WIDTHS = [

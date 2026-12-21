@@ -18,8 +18,8 @@ export default function SavedPage() {
       <div className="max-w-3xl space-y-4">
         <h1 className="text-3xl leading-tight sm:text-4xl">Saved places</h1>
         <p className="text-muted">
-          Kept in this browser only: bostonbites never gets your lists, and clearing this browser&apos;s data erases
-          them.
+          Kept in this browser, not by bostonbites, so they aren&apos;t on your other devices, and clearing this
+          browser&apos;s data erases them.
         </p>
         <noscript>
           <p>Saving places needs JavaScript, which is off in this browser.</p>

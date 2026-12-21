@@ -72,8 +72,8 @@ describe("the Saved page", () => {
   it("says the lists stay in this browser, and what to do without scripts", () => {
     const out = html(<SavedPage />);
     expect(out).toMatch(/<h1[^>]*>Saved places<\/h1>/);
-    expect(text(out)).toContain("Kept in this browser only");
-    expect(text(out)).toContain("bostonbites never gets your lists");
+    expect(text(out)).toContain("Kept in this browser, not by bostonbites");
+    expect(text(out)).toContain("clearing this browser's data erases them");
     expect(out).toMatch(/<noscript>.*JavaScript.*<\/noscript>/);
   });
 

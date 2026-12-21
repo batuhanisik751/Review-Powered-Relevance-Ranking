@@ -155,6 +155,17 @@ describe("About on ratings (decision F.25)", () => {
   });
 });
 
+describe("About on saved places (decisions F.26 and F.27)", () => {
+  it("says where the lists are kept, and what a shared link does and doesn't tell the site", () => {
+    const text = html(<About />)
+      .replace(/<[^>]+>/g, "")
+      .replace(/&#x27;/g, "'");
+    expect(text).toContain("Your saved places stay in your browser");
+    expect(text).toContain("A shared list is in the link itself");
+    expect(text).toContain("which it answers and doesn't store");
+  });
+});
+
 describe("How it works intro", () => {
   it("says the test searches were graded by a written rubric, as its limits say, not by a person", () => {
     const text = html(<HowItWorks />).replace(/<[^>]+>/g, "");

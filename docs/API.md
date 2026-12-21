@@ -124,6 +124,10 @@ For `/api/v1/places/overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735`, run against 
 
 `region` and `country` are null in index versions built before 2026-12-15; later builds fill them from the city ("Massachusetts", "US"; decision F.8).
 
+### Several places at once
+
+`POST /api/v1/places` with `{"keys": ["<place key>", ...]}` (1 to 30, each once; repeats count once) answers `{"places": [...], "missing": [...]}`, never cached. It is what a shared list opens with (decision F.27). `places` has each place once, in the order asked: `key`, `name`, `categories`, `address` and `visitorRating`. A key that was merged into another place gives that place, with its own key. `missing` has the keys that name no place of the live index. It's a `POST` though it only reads, because the keys are someone's list and a URL would put them in the request log; other methods get 405. Nothing about the request is stored.
+
 ## Cities, health and metrics
 
 - `GET /api/v1/cities`: `{"cities": [...]}`, each with `slug`, `name`, `coverage` (what search covers, to show as it is: "the Boston area: Boston and parts of the towns around it", since the city's box takes in parts of Cambridge, Somerville, Brookline, Quincy and other towns), `region`, `country`, `center` (`lat`, `lon`), `bbox` (`minLon`, `minLat`, `maxLon`, `maxLat`) and `dataAsOf`.
@@ -230,6 +234,7 @@ Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /sea
 - A location is used for its one request. It only ever arrives in a POST body. It is never put in a URL, a redirect, a log line, a cache or the database. Distances are worked out in the app; a radius search asks the database for places in a box rounded out to 0.01° (about 1 km), never the exact point, and stores nothing.
 - The API logs nothing about a search. A 500, a `db_unavailable` or a search that fell back to keywords (`lexical_only`) logs one line: the error's name and message, or for a database error its SQLSTATE only, since the message could quote a value.
 - Vercel keeps its own request log for an hour on the free plan, with each request's path, its search parameters and the browser name (decision 6.2). So a search's words are there for an hour; a location is not, unless a client puts one in a URL, which the API refuses.
+- Saved places are kept in the visitor's browser and never sent (decision F.26). A shared list is in its link after the `#`, which browsers don't send; opening one sends its keys in a `POST` body.
 - Nothing about searches is stored in the database, except the feedback a visitor chooses to send. A rating stores the place, the stars and the time, nothing about the person. Search answers carry their results' ratings, so a list shown with a location never needs a second request naming the places in it.
 
 ## Eval mode
