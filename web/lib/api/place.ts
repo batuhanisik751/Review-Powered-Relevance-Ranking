@@ -1,17 +1,16 @@
 import type { Pool } from "pg";
 
 import { liveVersion } from "@/lib/db";
-import { encodeKeyPath } from "@/lib/keys";
+import { encodeKeyPath, isPlaceKey, MAX_KEY_CHARS } from "@/lib/keys";
 import { attributionFor } from "@/lib/search/attribution";
 import { IndexNotReady } from "@/lib/search/errors";
 import type { Attribution } from "@/lib/search/types";
 
 import { ApiError } from "./errors";
 
-export const MAX_KEY_CHARS = 200;
+export { isPlaceKey, MAX_KEY_CHARS };
 export const MAX_EVIDENCE = 20;
 const PREFIX = "/api/v1/places/";
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
 export type PlaceView = {
   key: string;
@@ -33,11 +32,6 @@ export type PlaceView = {
   evidence: { chunkId: number; kind: string; text: string; attribution: Attribution | null }[];
   indexVersion: number;
 };
-
-/** A key as places have them: 1 to MAX_KEY_CHARS characters, none of them control characters. */
-export function isPlaceKey(key: string): boolean {
-  return key.length > 0 && [...key].length <= MAX_KEY_CHARS && !CONTROL.test(key);
-}
 
 /** The API path for a place key. */
 export function placePath(key: string): string {

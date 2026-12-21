@@ -150,10 +150,10 @@ export async function ratingSummaries(db: Pool, version: number, keys: string[])
  * so a list the browser renders itself needs no second request naming the places near the
  * visitor. Never fails the answer: when the summaries can't be read, each is null.
  */
-export async function withVisitorRatings<R extends { key: string }, T extends { indexVersion: number; results: R[] }>(
+export async function withVisitorRatings<T extends { indexVersion: number; results: { key: string }[] }>(
   db: Pool,
   res: T,
-): Promise<Omit<T, "results"> & { results: (R & { visitorRating: RatingSummary | null })[] }> {
+): Promise<Omit<T, "results"> & { results: (T["results"][number] & { visitorRating: RatingSummary | null })[] }> {
   let summaries: Map<string, RatingSummary> | null = null;
   try {
     summaries = await ratingSummaries(
