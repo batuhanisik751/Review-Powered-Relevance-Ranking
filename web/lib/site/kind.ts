@@ -69,8 +69,8 @@ const BY_CATEGORY: Record<string, Kind> = {
 /** The first category that names a kind decides it (Overture lists the main one first). */
 export function kindOf(categories: string[]): Kind {
   for (const c of categories) {
-    const kind = BY_CATEGORY[c];
-    if (kind) return kind;
+    // Its own names only: "constructor" is on every object, and saved places can hold any word.
+    if (Object.hasOwn(BY_CATEGORY, c)) return BY_CATEGORY[c];
   }
   return "restaurant";
 }

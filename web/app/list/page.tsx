@@ -24,7 +24,10 @@ export default function ListPage() {
           <p>Opening a shared list needs JavaScript, which is off in this browser.</p>
         </noscript>
       </div>
-      <SharedList />
+      {/* Room for the lists, so the footer starts below them and doesn't jump when they show. */}
+      <div className="min-h-[60vh]">
+        <SharedList />
+      </div>
     </div>
   );
 }

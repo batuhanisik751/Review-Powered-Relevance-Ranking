@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { KINDS, kindOf } from "./kind";
 import {
   MAX_SAVED,
   parseSaved,
@@ -69,11 +70,19 @@ describe("parseSaved", () => {
         { ...entry(6, "want", 20), categories: "cafe" },
         { ...entry(7, "want", 20), at: "yesterday" },
         { ...entry(8, "want", 20), address: 8 },
+        { ...entry(9, "want", 20), key: "x".repeat(201) },
+        { ...entry(10, "want", 20), key: "osm:node/\ud800" }, // half a character: no link can hold it
         null,
         "x",
       ],
     });
     expect(parseSaved(raw).map((p) => p.key)).toEqual(["osm:node/2", "osm:node/1"]);
+  });
+
+  it("takes any words as categories without breaking the picture tile", () => {
+    // Review finding: "constructor" is a name every plain object has, so it named no kind and broke
+    // the page until the browser's data was cleared.
+    for (const c of ["constructor", "toString", "__proto__"]) expect(KINDS[kindOf([c])]).toBe(KINDS.restaurant);
   });
 
   it("keeps one entry per place, the newest", () => {

@@ -27,7 +27,9 @@ export const PROBLEMS: Record<Exclude<SaveOutcome, "saved">, string> = {
 
 type ViewProps = {
   name: string;
-  list: SavedList | null | undefined; // the list the place is in; undefined until the page knows
+  // The list the place is in; undefined until scripts run and the page knows. Until then the
+  // buttons keep their space, unseen, since pressing one would do nothing.
+  list: SavedList | null | undefined;
   problem: Exclude<SaveOutcome, "saved"> | null;
   onPress: (list: SavedList) => void;
 };
@@ -44,7 +46,7 @@ export function SaveButtonsView({ name, list, problem, onPress }: ViewProps) {
           aria-pressed={list === undefined ? undefined : list === l}
           aria-label={`${LIST_NAMES[l]}: ${name}`}
           onClick={() => onPress(l)}
-          className="js-only inline-flex items-center gap-1 rounded border border-field px-2 py-0.5 text-xs text-ink hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-page"
+          className={`js-only ${list === undefined ? "invisible " : ""}inline-flex items-center gap-1 rounded border border-field px-2 py-0.5 text-xs text-ink hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-page`}
         >
           <TablerIcon name={icon} size={14} />
           {LIST_NAMES[l]}

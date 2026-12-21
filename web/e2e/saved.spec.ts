@@ -111,6 +111,39 @@ test("a list shared as a link opens for a friend, who can add it all", async ({ 
   await friend.close();
 });
 
+const LINK = "/list#want=overture%3Ae2e-01&overture%3Ae2e-02";
+
+test("the skip link leaves a shared list on the page, and in the address", async ({ page }) => {
+  await page.goto(LINK);
+  await expect(page.getByRole("heading", { name: "2 places to try" })).toBeVisible();
+  await page.getByRole("link", { name: "Skip to results and content" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+  await expect(page.getByRole("heading", { name: "2 places to try" })).toBeVisible();
+  await expect(page).toHaveURL(/\/list#want=overture%3Ae2e-01&overture%3Ae2e-02$/);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "2 places to try" })).toBeVisible();
+});
+
+test("a shared list that can't be read is read out, tried again by keyboard, and asked for once", async ({ page }) => {
+  let asked = 0;
+  await page.route("**/api/v1/places", (route) => (++asked === 1 ? route.abort() : route.fallback()));
+  await page.goto(LINK);
+  const spoken = page.locator("[data-announcer]");
+  await expect(spoken).toHaveText(/Couldn't reach bostonbites/);
+  await page.getByRole("button", { name: "Try again" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "2 places to try" })).toBeFocused();
+  await expect(spoken).toHaveText("2 places to try");
+  // Back from a place shows the list it had, without asking again.
+  await page.getByRole("link", { name: NAME, exact: true }).click();
+  await expect(page).toHaveURL(/\/place\//);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "2 places to try" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(asked).toBe(2);
+});
+
 test("a broken link and a broken store say so instead of breaking the page", async ({ page }) => {
   await page.goto("/list#want=%E0%A4%A");
   await expect(page.getByText("This link has no places in it.")).toBeVisible();
@@ -119,6 +152,11 @@ test("a broken link and a broken store say so instead of breaking the page", asy
   await page.evaluate(() => localStorage.setItem("bostonbites-saved", '{"v":1,"places":[{"key":7},null]}'));
   await page.goto("/saved");
   await expect(page.getByText("You haven't saved any places yet.")).toBeVisible();
+  const odd = { key: "osm:node/1", name: "Odd", categories: ["constructor"], address: null, list: "want", at: 1 };
+  const half = { ...odd, key: "osm:node/\ud800" };
+  await page.evaluate((v) => localStorage.setItem("bostonbites-saved", v), JSON.stringify({ v: 1, places: [odd, half] }));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Want to try (1)" })).toBeVisible();
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

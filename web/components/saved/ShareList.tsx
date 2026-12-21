@@ -38,8 +38,8 @@ type ViewProps = {
 };
 
 export function ShareListView({ listName, state, url, shared, total, onShare }: ViewProps) {
-  const some = shared < total ? ` It holds your newest ${shared} of ${total}.` : "";
-  const who = `Anyone who has it can see ${shared === 1 ? "this 1 place" : `these ${shared} places`}.${some}`;
+  const seen = shared < total ? `those ${shared} places` : shared === 1 ? "this 1 place" : `these ${shared} places`;
+  const who = `Anyone who has it can see ${seen}.`;
   return (
     <div className="space-y-2 text-sm">
       <button
@@ -51,6 +51,11 @@ export function ShareListView({ listName, state, url, shared, total, onShare }: 
         <TablerIcon name="share" size={16} />
         Share this list
       </button>
+      {shared < total && (
+        <p className="text-muted">
+          A link holds your newest {shared} of these {total} places.
+        </p>
+      )}
       <p role="status" className={state === "copied" || state === "manual" ? "" : "sr-only"}>
         {state === "copied" && `Link copied. ${who}`}
         {state === "manual" && `Copy this link to share it. ${who}`}

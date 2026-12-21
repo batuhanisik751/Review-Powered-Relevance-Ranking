@@ -3,6 +3,8 @@
 // them asks the site for nothing. Whatever comes out of storage may be old, broken or edited by
 // hand, so it is checked entry by entry. The hook is in use-saved.ts.
 
+import { isPlaceKey } from "@/lib/keys";
+
 export type SavedList = "want" | "been";
 export const LIST_NAMES: Record<SavedList, string> = { want: "Want to try", been: "Been" };
 
@@ -25,7 +27,7 @@ const isText = (v: unknown): v is string => typeof v === "string" && v.length > 
 function toSaved(v: unknown): SavedPlace | null {
   if (typeof v !== "object" || v === null) return null;
   const { key, name, categories, address, list, at } = v as Record<string, unknown>;
-  if (!isText(key) || !isText(name)) return null;
+  if (!isText(key) || !isPlaceKey(key) || !isText(name)) return null;
   if (!Array.isArray(categories) || !categories.every((c) => typeof c === "string")) return null;
   if (address !== null && typeof address !== "string") return null;
   if (list !== "want" && list !== "been") return null;

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { bypassSiteOnly, deployedTarget } from "./deployed";
 import { TWO_PAGE_QUERY } from "./fixtures";
@@ -11,7 +11,8 @@ test.beforeEach(async ({ context }) => {
 
 type Shifts = { __shift: number };
 
-test("the results don't move when the page's scripts load", async ({ page }) => {
+/** The layout shift, as Lighthouse's CLS counts it, of a page whose scripts come late. */
+async function shiftOf(page: Page, path: string, ready: Locator): Promise<number> {
   // Adds up every layout shift the visitor didn't cause, as Lighthouse's CLS does.
   await page.addInitScript(() => {
     const w = window as unknown as Shifts;
@@ -28,13 +29,27 @@ test("the results don't move when the page's scripts load", async ({ page }) => 
     await new Promise((resolve) => setTimeout(resolve, 700));
     await route.fallback();
   });
-  await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
-  await expect(page.getByRole("button", { name: "Use my location" })).toBeVisible();
-  const shift = await page.evaluate(
+  await page.goto(path);
+  await expect(ready).toBeVisible();
+  return page.evaluate(
     () =>
       new Promise<number>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve((window as unknown as Shifts).__shift))),
       ),
   );
-  expect(shift).toBeLessThan(0.01);
+}
+
+test("the results don't move when the page's scripts load", async ({ page }) => {
+  const ready = page.getByRole("button", { name: "Use my location" });
+  expect(await shiftOf(page, `/search?q=${TWO_PAGE_QUERY}`, ready)).toBeLessThan(0.01);
+});
+
+test("nothing moves when the saved lists show", async ({ page }) => {
+  await page.addInitScript(() => {
+    const place = (n: number) => ({ key: `osm:node/${n}`, name: `Place ${n}`, categories: ["cafe"], address: "1 Main St" });
+    const places = [1, 2, 3, 4, 5].map((n) => ({ ...place(n), list: "want", at: n }));
+    localStorage.setItem("bostonbites-saved", JSON.stringify({ v: 1, places }));
+  });
+  const ready = page.getByRole("heading", { name: "Want to try (5)" });
+  expect(await shiftOf(page, "/saved", ready)).toBeLessThan(0.01);
 });

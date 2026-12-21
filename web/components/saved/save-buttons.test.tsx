@@ -25,10 +25,12 @@ describe("SaveButtonsView", () => {
     expect(pressed(view({ list: "been" }))).toEqual(["false", "true"]);
   });
 
-  it("says nothing about its state until the page knows, and takes no space without scripts", () => {
+  it("keeps its space but stays out of sight until it works, and takes none without scripts", () => {
+    // Review finding: a press before scripts loaded did nothing, and saved places looked unsaved.
     const out = view({ list: undefined });
     expect(out).not.toMatch(/ aria-pressed="/);
-    expect(out.match(/<button[^>]*class="js-only /g)).toHaveLength(2);
+    expect(out.match(/<button[^>]*class="js-only invisible /g)).toHaveLength(2);
+    expect(view()).not.toContain("invisible");
   });
 
   it("says why a place wasn't saved, in a live region", () => {

@@ -25,7 +25,10 @@ export default function SavedPage() {
           <p>Saving places needs JavaScript, which is off in this browser.</p>
         </noscript>
       </div>
-      <SavedLists />
+      {/* Room for the lists, so the footer starts below them and doesn't jump when they show. */}
+      <div className="min-h-[60vh]">
+        <SavedLists />
+      </div>
     </div>
   );
 }

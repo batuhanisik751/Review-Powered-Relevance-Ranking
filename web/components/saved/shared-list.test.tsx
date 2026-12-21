@@ -6,7 +6,7 @@ import type { ListedPlace } from "@/lib/api/places";
 
 import { SavedListsView } from "./SavedLists";
 import { shareLink, ShareListView } from "./ShareList";
-import { SharedList, SharedListView } from "./SharedList";
+import { SharedList, SharedListView, spoken } from "./SharedList";
 
 // Sharing a list and opening one (decision F.27).
 
@@ -77,8 +77,12 @@ describe("ShareListView", () => {
     expect(text(view({ state: "copied", shared: 1, total: 1 }))).toContain("can see this 1 place.");
   });
 
-  it("says when the link holds only the newest places", () => {
-    expect(text(view({ state: "copied", shared: 30, total: 42 }))).toContain("It holds your newest 30 of 42.");
+  it("says before sharing when the link will hold only the newest places", () => {
+    // Review finding: with a phone's share sheet nobody was told the rest were left out.
+    for (const state of ["idle", "shared", "copied"] as const) {
+      expect(text(view({ state, shared: 30, total: 42 }))).toContain("A link holds your newest 30 of these 42 places.");
+    }
+    expect(text(view())).not.toContain("newest");
   });
 
   it("shows the link in a field to copy by hand", () => {
@@ -94,7 +98,7 @@ describe("ShareListView", () => {
 
 describe("SharedListView", () => {
   const view = (over: Partial<React.ComponentProps<typeof SharedListView>> = {}) =>
-    html(<SharedListView state={{ kind: "ready", list: "want", places: [PLACE], missing: 0 }} added={null} onAddAll={noop} onRetry={noop} {...over} />);
+    html(<SharedListView state={{ kind: "ready", list: "want", places: [PLACE], missing: 0 }} added={null} retrying={false} onAddAll={noop} onRetry={noop} {...over} />);
 
   it("shows each place with its rating and the save buttons, and a button to add them all", () => {
     const out = view();
@@ -135,9 +139,24 @@ describe("SharedListView", () => {
 
   it("says when a link has no list in it, and offers another try when the places can't be read", () => {
     expect(text(view({ state: { kind: "none" } }))).toContain("This link has no places in it.");
-    const failed = view({ state: { kind: "failed", message: "Couldn't reach bostonbites." } });
-    expect(failed).toMatch(/role="alert"/);
-    expect(failed).toMatch(/<button[^>]*>Try again<\/button>/);
+    const failed = { kind: "failed", message: "Couldn't reach bostonbites." } as const;
+    expect(text(view({ state: failed }))).toContain("Couldn't reach bostonbites.");
+    expect(view({ state: failed })).toMatch(/<button[^>]*aria-disabled="false"[^>]*>Try again<\/button>/);
+  });
+
+  it("keeps the button in place while it tries again, so focus isn't lost", () => {
+    const failed = { kind: "failed", message: "Couldn't reach bostonbites." } as const;
+    expect(view({ state: failed, retrying: true })).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Trying again…<\/button>/);
+  });
+
+  it("has words to read out for each outcome, and none while waiting", () => {
+    expect(spoken({ kind: "loading" })).toBe("");
+    expect(spoken({ kind: "ready", list: "want", places: [PLACE], missing: 0 })).toBe("1 place to try");
+    expect(spoken({ kind: "ready", list: "want", places: [], missing: 2 })).toBe(
+      "None of the places in this list are on bostonbites any more.",
+    );
+    expect(spoken({ kind: "none" })).toContain("This link has no places in it.");
+    expect(spoken({ kind: "failed", message: "Couldn't reach bostonbites." })).toBe("Couldn't reach bostonbites.");
   });
 });
 

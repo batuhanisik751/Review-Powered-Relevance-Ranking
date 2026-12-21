@@ -58,8 +58,9 @@ export async function placesByKeys(db: Pool, keys: string[]): Promise<PlacesAnsw
        from asked a
        join place_source ps on ps.index_version = $1
          and ps.source_id = split_part(a.sent, ':', 1)
-         and ps.source_place_id in (
-           substr(a.sent, strpos(a.sent, ':') + 1), substr(a.composed, strpos(a.composed, ':') + 1))
+         -- = any(array) rather than in (...): only this form uses the index for both.
+         and ps.source_place_id = any(array[
+           substr(a.sent, strpos(a.sent, ':') + 1), substr(a.composed, strpos(a.composed, ':') + 1)])
        join place p on p.id = ps.place_id
        where strpos(a.sent, ':') > 1 and not exists (select 1 from direct d where d.n = a.n)
        order by a.n, p.key

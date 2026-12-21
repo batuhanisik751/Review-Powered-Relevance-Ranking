@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { MAX_BODY_BYTES } from "@/lib/api/schemas";
 
-import { MAX_SHARED, parseShared, sharedKeys, sharePath } from "./share-list";
+import { isListHash, MAX_SHARED, parseShared, sharedKeys, sharePath } from "./share-list";
 
 // A shared list is a link: the list is in its # part, which browsers never send (decision F.27).
 
@@ -39,6 +39,13 @@ describe("sharePath and parseShared", () => {
 
   it("reads a link an app rewrote with plain colons and slashes", () => {
     expect(parseShared("#want=osm:node/1&osm:node/2")?.keys).toEqual(["osm:node/1", "osm:node/2"]);
+  });
+});
+
+describe("isListHash", () => {
+  it("tells a list, even an empty or broken one, from another place in the page", () => {
+    expect(["#want=osm%3Anode%2F1", "#been=", "#want=%E0"].map(isListHash)).toEqual([true, true, true]);
+    expect(["#main", "", "#wanted=1"].map(isListHash)).toEqual([false, false, false]);
   });
 });
 

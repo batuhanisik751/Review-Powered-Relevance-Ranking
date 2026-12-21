@@ -37,6 +37,11 @@ export function sharePath(list: SavedList, keys: string[]): string {
   return `/list#${list}=${keys.map(encode).join("&")}`;
 }
 
+/** Whether a # part is meant as a list, rather than a spot in the page such as #main. */
+export function isListHash(hash: string): boolean {
+  return /^#(want|been)=/.test(hash);
+}
+
 /** The list in a link's # part, or null when there is none. Whoever made the link chose what is in
  *  it, so repeats, impossible keys and anything past the limit are dropped. */
 export function parseShared(hash: string): SharedList | null {
