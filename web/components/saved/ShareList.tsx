@@ -44,11 +44,12 @@ export function ShareListView({ listName, state, url, shared, total, onShare }: 
     <div className="space-y-2 text-sm">
       <button
         type="button"
+        aria-label={`Share this list: ${listName}`}
         onClick={onShare}
         className="inline-flex items-center gap-1.5 rounded border border-field px-3 py-1 hover:border-accent"
       >
         <TablerIcon name="share" size={16} />
-        Share this list<span className="sr-only">: {listName}</span>
+        Share this list
       </button>
       <p role="status" className={state === "copied" || state === "manual" ? "" : "sr-only"}>
         {state === "copied" && `Link copied. ${who}`}

@@ -72,7 +72,7 @@ describe("ShareListView", () => {
     html(<ShareListView listName="Want to try" state="idle" url="https://x.test/l" shared={5} total={5} onShare={noop} {...over} />);
 
   it("names the list it shares, and says who will see it once copied", () => {
-    expect(view()).toMatch(/<button[^>]*>.*Share this list<span class="sr-only">: Want to try<\/span><\/button>/);
+    expect(view()).toMatch(/<button[^>]*aria-label="Share this list: Want to try"[^>]*>.*Share this list<\/button>/);
     expect(text(view({ state: "copied" }))).toContain("Link copied. Anyone who has it can see these 5 places.");
     expect(text(view({ state: "copied", shared: 1, total: 1 }))).toContain("can see this 1 place.");
   });
@@ -88,7 +88,7 @@ describe("ShareListView", () => {
   it("is offered on a list that has places, not on an empty one", () => {
     const place = { ...PLACE, list: "want" as const, at: 1 };
     const out = html(<SavedListsView places={[place]} left={[]} problem={null} onLeave={noop} onUndo={noop} />);
-    expect(out.match(/Share this list/g)).toHaveLength(1);
+    expect(out.match(/Share this list<\/button>/g)).toHaveLength(1);
   });
 });
 
@@ -101,7 +101,7 @@ describe("SharedListView", () => {
     expect(text(out)).toContain("1 place to try");
     expect(out).toContain('href="/place/osm:node/1"');
     expect(text(out)).toContain("4.5 out of 5 from 4 ratings by bostonbites visitors");
-    expect(text(out)).toContain("Been : Sorelle");
+    expect(out).toContain('aria-label="Been: Sorelle"');
     expect(out).toMatch(/<button[^>]*>Add all to Want to try<\/button>/);
   });
 

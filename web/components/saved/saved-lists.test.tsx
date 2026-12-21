@@ -49,7 +49,7 @@ describe("SavedListsView", () => {
     const want = section(view([entry(1, "want", 10)], [entry(2, "want", 20)]), "saved-want");
     expect(text(want)).toContain("Want to try (1)");
     expect(text(want)).toContain("Place 2 was removed.");
-    expect(want).toMatch(/<button[^>]*type="button"[^>]*>Undo<span class="sr-only">: Place 2 was removed<\/span><\/button>/);
+    expect(want).toMatch(/<button[^>]*aria-label="Undo: Place 2 was removed"[^>]*>Undo<\/button>/);
     expect(want).not.toContain('href="/place/osm:node/2"');
   });
 

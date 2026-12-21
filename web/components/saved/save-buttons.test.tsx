@@ -14,8 +14,9 @@ const view = (over: Partial<React.ComponentProps<typeof SaveButtonsView>> = {}) 
 describe("SaveButtonsView", () => {
   it('has a "Want to try" and a "Been" button, each naming the place for screen readers', () => {
     const out = view();
-    expect(out).toMatch(/<button[^>]*type="button"[^>]*aria-pressed="false"[^>]*>.*?Want to try<span class="sr-only">: Sorelle<\/span><\/button>/);
-    expect(out).toMatch(/Been<span class="sr-only">: Sorelle<\/span><\/button>/);
+    // The visible words start each name (WCAG 2.5.3).
+    expect(out).toMatch(/<button[^>]*aria-label="Want to try: Sorelle"[^>]*>.*?Want to try<\/button>/);
+    expect(out).toMatch(/<button[^>]*aria-label="Been: Sorelle"[^>]*>.*?Been<\/button>/);
   });
 
   it("presses the button of the list the place is in, and only that one", () => {
@@ -34,7 +35,7 @@ describe("SaveButtonsView", () => {
     expect(view({ problem: "off" })).toMatch(/role="status"/);
     expect(text(view({ problem: "off" }))).toContain("This browser isn&#x27;t keeping data for sites, so it wasn&#x27;t saved.");
     expect(text(view({ problem: "full" }))).toContain("Your lists hold 500 places, the most they can. Remove one first.");
-    expect(text(view())).toBe("Want to try: SorelleBeen: Sorelle");
+    expect(text(view())).toBe("Want to tryBeen");
   });
 });
 

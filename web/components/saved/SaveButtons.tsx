@@ -33,7 +33,7 @@ type ViewProps = {
 };
 
 /** The two buttons, to sit in a row with others, and what went wrong if a save did. Each button's
- *  name ends with the place's, hidden, since every result has the same two. */
+ *  name for screen readers ends with the place's, since every result has the same two. */
 export function SaveButtonsView({ name, list, problem, onPress }: ViewProps) {
   return (
     <>
@@ -42,12 +42,12 @@ export function SaveButtonsView({ name, list, problem, onPress }: ViewProps) {
           key={l}
           type="button"
           aria-pressed={list === undefined ? undefined : list === l}
+          aria-label={`${LIST_NAMES[l]}: ${name}`}
           onClick={() => onPress(l)}
           className="js-only inline-flex items-center gap-1 rounded border border-field px-2 py-0.5 text-xs text-ink hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-page"
         >
           <TablerIcon name={icon} size={14} />
           {LIST_NAMES[l]}
-          <span className="sr-only">: {name}</span>
         </button>
       ))}
       <p role="status" className={problem ? "basis-full text-xs" : "sr-only"}>

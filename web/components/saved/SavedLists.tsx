@@ -32,10 +32,11 @@ function LeftNote({ slot, onUndo }: { slot: Slot; onUndo: ViewProps["onUndo"] })
       <span>{what}.</span>
       <button
         type="button"
+        aria-label={`Undo: ${what}`}
         onClick={() => onUndo(place)}
         className="rounded border border-field px-2 py-0.5 text-xs hover:border-accent"
       >
-        Undo<span className="sr-only">: {what}</span>
+        Undo
       </button>
     </p>
   );

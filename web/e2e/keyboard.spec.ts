@@ -42,12 +42,13 @@ const describe = (path: Focused[]) =>
 async function tabUntil(page: Page, done: (f: Focused) => boolean, max = 60): Promise<Focused[]> {
   const seen: Focused[] = [];
   for (let i = 0; i < max; i++) {
-    const before = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200) ?? "");
+    // The element itself, since two buttons side by side can have the same markup but for a word.
+    const before = await page.evaluateHandle(() => document.activeElement);
     await page.keyboard.press("Tab");
     const f = await focused(page);
     expect(f, "something has focus").not.toBeNull();
-    const after = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200) ?? "");
-    expect(after, `Tab moved focus (after: ${describe(seen)})`).not.toBe(before);
+    const stuck = await page.evaluate((el) => document.activeElement === el, before);
+    expect(stuck, `Tab moved focus (after: ${describe(seen)})`).toBe(false);
     seen.push(f!);
     if (done(f!)) return seen;
   }

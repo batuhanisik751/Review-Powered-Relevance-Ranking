@@ -124,8 +124,8 @@ describe("ResultCard rating (decision F.25)", () => {
 describe("ResultCard saving (decision F.26)", () => {
   it('has "Want to try" and "Been" for the place', () => {
     const out = html(<ResultCard scoring={SCORING} result={RESULT} rank={1} asked={[]} q="pizza" />);
-    expect(out).toContain(`Want to try<span class="sr-only">: ${RESULT.name}</span>`);
-    expect(out).toContain(`Been<span class="sr-only">: ${RESULT.name}</span>`);
+    expect(out).toContain(`aria-label="Want to try: ${RESULT.name}"`);
+    expect(out).toContain(`aria-label="Been: ${RESULT.name}"`);
   });
 });
 
