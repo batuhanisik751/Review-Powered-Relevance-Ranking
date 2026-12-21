@@ -13,6 +13,11 @@ export function SiteHeader() {
           <nav aria-label="Site">
             <ul className="flex gap-5 text-sm">
               <li>
+                <SiteLink href="/saved" className="text-muted no-underline hover:text-ink hover:underline">
+                  Saved
+                </SiteLink>
+              </li>
+              <li>
                 <SiteLink href="/how-it-works" className="text-muted no-underline hover:text-ink hover:underline">
                   How it works
                 </SiteLink>
