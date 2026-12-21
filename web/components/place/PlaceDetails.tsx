@@ -1,11 +1,13 @@
 import { PlaceMap } from "@/components/map/PlaceMap";
 import { Evidence } from "@/components/results/Evidence";
 import { GoogleMapsLink, KindChip, PlaceTile } from "@/components/results/PlaceKind";
+import { SaveButtons } from "@/components/saved/SaveButtons";
 import type { PlaceView } from "@/lib/api/place";
 import type { RatingSummary } from "@/lib/api/ratings";
 import { formatCategories, formatDay, placeAttributeLabels } from "@/lib/site/format";
 import { KINDS, kindOf } from "@/lib/site/kind";
 import { osmPinUrl } from "@/lib/site/map";
+import { placeCard } from "@/lib/site/saved";
 
 import { RateThisPlace } from "./RateThisPlace";
 import { RatingSummaryLine } from "./Stars";
@@ -59,6 +61,7 @@ export function PlaceDetails({ place, rating = null }: { place: PlaceView; ratin
           <div className="flex flex-wrap items-center gap-2">
             <KindChip kind={kind} />
             <GoogleMapsLink name={place.name} address={place.address} />
+            <SaveButtons place={placeCard(place)} />
           </div>
         </div>
       </header>

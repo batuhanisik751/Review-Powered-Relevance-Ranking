@@ -1,4 +1,5 @@
 import { RatingSummaryLine } from "@/components/place/Stars";
+import { SaveButtons } from "@/components/saved/SaveButtons";
 import { SiteLink } from "@/components/site/SiteLink";
 
 import type { RatingSummary } from "@/lib/api/ratings";
@@ -7,6 +8,7 @@ import type { SiteSearch } from "@/lib/site/data";
 import { formatCategories, formatDistance } from "@/lib/site/format";
 import { KINDS, kindOf } from "@/lib/site/kind";
 import { sitePlacePath } from "@/lib/site/paths";
+import { placeCard } from "@/lib/site/saved";
 
 import { Chips } from "./Chips";
 import { Evidence } from "./Evidence";
@@ -25,7 +27,7 @@ type Props = {
 };
 
 /** One result: its rank, picture tile, name (a link to its page), what it is, where, its
- *  visitors' rating, its relevance, a link to Google Maps, and why it matched. */
+ *  visitors' rating, its relevance, a link to Google Maps, the save buttons, and why it matched. */
 export function ResultCard({ result, rank, asked, q, scoring, rating = null }: Props) {
   const where = [result.address, result.distanceKm === undefined ? "" : `${formatDistance(result.distanceKm)} away`]
     .filter(Boolean)
@@ -58,6 +60,7 @@ export function ResultCard({ result, rank, asked, q, scoring, rating = null }: P
         <div className="flex flex-wrap items-center gap-2">
           <KindChip kind={kind} />
           <GoogleMapsLink name={result.name} address={result.address} />
+          <SaveButtons place={placeCard(result)} />
         </div>
         <Chips attributes={result.attributes} asked={asked} />
         <Evidence snippets={result.evidence} />

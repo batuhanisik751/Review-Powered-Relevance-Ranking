@@ -1,4 +1,4 @@
-// Nine outline icons copied from Tabler Icons (https://tabler.io/icons, MIT License: see
+// Twelve outline icons copied from Tabler Icons (https://tabler.io/icons, MIT License: see
 // LICENSE-tabler.txt beside this file), version as of 2026-12-17. Only the shapes are kept;
 // each draws in the current text color at 24 x 24 (decision F.21).
 
@@ -12,6 +12,16 @@ export const TABLER = {
   "burger": ["M4 15h16a4 4 0 0 1 -4 4h-8a4 4 0 0 1 -4 -4", "M12 4c3.783 0 6.953 2.133 7.786 5h-15.572c.833 -2.867 4.003 -5 7.786 -5", "M5 12h14"],
   // Read 2026-12-18 from icons/outline/star.svg in github.com/tabler/tabler-icons (decision F.25).
   star: ["M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245"],
+  // Read 2026-12-21 from icons/outline/ in the same repository (decisions F.26 and F.27).
+  bookmark: ["M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4"],
+  check: ["M5 12l5 5l10 -10"],
+  share: [
+    "M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    "M15 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    "M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    "M8.7 10.7l6.6 -3.4",
+    "M8.7 13.3l6.6 3.4",
+  ],
   "map-pin": ["M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0", "M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0"],
 } as const;
 

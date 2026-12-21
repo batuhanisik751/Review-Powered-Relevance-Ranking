@@ -121,6 +121,14 @@ describe("ResultCard rating (decision F.25)", () => {
   });
 });
 
+describe("ResultCard saving (decision F.26)", () => {
+  it('has "Want to try" and "Been" for the place', () => {
+    const out = html(<ResultCard scoring={SCORING} result={RESULT} rank={1} asked={[]} q="pizza" />);
+    expect(out).toContain(`Want to try<span class="sr-only">: ${RESULT.name}</span>`);
+    expect(out).toContain(`Been<span class="sr-only">: ${RESULT.name}</span>`);
+  });
+});
+
 describe("ResultCard", () => {
   it("is tinted with its kind's color (decision F.22)", () => {
     const out = html(<ResultCard scoring={SCORING} result={RESULT} rank={1} asked={[]} q="pizza" />);

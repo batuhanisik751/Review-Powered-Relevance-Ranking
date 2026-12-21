@@ -77,10 +77,16 @@ function write(places: SavedPlace[]): SaveOutcome {
   return "saved";
 }
 
+/** Just what a list shows of a result or a place, so nothing else is kept or sent to the browser
+ *  with the buttons. */
+export function placeCard({ key, name, categories, address }: PlaceCard): PlaceCard {
+  return { key, name, categories, address };
+}
+
 const newestFirst = (places: SavedPlace[]) => [...places].sort((a, b) => b.at - a.at);
 
-function entryFor({ key, name, categories, address }: PlaceCard, list: SavedList, at: number): SavedPlace {
-  return { key, name, categories, address, list, at };
+function entryFor(place: PlaceCard, list: SavedList, at: number): SavedPlace {
+  return { ...placeCard(place), list, at };
 }
 
 /** Put a place in a list, moving it there if it was in the other. Each change starts from what
