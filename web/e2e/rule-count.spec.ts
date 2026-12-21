@@ -32,6 +32,8 @@ test("a visit sends at most 5 requests the rate limit counts", async ({ page }) 
   await expect(page).toHaveURL(/\/place\//);
   await page.goBack();
   await expect(page).toHaveURL(/\/search\?/);
-  await page.waitForLoadState("networkidle");
+  // Time for any late request to start. Not "networkidle": going back this fast stops the place
+  // page's map worker while its script loads, and Chrome never reports that request as finished.
+  await page.waitForTimeout(1_500);
   expect(counted.length, counted.join("\n")).toBeLessThanOrEqual(5);
 });
