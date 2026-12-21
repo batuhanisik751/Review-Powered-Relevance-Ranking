@@ -9,6 +9,7 @@ import { useSaved } from "@/lib/site/use-saved";
 
 import { PlaceRow } from "./PlaceRow";
 import { PROBLEMS, SaveButtons } from "./SaveButtons";
+import { ShareList } from "./ShareList";
 
 const LISTS: SavedList[] = ["want", "been"];
 
@@ -58,12 +59,14 @@ export function SavedListsView({ places, left, problem, onLeave, onUndo }: ViewP
       </p>
       {LISTS.map((list) => {
         const slots = slotsFor(places, left, list);
+        const keys = slots.filter((s) => !s.left).map((s) => s.place.key);
         const id = `saved-${list}`;
         return (
           <section key={list} aria-labelledby={id} className="space-y-4">
             <h2 id={id} className="text-xl">
-              {LIST_NAMES[list]} <span className="text-muted tabular-nums">({slots.filter((s) => !s.left).length})</span>
+              {LIST_NAMES[list]} <span className="text-muted tabular-nums">({keys.length})</span>
             </h2>
+            {keys.length > 0 && <ShareList list={list} keys={keys} />}
             {slots.length === 0 ? (
               <p className="text-sm text-muted">Nothing here yet.</p>
             ) : (
