@@ -25,6 +25,11 @@ export function namedFeatures(texts: string[]): Set<string> {
   return new Set(FEATURES.filter((f) => provedBy(f).some((key) => named.has(key))));
 }
 
+/** The attributes a result shows as asked for: in the query's words, or by a filter. */
+export function askedAttributes(res: { parsed: { attributes: string[] }; filters?: string[] }): string[] {
+  return [...new Set([...res.parsed.attributes, ...(res.filters ?? []).flatMap(provedBy)])];
+}
+
 const NAMES = new Map(attributesJson.attributes.map((a) => [a.key, a.missing_words.unlisted]));
 const LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
 

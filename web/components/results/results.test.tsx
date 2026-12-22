@@ -247,6 +247,12 @@ describe("Pager", () => {
     expect(out).not.toContain("Next page");
   });
 
+  it("keeps the filters from page to page (decision F.30)", () => {
+    const out = html(<Pager q="cafe" has={["wifi"]} page={2} pages={3} />);
+    expect(out).toContain('href="/search?q=cafe&amp;has=wifi"');
+    expect(out).toContain('href="/search?q=cafe&amp;has=wifi&amp;page=3"');
+  });
+
   it("has no previous link on page 1, and renders nothing for one page", () => {
     expect(html(<Pager q="pizza" page={1} pages={3} />)).not.toContain("Previous page");
     expect(html(<Pager q="pizza" page={1} pages={1} />)).toBe("");
@@ -259,6 +265,13 @@ describe("StatusLine", () => {
     expect(out).toContain("Page 2 of 5");
     expect(out).toContain("pizza with takeout");
     expect(out).not.toContain("100");
+  });
+
+  it("names the filters on (decision F.30)", () => {
+    const filtered = res({ filters: ["outdoor_seating", "wifi"] });
+    expect(html(<StatusLine state={{ kind: "results", res: filtered, page: 1, pages: 2 }} />)).toContain(
+      "Page 1 of 2 for “pizza with takeout”, only places listed with outdoor seating and wifi",
+    );
   });
 
   it("is not itself a live region: the layout's announcer reads it out (it is there before the page changes)", () => {
@@ -294,6 +307,14 @@ describe("SearchStates", () => {
     const out = html(<SearchStates state={{ kind: "notice", res: notice }} />);
     expect(out).toContain("Nothing matched pizza.");
     expect(out).toContain("fewer words");
+  });
+
+  it("no matches with filters on: the message says to take one off, not to use fewer words", () => {
+    const message = "Nothing listed with wifi matched. Take off a filter, or try other words.";
+    const notice = res({ results: [], filters: ["wifi"], notice: { code: "no_matches", message } });
+    const out = html(<SearchStates state={{ kind: "notice", res: notice }} />);
+    expect(out).toContain(message);
+    expect(out).not.toContain("fewer words");
   });
 
   it("resting: says search is resting and to try again shortly", () => {

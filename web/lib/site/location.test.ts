@@ -7,7 +7,7 @@ import {
   type LocationState,
   locationReducer,
   locationStatus,
-  searchMore,
+  searchAgain,
   searchNearMe,
 } from "./location";
 
@@ -111,6 +111,27 @@ describe("locationReducer", () => {
     expect(s.loadingMore).toBeFalsy();
   });
 
+  it("other filters replace the results, which stay until then (decision F.30)", () => {
+    const old = answer(["a", "b"]);
+    let s: LocationState = { kind: "done", res: old, moreError: "offline" };
+    s = locationReducer(s, { type: "filter" });
+    expect(s).toEqual({ kind: "done", res: old, filtering: true });
+    for (const type of ["more", "filter"] as const) expect(locationReducer(s, { type })).toBe(s); // one at a time
+    const res = { ...answer(["b"], 1), filters: ["wifi"] };
+    expect(locationReducer(s, { type: "result", res })).toEqual({ kind: "done", res });
+  });
+
+  it("filters wait for the next page to load, and a failed filter keeps the results and says why", () => {
+    const loading: LocationState = { kind: "done", res: answer(["a"]), loadingMore: true };
+    expect(locationReducer(loading, { type: "filter" })).toBe(loading);
+    const s = locationReducer(
+      { kind: "done", res: answer(["a"]), filtering: true },
+      { type: "error", code: "db_unavailable", message: "The database is waking up." },
+    );
+    expect(s).toEqual({ kind: "done", res: answer(["a"]), filterError: RESTING });
+    expect(locationStatus(s, null)).toBe(RESTING);
+  });
+
   it("a failed 'more' keeps the results and says why", () => {
     const s = locationReducer(
       { kind: "done", res: answer(["a"]), loadingMore: true },
@@ -125,8 +146,10 @@ describe("searchNearMe", () => {
     const fetch = stubFetch(200, answer(["a"]));
     const g = geo({ lat: 42.35, lon: -71.06 });
     const r = run();
-    const coords = await searchNearMe({ q: "pizza", city: "boston" }, r.dispatch, { geolocation: g });
+    const coords = await searchNearMe({ q: "pizza", city: "boston", has: ["wifi"] }, r.dispatch, { geolocation: g });
     expect(r.state().kind).toBe("done");
+    const body = JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(body.has).toEqual(["wifi"]);
     expect(coords).toEqual({ lat: 42.35, lon: -71.06 });
     expect(g.calls).toEqual([{ timeout: LOCATION_TIMEOUT_MS, maximumAge: 0 }]);
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -174,17 +197,17 @@ describe("searchNearMe", () => {
     const r = run();
     const coords = await searchNearMe({ q: "pizza" }, r.dispatch, { geolocation: geo({ lat: 42.35, lon: -71.06 }) });
     r.dispatch({ type: "more" });
-    await searchMore({ q: "pizza", offset: 1 }, coords!, r.dispatch);
+    await searchAgain({ q: "pizza", has: [], offset: 1 }, coords!, r.dispatch);
     expect(setItem).not.toHaveBeenCalled();
     expect(cookie).not.toHaveBeenCalled();
   });
 
-  it("searchMore posts the next offset with the same position", async () => {
+  it("searchAgain posts the next offset with the same position", async () => {
     const fetch = stubFetch(200, answer(["b"]));
     const r = run({ kind: "done", res: answer(["a"]), loadingMore: true });
-    await searchMore({ q: "pizza", city: "boston", offset: 20 }, { lat: 1, lon: 2 }, r.dispatch);
+    await searchAgain({ q: "pizza", city: "boston", has: ["wifi"], offset: 20 }, { lat: 1, lon: 2 }, r.dispatch);
     const body = JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body));
-    expect(body).toMatchObject({ q: "pizza", city: "boston", lat: 1, lon: 2, offset: 20 });
+    expect(body).toMatchObject({ q: "pizza", city: "boston", has: ["wifi"], lat: 1, lon: 2, offset: 20 });
     expect(r.state()).toMatchObject({ kind: "done" });
   });
 });
@@ -201,6 +224,18 @@ describe("locationStatus", () => {
     expect(locationStatus({ kind: "denied" }, "chinatown")).toBe(
       "Location is off, so these results stay around the area you named.",
     );
+  });
+
+  it("names the filters on, and says so when nothing is left", () => {
+    const res = { ...answer(["a"]), filters: ["vegan", "wifi"] };
+    expect(locationStatus({ kind: "done", res }, null)).toBe(
+      "These results now use your location, only places listed with vegan options and wifi.",
+    );
+    expect(locationStatus({ kind: "done", res: answer(["a"]) }, null)).toBe("These results now use your location.");
+    expect(locationStatus({ kind: "done", res, filtering: true }, null)).toBe("Searching near you…");
+    const message = "Nothing listed with wifi matched. Take off a filter, or try other words.";
+    const none: SiteSearch = { ...answer([], 0), filters: ["wifi"], notice: { code: "no_matches", message } };
+    expect(locationStatus({ kind: "done", res: none }, null)).toBe(message);
   });
 
   it("says what is happening while it works", () => {

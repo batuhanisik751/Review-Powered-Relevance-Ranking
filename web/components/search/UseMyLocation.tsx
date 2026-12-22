@@ -5,15 +5,27 @@ import { type ReactNode, useReducer, useRef } from "react";
 import { HintLines } from "@/components/results/HintLines";
 import { ResultCard } from "@/components/results/ResultCard";
 import { ResultsWithMap } from "@/components/results/ResultsWithMap";
+import { SearchStates } from "@/components/results/SearchStates";
+import { askedAttributes } from "@/lib/search/features";
 import { MAX_WINDOW } from "@/lib/search/limits";
 import { LOCATION_PRIVACY } from "@/lib/site/copy";
 import { useHydrated } from "@/lib/site/hydrated";
-import { type Coords, locationReducer, locationStatus, searchMore, searchNearMe } from "@/lib/site/location";
+import {
+  canSearchAgain,
+  type Coords,
+  locationReducer,
+  locationStatus,
+  searchAgain,
+  searchNearMe,
+} from "@/lib/site/location";
 
+import { FilterBar } from "./FilterBar";
 
 type Props = {
   q: string;
   city?: string;
+  has: string[]; // the filters on in the page's address
+  formId: string; // the search box's form, for FilterBar
   area: string | null; // the area the query named (parsed.area), for the status line
   children: ReactNode;
 };
@@ -21,22 +33,31 @@ type Props = {
 /**
  * "Use my location": searches again from the browser's position and shows those results
  * in place of `children` (the server's). The position stays in this component, for
- * "More results", and is never stored. Without scripts there is no button.
+ * "More results" and the filters, and is never stored. Without scripts there is no button.
+ * The filters are here since they search from the position too, once it is in use.
  */
-export function UseMyLocation({ q, city, area, children }: Props) {
+export function UseMyLocation({ q, city, has, formId, area, children }: Props) {
   const hydrated = useHydrated();
   const [state, dispatch] = useReducer(locationReducer, { kind: "idle" });
   const where = useRef<Coords | null>(null);
   const busy = state.kind === "locating" || state.kind === "searching";
+  const done = state.kind === "done" ? state : null;
+  const on = done ? (done.res.filters ?? []) : has;
+  const nothing = done?.res.results.length === 0;
 
   const start = async () => {
     if (busy) return;
-    where.current = await searchNearMe({ q, city }, dispatch);
+    where.current = await searchNearMe({ q, city, has: on }, dispatch);
   };
   const more = async () => {
-    if (state.kind !== "done" || state.loadingMore || !where.current) return;
+    if (!canSearchAgain(state) || !where.current) return;
     dispatch({ type: "more" });
-    await searchMore({ q, city, offset: state.res.results.length }, where.current, dispatch);
+    await searchAgain({ q, city, has: on, offset: state.res.results.length }, where.current, dispatch);
+  };
+  const filter = async (next: string[]) => {
+    if (!canSearchAgain(state) || !where.current) return;
+    dispatch({ type: "filter" });
+    await searchAgain({ q, city, has: next }, where.current, dispatch);
   };
 
   return (
@@ -53,39 +74,53 @@ export function UseMyLocation({ q, city, area, children }: Props) {
           Use my location
         </button>
         <p className="text-xs text-muted">{LOCATION_PRIVACY}</p>
-        <p role="status" aria-live="polite" className="text-sm">
+        {/* With nothing found the panel below says it, so here it is for screen readers only. */}
+        <p role="status" aria-live="polite" className={nothing && !done?.filterError ? "sr-only" : "text-sm"}>
           {locationStatus(state, area)}
         </p>
       </div>
-      {state.kind === "done" ? (
+      <FilterBar
+        q={q}
+        city={city}
+        on={on}
+        formId={formId}
+        onChange={done ? filter : undefined}
+        busy={done ? !canSearchAgain(done) : undefined}
+      />
+      {done && nothing ? (
+        <>
+          <HintLines res={done.res} />
+          <SearchStates state={{ kind: "notice", res: done.res }} />
+        </>
+      ) : done ? (
         <div className="space-y-6">
-          <HintLines res={state.res} />
-          <ResultsWithMap results={state.res.results} first={1}>
+          <HintLines res={done.res} />
+          <ResultsWithMap results={done.res.results} first={1}>
             <ol className="space-y-3">
-              {state.res.results.map((r, i) => (
+              {done.res.results.map((r, i) => (
                 <li key={r.key} id={`result-${i + 1}`}>
                   <ResultCard
                     result={r}
                     rank={i + 1}
-                    asked={state.res.parsed.attributes}
-                    q={state.res.query}
-                    scoring={state.res.scoring}
+                    asked={askedAttributes(done.res)}
+                    q={done.res.query}
+                    scoring={done.res.scoring}
                     rating={r.visitorRating ?? null}
                   />
                 </li>
               ))}
             </ol>
-            {state.res.results.length < Math.min(state.res.total, MAX_WINDOW) && (
+            {done.res.results.length < Math.min(done.res.total, MAX_WINDOW) && (
               <button
                 type="button"
                 onClick={more}
-                aria-disabled={state.loadingMore}
+                aria-disabled={!canSearchAgain(done)}
                 className="rounded border border-field px-3 py-1.5 text-sm hover:border-accent"
               >
                 More results
               </button>
             )}
-            {state.moreError && <p role="alert">{state.moreError}</p>}
+            {done.moreError && <p role="alert">{done.moreError}</p>}
           </ResultsWithMap>
         </div>
       ) : (

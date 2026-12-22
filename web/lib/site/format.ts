@@ -3,7 +3,7 @@
 import attributesJson from "../../../config/attributes.json";
 import sourcesJson from "../../../config/sources.json";
 
-import { namedFeatures } from "@/lib/search/features";
+import { featureName, featureNames, namedFeatures } from "@/lib/search/features";
 import type { MissingStatus } from "@/lib/search/types";
 
 const NAMES: Record<string, string> = Object.fromEntries(
@@ -58,6 +58,16 @@ export function placeAttributeLabels(attributes: Record<string, string | boolean
 /** "outdoor_seating" -> "Outdoor seating", in config/attributes.json's words. */
 export function attributeLabel(key: string): string {
   return sentence(ATTRIBUTE_WORDS[key] ?? key.replace(/_/g, " "));
+}
+
+/** A feature's name on its filter button: "Wheelchair access", "Vegan options" (decision F.30). */
+export function featureLabel(feature: string): string {
+  return sentence(featureName(feature));
+}
+
+/** What the filters keep: "only places listed with vegan options and wifi"; "" with none on. */
+export function onlyPlacesWith(filters: string[]): string {
+  return filters.length > 0 ? `only places listed with ${featureNames(filters)}` : "";
 }
 
 // What the site calls each attribute when a place lacks it (decision F.28).

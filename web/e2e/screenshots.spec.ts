@@ -14,6 +14,7 @@ const PAGES = [
   ["home", "/"],
   ["results", `/search?q=${TWO_PAGE_QUERY}`],
   ["results-page-2", `/search?q=${TWO_PAGE_QUERY}&page=2`],
+  ["results-filtered", `/search?q=${TWO_PAGE_QUERY}&has=takeout`],
   ["not-covered", `/search?q=${encodeURIComponent(UNCOVERED_QUERY)}`],
   ["place", AWKWARD_PATH],
   ["how-it-works", "/how-it-works"],

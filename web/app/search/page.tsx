@@ -7,12 +7,15 @@ import { ResultsWithMap } from "@/components/results/ResultsWithMap";
 import { SearchStates } from "@/components/results/SearchStates";
 import { StatusLine } from "@/components/results/StatusLine";
 import { Examples } from "@/components/search/Examples";
+import { FilterBar } from "@/components/search/FilterBar";
 import { SearchForm } from "@/components/search/SearchForm";
 import { UseMyLocation } from "@/components/search/UseMyLocation";
+import { askedAttributes, FEATURES } from "@/lib/search/features";
 import { cachedRatings } from "@/lib/site/cached";
 import { SITE_CITIES } from "@/lib/site/cities";
 import { PAGE_SIZE } from "@/lib/site/data";
 import { loadSearch } from "@/lib/site/search-data";
+import { featuresFrom, searchPath } from "@/lib/site/search-path";
 
 // Results render per request and the page arrives whole: a loading boundary would stream
 // them in behind a placeholder that only scripts swap out, so without JavaScript the
@@ -34,6 +37,10 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const state = await loadSearch(params);
   const q = one(params.q) ?? "";
   const city = one(params.city);
+  const has = featuresFrom(one(params.has)).filter((f) => FEATURES.includes(f));
+  // The form's id is this page's address: Next keeps the page left behind in the document, and a
+  // field that names its form by id must not find that page's form.
+  const formId = searchPath({ q, city, has, page: state.kind === "results" ? state.page : 1 });
   const first = state.kind === "results" ? (state.page - 1) * PAGE_SIZE + 1 : 1;
   // Read beside the search, not with it: a new rating expires these at once (decision F.25),
   // while the search itself is kept for an hour.
@@ -41,9 +48,9 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   return (
     <div className="space-y-6">
       <h1 className="sr-only">{q.trim() ? `Search results for ${q.trim()}` : "Search"}</h1>
-      <SearchForm q={q} city={city} cities={SITE_CITIES} />
+      <SearchForm q={q} city={city} cities={SITE_CITIES} id={formId} />
       {state.kind === "results" ? (
-        <UseMyLocation q={q} city={city} area={state.res.parsed.area}>
+        <UseMyLocation q={q} city={city} has={has} formId={formId} area={state.res.parsed.area}>
           <div className="space-y-6">
             <StatusLine state={state} />
             <HintLines res={state.res} />
@@ -54,7 +61,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
                     <ResultCard
                       result={r}
                       rank={first + i}
-                      asked={state.res.parsed.attributes}
+                      asked={askedAttributes(state.res)}
                       q={state.res.query}
                       scoring={state.res.scoring}
                       rating={ratings ? (ratings[r.key] ?? null) : null}
@@ -62,12 +69,16 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
                   </li>
                 ))}
               </ol>
-              <Pager q={q} city={city} page={state.page} pages={state.pages} />
+              <Pager q={q} city={city} has={has} page={state.page} pages={state.pages} />
             </ResultsWithMap>
           </div>
         </UseMyLocation>
       ) : (
         <>
+          {/* So a filter that left nothing can be taken off. */}
+          {has.length > 0 && (state.kind === "notice" || state.kind === "resting") && (
+            <FilterBar q={q} city={city} on={has} formId={formId} />
+          )}
           <StatusLine state={state} />
           {state.kind === "notice" && <HintLines res={state.res} />}
           <SearchStates state={state} />

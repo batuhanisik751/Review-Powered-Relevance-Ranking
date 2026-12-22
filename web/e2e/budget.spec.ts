@@ -22,6 +22,10 @@ test("a search counts once, and a repeat or a page without a search counts nothi
   expect(await used(request)).toBe(start + 1);
   await page.goto("/search?q=sushi+for+the+budget+check");
   expect(await used(request)).toBe(start + 1);
+  // The same words with a filter on are a new search, but need no model run (decision F.31).
+  await page.getByRole("link", { name: "Takeout", exact: true }).click();
+  await expect(page).toHaveURL(/has=takeout/);
+  expect(await used(request)).toBe(start + 1);
   await page.goto("/");
   await page.goto("/about");
   expect(await used(request)).toBe(start + 1);

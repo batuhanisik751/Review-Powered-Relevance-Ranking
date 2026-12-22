@@ -14,7 +14,8 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  { files: ["components/site/SiteLink.tsx"], rules: { "no-restricted-imports": "off" } },
+  // LinkPending takes only useLinkStatus from it, not the link.
+  { files: ["components/site/SiteLink.tsx", "components/site/LinkPending.tsx"], rules: { "no-restricted-imports": "off" } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

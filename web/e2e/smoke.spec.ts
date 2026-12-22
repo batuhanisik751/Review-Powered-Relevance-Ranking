@@ -210,6 +210,7 @@ test("no sideways scroll at 375 px", async ({ page, request }) => {
     "/",
     `/search?q=${encodeURIComponent(LONG_QUERY)}`,
     `/search?q=${TWO_PAGE_QUERY}`,
+    `/search?q=${TWO_PAGE_QUERY}&has=takeout%2Cdelivery`,
     await placePath(request),
     "/how-it-works",
     "/about",

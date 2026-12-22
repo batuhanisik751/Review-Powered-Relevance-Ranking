@@ -37,7 +37,7 @@ export function SearchStates({ state }: { state: SearchState }) {
         </Panel>
       );
     case "notice": {
-      const { notice, supportedCities } = state.res;
+      const { notice, supportedCities, filters } = state.res;
       if (notice?.code === "city_not_covered") {
         return (
           <Panel title="Not covered yet">
@@ -50,7 +50,9 @@ export function SearchStates({ state }: { state: SearchState }) {
         return (
           <Panel title="No matches">
             <p>{notice.message}</p>
-            <p className="text-muted">Try fewer words, or name a dish or a kind of place.</p>
+            {filters.length === 0 && (
+              <p className="text-muted">Try fewer words, or name a dish or a kind of place.</p>
+            )}
           </Panel>
         );
       }

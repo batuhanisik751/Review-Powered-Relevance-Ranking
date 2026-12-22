@@ -4,18 +4,23 @@ import { SearchButton } from "./SearchButton";
 
 export type FormCity = { slug: string; name: string; coverage: string };
 
-type Props = { q?: string; city?: string; cities: FormCity[] | null };
+type Props = {
+  q?: string;
+  city?: string;
+  cities: FormCity[] | null;
+  id?: string; // for fields outside the form that go with it (FilterBar's)
+};
 
 /**
  * The search box: a GET form to /search, so it works without JavaScript (next/form adds
  * client-side navigation when scripts run). With several cities it has a city select;
  * with one, the line saying what search covers.
  */
-export function SearchForm({ q, city, cities }: Props) {
+export function SearchForm({ q, city, cities, id }: Props) {
   const list = cities ?? [];
   const field = "rounded border border-field bg-panel px-3 py-2 text-ink";
   return (
-    <Form action="/search" prefetch={false} role="search" className="space-y-2">
+    <Form id={id} action="/search" prefetch={false} role="search" className="space-y-2">
       <label htmlFor="q" className="block text-sm text-muted">
         Describe the place you want, in plain words
       </label>

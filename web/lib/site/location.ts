@@ -1,12 +1,13 @@
 // Searching from the visitor's location (decision 6.3). The browser asks for permission;
 // the position goes in one POST body and is kept only in the component that asked, for
-// "More results". Nothing is written to storage or cookies.
+// "More results" and the filters. Nothing is written to storage or cookies.
 
 import type { ErrorCode } from "@/lib/api/errors";
 
 import { searchWithLocation } from "./client";
 import { LOCATION_OFF, LOCATION_OFF_AREA, RESTING } from "./copy";
 import type { SiteSearch } from "./data";
+import { onlyPlacesWith } from "./format";
 
 /** How long to wait for a position, the browser's permission prompt included. */
 export const LOCATION_TIMEOUT_MS = 10_000;
@@ -17,7 +18,14 @@ export type LocationState =
   | { kind: "idle" }
   | { kind: "locating" }
   | { kind: "searching" }
-  | { kind: "done"; res: SiteSearch; loadingMore?: boolean; moreError?: string }
+  | {
+      kind: "done";
+      res: SiteSearch;
+      loadingMore?: boolean;
+      moreError?: string;
+      filtering?: boolean; // searching again with other filters; res is still the last answer
+      filterError?: string;
+    }
   | { kind: "denied" }
   | { kind: "unavailable" }
   | { kind: "failed"; message: string };
@@ -29,11 +37,17 @@ export type LocationEvent =
   | { type: "timeout" }
   | { type: "unavailable" }
   | { type: "more" }
+  | { type: "filter" }
   | { type: "result"; res: SiteSearch }
   | { type: "error"; code: ErrorCode | "network"; message: string };
 
 function errorMessage(code: ErrorCode | "network", message: string): string {
   return code === "db_unavailable" || code === "index_not_ready" ? RESTING : message;
+}
+
+/** There are results, and nothing is loading: the next page or other filters can be asked for. */
+export function canSearchAgain(state: LocationState): state is LocationState & { kind: "done" } {
+  return state.kind === "done" && !state.loadingMore && !state.filtering;
 }
 
 export function locationReducer(state: LocationState, event: LocationEvent): LocationState {
@@ -48,9 +62,13 @@ export function locationReducer(state: LocationState, event: LocationEvent): Loc
     case "unavailable":
       return state.kind === "locating" ? { kind: "unavailable" } : state;
     case "more":
-      return state.kind === "done" && !state.loadingMore ? { kind: "done", res: state.res, loadingMore: true } : state;
+      return canSearchAgain(state) ? { kind: "done", res: state.res, loadingMore: true } : state;
+    case "filter":
+      return canSearchAgain(state) ? { kind: "done", res: state.res, filtering: true } : state;
     case "result": {
-      if (state.kind === "searching") return { kind: "done", res: event.res };
+      if (state.kind === "searching" || (state.kind === "done" && state.filtering)) {
+        return { kind: "done", res: event.res };
+      }
       if (state.kind !== "done" || !state.loadingMore) return state;
       const seen = new Set(state.res.results.map((r) => r.key));
       const results = [...state.res.results, ...event.res.results.filter((r) => !seen.has(r.key))];
@@ -62,6 +80,7 @@ export function locationReducer(state: LocationState, event: LocationEvent): Loc
       if (state.kind === "done" && state.loadingMore) {
         return { kind: "done", res: state.res, loadingMore: false, moreError: message };
       }
+      if (state.kind === "done" && state.filtering) return { kind: "done", res: state.res, filterError: message };
       return state;
     }
   }
@@ -76,8 +95,13 @@ export function locationStatus(state: LocationState, area: string | null): strin
       return "Finding your location…";
     case "searching":
       return "Searching near you…";
-    case "done":
-      return state.loadingMore ? "Loading more results…" : "These results now use your location.";
+    case "done": {
+      if (state.loadingMore) return "Loading more results…";
+      if (state.filtering) return "Searching near you…";
+      const { notice, filters = [] } = state.res; // an answer from before filters has none
+      const only = onlyPlacesWith(filters);
+      return state.filterError ?? notice?.message ?? `These results now use your location${only && `, ${only}`}.`;
+    }
     case "denied":
     case "unavailable":
       return area ? LOCATION_OFF_AREA : LOCATION_OFF;
@@ -113,10 +137,10 @@ type Dispatch = (e: LocationEvent) => void;
 
 /**
  * Ask for the position, then search from it. Returns the position when the search
- * worked, for "More results", or null.
+ * worked, for "More results" and the filters, or null.
  */
 export async function searchNearMe(
-  req: { q: string; city?: string },
+  req: { q: string; city?: string; has?: string[] },
   dispatch: Dispatch,
   deps: Deps = { geolocation: globalThis.navigator?.geolocation },
 ): Promise<Coords | null> {
@@ -132,9 +156,10 @@ export async function searchNearMe(
   return r.ok ? where : null;
 }
 
-/** The next page of a search from a position (dispatch "more" first). */
-export async function searchMore(
-  req: { q: string; city?: string; offset: number },
+/** Another search from the same position: the next page, or other filters (dispatch "more" or
+ *  "filter" first). */
+export async function searchAgain(
+  req: { q: string; city?: string; has: string[]; offset?: number },
   where: Coords,
   dispatch: Dispatch,
 ): Promise<void> {
