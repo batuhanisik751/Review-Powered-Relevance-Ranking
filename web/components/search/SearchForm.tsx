@@ -25,7 +25,9 @@ export function SearchForm({ q, city, cities, id }: Props) {
         Describe the place you want, in plain words
       </label>
       <div className="flex flex-wrap gap-2">
+        {/* Keyed by the page's words: after Back, the box says what the page searched for. */}
         <input
+          key={q}
           id="q"
           name="q"
           type="search"

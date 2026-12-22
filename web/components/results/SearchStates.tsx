@@ -37,7 +37,7 @@ export function SearchStates({ state }: { state: SearchState }) {
         </Panel>
       );
     case "notice": {
-      const { notice, supportedCities, filters } = state.res;
+      const { notice, supportedCities, filters = [] } = state.res; // an older answer has no filters
       if (notice?.code === "city_not_covered") {
         return (
           <Panel title="Not covered yet">

@@ -66,7 +66,7 @@ export function featureLabel(feature: string): string {
 }
 
 /** What the filters keep: "only places listed with vegan options and wifi"; "" with none on. */
-export function onlyPlacesWith(filters: string[]): string {
+export function onlyPlacesWith(filters: string[] = []): string {
   return filters.length > 0 ? `only places listed with ${featureNames(filters)}` : "";
 }
 

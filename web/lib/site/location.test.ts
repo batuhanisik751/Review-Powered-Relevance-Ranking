@@ -97,6 +97,14 @@ describe("locationReducer", () => {
     expect(locationReducer({ kind: "locating" }, { type: "timeout" })).toEqual({ kind: "unavailable" });
   });
 
+  it("starts over for a new page, and ignores what the old one was waiting for", () => {
+    for (const s of [{ kind: "searching" }, { kind: "done", res: answer(["a"]), filtering: true }] as LocationState[]) {
+      const idle = locationReducer(s, { type: "reset" });
+      expect(idle).toEqual({ kind: "idle" });
+      expect(locationReducer(idle, { type: "result", res: answer(["b"]) })).toBe(idle);
+    }
+  });
+
   it("ignores a late position once the search gave up", () => {
     expect(locationReducer({ kind: "unavailable" }, { type: "position" })).toEqual({ kind: "unavailable" });
   });

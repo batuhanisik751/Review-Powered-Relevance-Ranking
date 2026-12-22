@@ -3,7 +3,7 @@
 import type { Hint } from "@/lib/search/types";
 
 export const HINT_COPY: Record<Exclude<Hint, "location_outside_city">, string> = {
-  loose_matches: "No place matched every word, so these match some of them.",
+  loose_matches: "None of these listings mention your words. They are the closest in meaning.",
   lexical_only: "Showing keyword matches only right now.",
   location_needed: "Share your location or name an area to sort by distance.",
 };

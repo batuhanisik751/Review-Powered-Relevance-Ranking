@@ -37,7 +37,6 @@ test("filters go on and off, add up, and stay on for the next search", async ({ 
   await expect(page).toHaveURL(/has=delivery$/);
   await expect(results(page)).toHaveCount(4);
 
-  // The pages left behind are still in the document, each with its own form and filters.
   await searchFor(page, "noodles");
   await expect(page).toHaveURL(/\/search\?q=noodles&has=delivery$/);
   await expect(link(page, "Delivery, on")).toBeVisible();
@@ -46,9 +45,10 @@ test("filters go on and off, add up, and stay on for the next search", async ({ 
   await searchFor(page, "sushi");
   await expect(page).toHaveURL(/\/search\?q=sushi$/);
 
-  // Back, one step at a time, to the filtered search as it was.
+  // Back, one step at a time, to the filtered search as it was, its words in the box.
   await page.goBack();
   await expect(page).toHaveURL(/\/search\?q=noodles$/);
+  await expect(page.getByLabel("Describe the place you want")).toHaveValue("noodles");
   await page.goBack();
   await expect(page).toHaveURL(/\/search\?q=noodles&has=delivery$/);
   await expect(results(page)).toHaveCount(4);
@@ -130,16 +130,40 @@ test.describe("from the visitor's location", () => {
     await expect(page.getByRole("heading", { name: "No matches" })).toBeVisible();
     await button("Clear filters").click();
     await expect(results(page)).toHaveCount(20);
+    await expect(filters(page)).toBeFocused(); // the button is gone, the keyboard isn't lost
 
     expect(bodies.map((b) => b.has)).toEqual([["takeout"], ["delivery", "takeout"], ["delivery", "takeout", "wifi"], undefined]);
     for (const b of bodies) expect(b).toMatchObject({ q: "pizza", lat: CENTER.latitude, lon: CENTER.longitude });
     for (const url of [...urls, page.url()]) expect(url).not.toMatch(/[?&](lat|lon)=|42\.358/);
 
-    // A new search from the box keeps the filters shown, not those in the address.
+    // A new search from the box keeps the filters shown, not those in the address, and shows its
+    // own results: Next keeps the page's state from one search to the next.
     await button("Wifi").click();
     await expect(results(page)).toHaveCount(2);
     await searchFor(page, "coffee");
     await expect(page).toHaveURL(/\/search\?q=coffee&has=wifi$/);
+    await expect(page.locator("#main").getByText(/^Page 1 of 1 for “coffee”/)).toBeVisible();
+    await expect(page.getByText(/^These results now use your location/)).toHaveCount(0);
+    await expect(link(page, "Wifi, on")).toBeVisible();
+    await expect(results(page)).toHaveCount(2);
+  });
+
+  test("a late answer to a filter doesn't pass for the search after it", async ({ page }) => {
+    await page.goto("/search?q=pizza");
+    await page.getByRole("button", { name: "Use my location" }).click();
+    await expect(page.getByText("These results now use your location.")).toBeVisible();
+    // The filter's answer comes while the search after it is still under way.
+    await page.route("**/api/v1/search", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, route.request().postDataJSON().has ? 400 : 900));
+      await route.continue();
+    });
+    const answered = Promise.all([1, 2].map((n) => page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().postDataJSON().has === (n === 1))));
+    await filters(page).getByRole("button", { name: "Wifi" }).click();
+    await page.getByRole("button", { name: "Use my location" }).click();
+    await answered;
+    await expect(page.getByText("These results now use your location.")).toBeVisible();
+    await expect(results(page)).toHaveCount(20);
+    await expect(filters(page).getByRole("button", { name: "Wifi" })).toHaveAttribute("aria-pressed", "false");
   });
 
   test("when a filter's search fails, the results stay and the line says why", async ({ page }) => {

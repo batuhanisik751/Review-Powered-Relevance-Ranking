@@ -31,6 +31,7 @@ export type LocationState =
   | { kind: "failed"; message: string };
 
 export type LocationEvent =
+  | { type: "reset" }
   | { type: "start" }
   | { type: "position" }
   | { type: "denied" }
@@ -52,6 +53,8 @@ export function canSearchAgain(state: LocationState): state is LocationState & {
 
 export function locationReducer(state: LocationState, event: LocationEvent): LocationState {
   switch (event.type) {
+    case "reset":
+      return { kind: "idle" };
     case "start":
       return state.kind === "locating" || state.kind === "searching" ? state : { kind: "locating" };
     case "position":
@@ -98,7 +101,7 @@ export function locationStatus(state: LocationState, area: string | null): strin
     case "done": {
       if (state.loadingMore) return "Loading more results…";
       if (state.filtering) return "Searching near you…";
-      const { notice, filters = [] } = state.res; // an answer from before filters has none
+      const { notice, filters } = state.res;
       const only = onlyPlacesWith(filters);
       return state.filterError ?? notice?.message ?? `These results now use your location${only && `, ${only}`}.`;
     }

@@ -50,7 +50,12 @@ export function FilterBar({ q, city, on, formId, onChange, busy }: Props) {
         type="button"
         aria-pressed={state}
         aria-disabled={busy || undefined}
-        onClick={() => !busy && onChange(next)}
+        onClick={(e) => {
+          if (busy) return;
+          // "Clear filters" goes away once pressed: the keyboard goes to the group, not nowhere.
+          if (state === undefined) e.currentTarget.closest<HTMLElement>("[role=group]")?.focus();
+          onChange(next);
+        }}
         className={`${style} ${WAITING}`}
       >
         {inside}
@@ -69,7 +74,7 @@ export function FilterBar({ q, city, on, formId, onChange, busy }: Props) {
     );
   };
   return (
-    <div role="group" aria-labelledby="filters" className="space-y-2">
+    <div role="group" aria-labelledby="filters" tabIndex={onChange ? -1 : undefined} className="space-y-2">
       <p id="filters" className="text-sm text-muted">
         Only show places with
       </p>

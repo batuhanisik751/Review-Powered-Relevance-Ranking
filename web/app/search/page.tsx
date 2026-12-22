@@ -38,9 +38,9 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const q = one(params.q) ?? "";
   const city = one(params.city);
   const has = featuresFrom(one(params.has)).filter((f) => FEATURES.includes(f));
-  // The form's id is this page's address: Next keeps the page left behind in the document, and a
-  // field that names its form by id must not find that page's form.
-  const formId = searchPath({ q, city, has, page: state.kind === "results" ? state.page : 1 });
+  // Names the search form for FilterBar's hidden field, and tells UseMyLocation a new search from
+  // the same one: Next keeps the page's client state when only the address's parameters change.
+  const address = searchPath({ q, city, has, page: state.kind === "results" ? state.page : 1 });
   const first = state.kind === "results" ? (state.page - 1) * PAGE_SIZE + 1 : 1;
   // Read beside the search, not with it: a new rating expires these at once (decision F.25),
   // while the search itself is kept for an hour.
@@ -48,9 +48,9 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   return (
     <div className="space-y-6">
       <h1 className="sr-only">{q.trim() ? `Search results for ${q.trim()}` : "Search"}</h1>
-      <SearchForm q={q} city={city} cities={SITE_CITIES} id={formId} />
+      <SearchForm q={q} city={city} cities={SITE_CITIES} id={address} />
       {state.kind === "results" ? (
-        <UseMyLocation q={q} city={city} has={has} formId={formId} area={state.res.parsed.area}>
+        <UseMyLocation q={q} city={city} has={has} address={address} area={state.res.parsed.area}>
           <div className="space-y-6">
             <StatusLine state={state} />
             <HintLines res={state.res} />
@@ -77,7 +77,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         <>
           {/* So a filter that left nothing can be taken off. */}
           {has.length > 0 && (state.kind === "notice" || state.kind === "resting") && (
-            <FilterBar q={q} city={city} on={has} formId={formId} />
+            <FilterBar q={q} city={city} on={has} formId={address} />
           )}
           <StatusLine state={state} />
           {state.kind === "notice" && <HintLines res={state.res} />}

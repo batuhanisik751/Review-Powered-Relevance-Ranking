@@ -317,6 +317,13 @@ describe("SearchStates", () => {
     expect(out).not.toContain("fewer words");
   });
 
+  it("no matches in an answer from before filters, after a rollback, still renders", () => {
+    const old = res({ results: [], notice: { code: "no_matches", message: "Nothing matched." } });
+    delete (old as Partial<SiteSearch>).filters;
+    expect(html(<SearchStates state={{ kind: "notice", res: old }} />)).toContain("fewer words");
+    expect(html(<StatusLine state={{ kind: "results", res: old, page: 1, pages: 1 }} />)).toContain("Page 1 of 1");
+  });
+
   it("resting: says search is resting and to try again shortly", () => {
     const out = html(<SearchStates state={{ kind: "resting" }} />);
     expect(out).toContain("Search is resting");
@@ -338,7 +345,8 @@ describe("HintLines", () => {
   it("explains each hint in plain words", () => {
     const hints = ["loose_matches", "lexical_only", "location_needed", "location_outside_city"] as const;
     const out = html(<HintLines res={res({ hints: [...hints] })} />);
-    expect(out).toContain("No place matched every word, so these match some of them.");
+    // Full-text found none of the words in any of them; with filters on that is common.
+    expect(out).toContain("None of these listings mention your words. They are the closest in meaning.");
     expect(out).toContain("Showing keyword matches only right now.");
     expect(out).toContain("Share your location or name an area to sort by distance.");
     // The API's own words (docs/API.md): outside every covered city, so the default city was searched.
