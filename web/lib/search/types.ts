@@ -88,7 +88,8 @@ export type ResultView = Omit<Result, "distanceKm"> & {
   lat: number;
   lon: number;
   attributes: string[]; // the place's attributes that are true (or "yes"), sorted
-  missing: Record<string, MissingStatus>; // of the attributes asked for, those it doesn't have
+  // Of the attributes asked for, those it doesn't have, but for ones its name, kinds or texts name.
+  missing: Record<string, MissingStatus>;
   sources: string[];
 };
 

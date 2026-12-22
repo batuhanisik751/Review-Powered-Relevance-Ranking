@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { namedFeatures } from "@/lib/search/features";
+
 import attributesJson from "../../../config/attributes.json";
 
-import { attributeLabel, formatCategories, formatDistance, missingLabel } from "./format";
+import { attributeLabel, formatCategories, formatDistance, missingLabel, unlistedAttributes } from "./format";
 import { highlightSegments } from "./highlight";
 
 const join = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
@@ -65,9 +67,10 @@ describe("format helpers", () => {
   });
 
   it.each([
-    ["vegan", "No vegan options", "Vegan options not listed"],
-    ["vegetarian", "No vegetarian options", "Vegetarian options not listed"],
-    ["gluten_free", "No gluten-free options", "Gluten-free options not listed"],
+    // OpenStreetMap's diet:*=no means none, or not reliably, so these don't say there are none.
+    ["vegan", "Few or no vegan options", "Vegan options not listed"],
+    ["vegetarian", "Few or no vegetarian options", "Vegetarian options not listed"],
+    ["gluten_free", "Few or no gluten-free options", "Gluten-free options not listed"],
     ["outdoor_seating", "No outdoor seating", "Outdoor seating not listed"],
     ["wheelchair", "Not wheelchair accessible", "Wheelchair access not listed"],
     ["takeout", "No takeout", "Takeout not listed"],
@@ -85,6 +88,24 @@ describe("format helpers", () => {
       expect(missing_words.no, key).toBeTruthy();
       expect(missing_words.unlisted, key).toBeTruthy();
     }
+  });
+
+  it("namedFeatures finds the features a text names, in the words a search would use, whole words only", () => {
+    expect([...namedFeatures(["Free Wi-Fi connections available", "Cozy outdoor patio seating"])].sort()).toEqual([
+      "outdoor_seating",
+      "wifi",
+    ]);
+    expect([...namedFeatures(["vegan_restaurant"])].sort()).toEqual(["vegan", "vegetarian"]); // vegan is vegetarian too
+    expect([...namedFeatures(["Violette Gluten Free Bakery"])]).toEqual(["gluten_free"]);
+    expect(namedFeatures(["Veganville", "The Patios", ""]).size).toBe(0);
+  });
+
+  it("unlistedAttributes leaves out what the data or the text on the page speaks of", () => {
+    expect(unlistedAttributes({ wifi: false, vegan: true }, ["Takeout and delivery"])).toEqual([
+      "gluten-free options",
+      "outdoor seating",
+      "wheelchair access",
+    ]);
   });
 
   it("formatCategories: readable, without repeats, at most 3", () => {

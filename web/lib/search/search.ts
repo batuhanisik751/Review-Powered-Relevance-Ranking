@@ -10,6 +10,7 @@ import { IndexNotReady, SearchInputError } from "./errors";
 import { haversineKm, inBox, widenedBox } from "./geo";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_WINDOW, RADIUS_KM } from "./limits";
 import { parseQuery } from "./parse";
+import { namedFeatures } from "./features";
 import { rerank, scoringFor, type RankedPlace } from "./rank";
 import { highlightSnippet } from "./snippets";
 import { STOPWORDS } from "./stopwords";
@@ -163,7 +164,7 @@ async function views(
   if (ranked.length === 0) return [];
   const placeIds = ranked.map((r) => r.placeId);
   const chunkIds = ranked.flatMap((r) => r.chunkIds.slice(0, SNIPPETS_PER_RESULT));
-  const [places, chunks] = await Promise.all([
+  const [places, chunks, texts] = await Promise.all([
     db.query(
       `select p.id, p.key, p.name, p.categories, p.address, p.lat, p.lon, p.attributes,
               array(select distinct ps.source_id from place_source ps
@@ -175,8 +176,16 @@ async function views(
       "select id, text, source_id, source_ref from chunk where id = any($1::bigint[])",
       [chunkIds],
     ),
+    // Every text of the places, only when the query asks for features (missingAttributes).
+    asked.size === 0
+      ? { rows: [] }
+      : db.query("select place_id, text from chunk where place_id = any($1::bigint[])", [placeIds]),
   ]);
   const placeById = new Map(places.rows.map((row) => [Number(row.id), row]));
+  const textsOf = new Map<number, string[]>();
+  for (const { place_id, text } of texts.rows) {
+    textsOf.set(Number(place_id), [...(textsOf.get(Number(place_id)) ?? []), text]);
+  }
   const chunkById = new Map(chunks.rows.map((row) => [Number(row.id), row]));
   const out: ResultView[] = [];
   for (const r of ranked) {
@@ -204,7 +213,11 @@ async function views(
       lat: place.lat,
       lon: place.lon,
       attributes: trueAttributes(place.attributes),
-      missing: missingAttributes(place.attributes, asked),
+      missing: missingAttributes(place.attributes, asked, [
+        place.name,
+        ...place.categories,
+        ...(textsOf.get(r.placeId) ?? []),
+      ]),
       sources: place.sources,
     });
   }
@@ -222,18 +235,23 @@ function trueAttributes(attributes: Record<string, unknown> | null): string[] {
 }
 
 /** Of the attributes asked for, those the place doesn't have, sorted, and why (decision F.28).
- *  Data that says nothing is "unknown", never "no". */
+ *  Data that says nothing is "unknown", never "no", and left out when the place's own `texts` name
+ *  the feature: "not listed" would be wrong, and "has it" more than a word can prove. */
 function missingAttributes(
   attributes: Record<string, unknown> | null,
   asked: Set<string>,
+  texts: string[],
 ): Record<string, MissingStatus> {
+  if (asked.size === 0) return {};
+  const named = namedFeatures([...texts, ...trueAttributes(attributes)]);
   const status = (v: unknown): MissingStatus =>
     v === false || v === "no" ? "no" : v === "limited" ? "limited" : "unknown";
   return Object.fromEntries(
     [...asked]
       .sort()
       .filter((k) => !has(attributes?.[k]))
-      .map((k) => [k, status(attributes?.[k])]),
+      .map((k): [string, MissingStatus] => [k, status(attributes?.[k])])
+      .filter(([k, why]) => why !== "unknown" || !named.has(k)),
   );
 }
 

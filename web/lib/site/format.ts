@@ -3,6 +3,7 @@
 import attributesJson from "../../../config/attributes.json";
 import sourcesJson from "../../../config/sources.json";
 
+import { namedFeatures } from "@/lib/search/features";
 import type { MissingStatus } from "@/lib/search/types";
 
 const NAMES: Record<string, string> = Object.fromEntries(
@@ -80,10 +81,13 @@ export function absentAttributeLabels(attributes: Record<string, string | boolea
     .map((k) => missingLabel(k, "no"));
 }
 
-/** The features the place's data says nothing about, named mid-sentence, in alphabetical order. */
-export function unlistedAttributes(attributes: Record<string, string | boolean>): string[] {
+/** The features neither the place's data nor the `texts` shown with it speak of, named
+ *  mid-sentence, in alphabetical order. */
+export function unlistedAttributes(attributes: Record<string, string | boolean>, texts: string[]): string[] {
+  const named = namedFeatures(texts);
+  if (attributes.vegan === true) named.add("vegetarian");
   return attributesJson.attributes
-    .filter((a) => !Object.hasOwn(attributes, a.key))
+    .filter((a) => !Object.hasOwn(attributes, a.key) && !named.has(a.key))
     .map((a) => a.missing_words.unlisted)
     .sort((a, b) => a.localeCompare(b));
 }

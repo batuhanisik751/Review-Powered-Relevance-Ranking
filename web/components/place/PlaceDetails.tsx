@@ -93,6 +93,7 @@ export function PlaceDetails({ place, rating = null }: { place: PlaceView; ratin
               osm={place.osm}
               lat={place.lat}
               lon={place.lon}
+              texts={[place.name, ...place.categories, ...place.evidence.map((e) => e.text)]}
             />
           </Section>
           {evidence.length > 0 && (

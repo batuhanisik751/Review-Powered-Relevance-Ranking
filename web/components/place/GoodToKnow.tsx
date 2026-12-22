@@ -9,20 +9,22 @@ type Props = {
   osm: string | null; // the place's OpenStreetMap record ("node/123"), if it has one
   lat: number;
   lon: number;
+  texts: string[]; // the place's other words on the page: its name, kinds and what the sources say
 };
 
 /**
  * What a place has, what it is known not to have, and what nobody has said (decision F.28). The
  * features come only from OpenStreetMap, so a place with no record there has none known.
  */
-function Features({ attributes, osm }: Pick<Props, "attributes" | "osm">) {
+function Features({ attributes, osm, texts }: Pick<Props, "attributes" | "osm" | "texts">) {
   const has = placeAttributeLabels(attributes);
   const lacks = absentAttributeLabels(attributes);
-  const unlisted = unlistedAttributes(attributes);
+  const unlisted = unlistedAttributes(attributes, texts);
   if (osm === null && has.length + lacks.length === 0) {
     return (
       <p>
-        Its features aren&apos;t known. They come from OpenStreetMap, where bostonbites found no record of this place.
+        Features such as wifi and takeout aren&apos;t listed. They come from OpenStreetMap, where bostonbites found no
+        record it could match to this place.
       </p>
     );
   }
@@ -49,11 +51,11 @@ function Features({ attributes, osm }: Pick<Props, "attributes" | "osm">) {
 
 /** The features, and a way to put them right where they come from (decision F.29): a note on
  *  OpenStreetMap at the place's spot. Plain links; the site sends OpenStreetMap nothing. */
-export function GoodToKnow({ name, attributes, osm, lat, lon }: Props) {
+export function GoodToKnow({ name, attributes, osm, lat, lon, texts }: Props) {
   const record = osmRecordUrl(osm);
   return (
     <>
-      <Features attributes={attributes} osm={osm} />
+      <Features attributes={attributes} osm={osm} texts={texts} />
       <div className="space-y-1.5">
         <a
           href={osmNoteUrl(lat, lon)}
@@ -66,7 +68,7 @@ export function GoodToKnow({ name, attributes, osm, lat, lon }: Props) {
           <span className="sr-only">: {name}, opens OpenStreetMap in a new tab</span>
         </a>
         <p className="text-xs text-muted">
-          This opens a note on OpenStreetMap, the public map that features here come from. You don&apos;t need an
+          This opens a note on OpenStreetMap, the public map that features here come from. You usually don&apos;t need an
           account. Name the place, and write what you know yourself, not what another site says.
           {record && (
             <>
@@ -77,7 +79,7 @@ export function GoodToKnow({ name, attributes, osm, lat, lon }: Props) {
         </p>
         <p className="text-xs text-muted">
           Once a volunteer there makes the change, features such as wifi reach bostonbites with a monthly data refresh. The
-          name, address and contact details may come from another source.
+          name, address and contact details, and whether a place is still listed at all, may come from another source.
         </p>
       </div>
     </>

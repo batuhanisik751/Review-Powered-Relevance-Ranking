@@ -217,10 +217,16 @@ describe("PlaceDetails: what isn't there, and fixing it (decisions F.28 and F.29
     expect(text(out)).toContain("Not wheelchair accessible");
   });
 
+  it("doesn't call a feature unlisted when the page's own text names it", () => {
+    const evidence = [{ chunkId: 1, kind: "description", text: "A cozy patio, and vegan pastries.", attribution: null }];
+    expect(text(section({ evidence }))).toContain("Not listed: gluten-free options.");
+  });
+
   it("says why nothing is known of a place OpenStreetMap has no record of", () => {
     const out = text(section({ attributes: {}, osm: null }));
-    expect(out).toContain("Its features aren't known");
-    expect(out).toContain("found no record of this place");
+    // "isn't listed", not "isn't known": the text below may say more (O2 Vegan Cafe has no record).
+    expect(out).toContain("Features such as wifi and takeout aren't listed.");
+    expect(out).toContain("found no record it could match to this place");
     expect(out).not.toContain("Not listed:");
   });
 
@@ -229,12 +235,14 @@ describe("PlaceDetails: what isn't there, and fixing it (decisions F.28 and F.29
     const url = osmNoteUrl(PLACE.lat, PLACE.lon).replace(/&/g, "&amp;");
     expect(out).toContain(`<a href="${url}" target="_blank" rel="noopener noreferrer"`);
     expect(text(out)).toContain("Fix this listing");
-    expect(text(out)).toContain("You don't need an account");
+    expect(text(out)).toContain("You usually don't need an account");
     expect(text(out)).toContain("write what you know yourself, not what another site says");
     // A merged place takes these from Overture first (engine/ingest/merge.py), so a fix on
     // OpenStreetMap may not change them here; its features come from OpenStreetMap alone.
     expect(text(out)).toContain("features such as wifi reach bostonbites with a monthly data refresh");
-    expect(text(out)).toContain("The name, address and contact details may come from another source");
+    expect(text(out)).toContain(
+      "The name, address and contact details, and whether a place is still listed at all, may come from another source",
+    );
   });
 
   it("links the place's own record for those with an account, and not when there is none", () => {

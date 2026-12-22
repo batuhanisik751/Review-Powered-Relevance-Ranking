@@ -428,6 +428,42 @@ describe("search", () => {
   }, 30_000);
 });
 
+describe("a feature the place's own words name isn't missing (decision F.28)", () => {
+  // Review finding: "Wifi not listed" on a cafe whose description says "Free wifi connections
+  // available", even when the card shows another of its texts, and "Vegan options not listed" on
+  // O2 Vegan Cafe.
+  const missing = (change: string, params: unknown[], q: string) =>
+    rolledBack(db, async (tx) => {
+      await tx.query("update place set attributes = '{}' where name = 'Corner Byte Cafe'");
+      await tx.query(change, params);
+      const res = await search({ q }, { db: tx, claim: async () => false });
+      return res.results.find((r) => r.key === "overture:seed-cafe")?.missing;
+    });
+  const CAFE = "where name = 'Corner Byte Cafe'";
+  const DESCRIBE = `insert into chunk (place_id, index_version, kind, text)
+    select id, index_version, 'description', $1 from place ${CAFE}`;
+
+  it("in any of its texts, shown on the card or not", async () => {
+    expect(await missing(DESCRIBE, ["Free Wi-Fi connections available."], "cafe with wifi and delivery")).toEqual({
+      delivery: "unknown",
+    });
+  });
+
+  it("in its name or its kinds, vegan counting for vegetarian too", async () => {
+    const asked = "vegan and vegetarian cafe with takeout";
+    expect(await missing(`update place set name = $1 ${CAFE}`, ["O2 Vegan Cafe"], asked)).toEqual({ takeout: "unknown" });
+    const kinds = `update place set categories = $1 ${CAFE}`;
+    expect(await missing(kinds, [["cafe", "vegan_restaurant"]], asked)).toEqual({ takeout: "unknown" });
+    const has = `update place set attributes = $1 ${CAFE}`;
+    expect(await missing(has, [JSON.stringify({ vegan: true })], asked)).toEqual({ takeout: "unknown" });
+  });
+
+  it("but a known no stays, whatever a text says", async () => {
+    const both = `with d as (${DESCRIBE}) update place set attributes = '{"wifi": false}' ${CAFE}`;
+    expect(await missing(both, ["Ask about the wifi."], "cafe with wifi")).toEqual({ wifi: "no" });
+  });
+});
+
 describe("the daily search budget", () => {
   // The embedder must never run once the claim says no: it throws if it does.
   const noEmbed = vi.fn(async (): Promise<Float32Array> => {

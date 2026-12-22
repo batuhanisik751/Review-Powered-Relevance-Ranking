@@ -13,14 +13,14 @@
     }
   },
   "query_words_note": "query_words: normalized phrases that ask for the attribute in a search query (web/lib/search/parse.ts). A wording choice, not a source fact; edit freely.",
-  "missing_words_note": "missing_words (decision F.28): what the site says when a place is known not to have the feature (no), and what it calls the feature in \"... not listed\" (unlisted). A wording choice for the site only; the engine doesn't read it, so the index doesn't change with it.",
+  "missing_words_note": "missing_words (decision F.28): what the site says when a place is known not to have the feature (no; for the diet tags, whose no means none or not reliably, \"few or no\"), and what it calls the feature in \"... not listed\" (unlisted). A wording choice for the site only; the engine doesn't read it, so the index doesn't change with it.",
   "attributes": [
     {
       "key": "vegan",
       "osm_tag": "diet:vegan",
       "values": { "yes": true, "only": true, "no": false },
       "words": { "true": "vegan options" },
-      "missing_words": { "no": "no vegan options", "unlisted": "vegan options" },
+      "missing_words": { "no": "few or no vegan options", "unlisted": "vegan options" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:diet:*",
       "note": "yes = a proper vegan choice is always available; only = vegan only; no = none, or not reliably. 'limited' is listed as a tagging mistake and is ignored.",
       "query_words": ["vegan", "plant based"]
@@ -30,7 +30,7 @@
       "osm_tag": "diet:vegetarian",
       "values": { "yes": true, "only": true, "no": false },
       "words": { "true": "vegetarian options" },
-      "missing_words": { "no": "no vegetarian options", "unlisted": "vegetarian options" },
+      "missing_words": { "no": "few or no vegetarian options", "unlisted": "vegetarian options" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:diet:*",
       "note": "Same values as diet:vegan.",
       "query_words": ["vegetarian", "veggie"]
@@ -40,7 +40,7 @@
       "osm_tag": "diet:gluten_free",
       "values": { "yes": true, "only": true, "no": false },
       "words": { "true": "gluten-free options" },
-      "missing_words": { "no": "no gluten-free options", "unlisted": "gluten-free options" },
+      "missing_words": { "no": "few or no gluten-free options", "unlisted": "gluten-free options" },
       "wiki": "https://wiki.openstreetmap.org/wiki/Key:diet:*",
       "note": "Same values as diet:vegan.",
       "query_words": ["gluten free", "celiac", "coeliac"]

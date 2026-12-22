@@ -143,6 +143,13 @@ describe("ResultCard: what's missing (decision F.28)", () => {
     ]);
   });
 
+  it("takes an answer from before this field, as an open tab may get during a rollback", () => {
+    const old: Partial<typeof RESULT> = { ...RESULT };
+    delete old.missing;
+    const out = html(<ResultCard scoring={SCORING} result={old as typeof RESULT} rank={1} asked={["wifi"]} q="x" />);
+    expect(out).toContain("Wifi");
+  });
+
   it("adds nothing when the search asked for no feature", () => {
     expect(chips({}, [])).toEqual([["Takeout", false]]);
   });
