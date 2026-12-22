@@ -74,6 +74,10 @@ export type Result = {
   evidence: Snippet[];
 };
 
+/** Why a place doesn't count as having an attribute (decision F.28): its data says no, or says only
+ *  in part (wheelchair "limited"), or says nothing, which is not a no. */
+export type MissingStatus = "no" | "limited" | "unknown";
+
 /** A result as the API sends it: distanceKm only when there is a place to measure from. */
 export type ResultView = Omit<Result, "distanceKm"> & {
   distanceKm?: number;
@@ -84,6 +88,7 @@ export type ResultView = Omit<Result, "distanceKm"> & {
   lat: number;
   lon: number;
   attributes: string[]; // the place's attributes that are true (or "yes"), sorted
+  missing: Record<string, MissingStatus>; // of the attributes asked for, those it doesn't have
   sources: string[];
 };
 

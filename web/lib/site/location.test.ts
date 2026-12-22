@@ -31,6 +31,7 @@ function answer(keys: string[], total = 40): SiteSearch {
       lat: 42.36,
       lon: -71.06,
       attributes: [],
+      missing: {},
       sources: ["osm"],
       voteToken: "t".repeat(22),
     })),

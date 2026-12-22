@@ -62,7 +62,7 @@ export function ResultCard({ result, rank, asked, q, scoring, rating = null }: P
           <GoogleMapsLink name={result.name} address={result.address} />
           <SaveButtons place={placeCard(result)} />
         </div>
-        <Chips attributes={result.attributes} asked={asked} />
+        <Chips attributes={result.attributes} asked={asked} missing={result.missing} />
         <Evidence snippets={result.evidence} />
         <SourceList sources={result.sources} />
         <VoteButtons q={q} place={result.key} name={result.name} token={result.voteToken} />

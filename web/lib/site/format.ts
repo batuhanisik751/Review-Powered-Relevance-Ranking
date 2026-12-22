@@ -3,6 +3,8 @@
 import attributesJson from "../../../config/attributes.json";
 import sourcesJson from "../../../config/sources.json";
 
+import type { MissingStatus } from "@/lib/search/types";
+
 const NAMES: Record<string, string> = Object.fromEntries(
   sourcesJson.sources.map((s) => [s.id, s.name]),
 );
@@ -55,6 +57,19 @@ export function placeAttributeLabels(attributes: Record<string, string | boolean
 /** "outdoor_seating" -> "Outdoor seating", in config/attributes.json's words. */
 export function attributeLabel(key: string): string {
   return sentence(ATTRIBUTE_WORDS[key] ?? key.replace(/_/g, " "));
+}
+
+// What the site calls each attribute when a place lacks it (decision F.28).
+const MISSING_WORDS = new Map(attributesJson.attributes.map((a) => [a.key, a.missing_words]));
+
+/** An asked-for attribute the place doesn't have, in words that keep "no" apart from "not listed":
+ *  "No wifi", "Limited wheelchair access", "Wifi not listed". */
+export function missingLabel(key: string, status: MissingStatus): string {
+  const name = key.replace(/_/g, " ");
+  const words = MISSING_WORDS.get(key);
+  if (status === "no") return sentence(words?.no ?? `no ${name}`);
+  if (status === "limited") return sentence(WORDS_BY_VALUE[key]?.limited ?? `limited ${name}`);
+  return sentence(`${words?.unlisted ?? name} not listed`);
 }
 
 /** The first three distinct categories, readable: "Pizza restaurant, restaurant, pizza". */

@@ -405,6 +405,27 @@ describe("search", () => {
     const none = (await search({ q: "noodles" }, { db })).results.find((r) => r.name === "Long Thread Noodle House");
     expect(none?.attributes).toEqual([]);
   }, 30_000);
+
+  it("results say what they lack of the features asked for, and never call an unlisted one absent (decision F.28)", async () => {
+    await rolledBack(db, async (tx) => {
+      const set = (name: string, attributes: object) =>
+        tx.query("update place set attributes = $1 where name = $2", [JSON.stringify(attributes), name]);
+      await set("Corner Byte Cafe", { wifi: true, outdoor_seating: false, wheelchair: "limited" });
+      const ask = async (q: string) =>
+        (await search({ q }, { db: tx, claim: async () => false })).results.find((r) => r.name === "Corner Byte Cafe")
+          ?.missing;
+      expect(await ask("cafe with wifi, outdoor seating, wheelchair accessible, delivery")).toEqual({
+        delivery: "unknown",
+        outdoor_seating: "no",
+        wheelchair: "limited",
+      });
+      await set("Corner Byte Cafe", { wheelchair: "no" });
+      expect(await ask("wheelchair accessible cafe")).toEqual({ wheelchair: "no" });
+      await set("Corner Byte Cafe", { wheelchair: "yes", vegan: false });
+      expect(await ask("wheelchair accessible cafe")).toEqual({});
+      expect(await ask("cafe")).toEqual({}); // nothing asked for, so nothing is missing
+    });
+  }, 30_000);
 });
 
 describe("the daily search budget", () => {

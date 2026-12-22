@@ -108,6 +108,7 @@ describe("ResultsMap", () => {
       lat: 42.36,
       lon: -71.06,
       attributes: [],
+      missing: {},
       sources: ["osm"],
       voteToken: null,
     };

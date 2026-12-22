@@ -18,10 +18,11 @@ import type {
   City,
   Hint,
   LatLon,
+  MissingStatus,
   ResultView,
   SearchMode,
-  SearchRequest,
   SearchNotice,
+  SearchRequest,
   SearchResponse,
   WeightOverrides,
   Weights,
@@ -157,6 +158,7 @@ async function views(
   db: Pool,
   ranked: RankedPlace[],
   matchText: string,
+  asked: Set<string>,
 ): Promise<ResultView[]> {
   if (ranked.length === 0) return [];
   const placeIds = ranked.map((r) => r.placeId);
@@ -202,18 +204,37 @@ async function views(
       lat: place.lat,
       lon: place.lon,
       attributes: trueAttributes(place.attributes),
+      missing: missingAttributes(place.attributes, asked),
       sources: place.sources,
     });
   }
   return out;
 }
 
-/** The attributes a place has (true, or "yes" as OSM's wheelchair tag says it), sorted. */
+const has = (v: unknown) => v === true || v === "yes"; // "yes" as OSM's wheelchair tag says it
+
+/** The attributes a place has, sorted. */
 function trueAttributes(attributes: Record<string, unknown> | null): string[] {
   return Object.entries(attributes ?? {})
-    .filter(([, v]) => v === true || v === "yes")
+    .filter(([, v]) => has(v))
     .map(([k]) => k)
     .sort();
+}
+
+/** Of the attributes asked for, those the place doesn't have, sorted, and why (decision F.28).
+ *  Data that says nothing is "unknown", never "no". */
+function missingAttributes(
+  attributes: Record<string, unknown> | null,
+  asked: Set<string>,
+): Record<string, MissingStatus> {
+  const status = (v: unknown): MissingStatus =>
+    v === false || v === "no" ? "no" : v === "limited" ? "limited" : "unknown";
+  return Object.fromEntries(
+    [...asked]
+      .sort()
+      .filter((k) => !has(attributes?.[k]))
+      .map((k) => [k, status(attributes?.[k])]),
+  );
 }
 
 export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise<SearchResponse> {
@@ -333,7 +354,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   const total = Math.min(ranked.length, MAX_WINDOW);
   // Full-text found nothing: every result came from meaning alone ("xylophone zzz").
   if (lexicalList?.length === 0 && total > 0) hints.push("loose_matches");
-  const results = await views(db, ranked.slice(offset, offset + limit), pq.matchText);
+  const results = await views(db, ranked.slice(offset, offset + limit), pq.matchText, pq.attributes);
   if (total === 0) {
     let message = "Nothing matched. Try other words.";
     if (radiusKm !== undefined && hints.includes("location_outside_city")) {

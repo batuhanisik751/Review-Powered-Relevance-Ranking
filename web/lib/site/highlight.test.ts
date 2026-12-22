@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { attributeLabel, formatCategories, formatDistance } from "./format";
+import attributesJson from "../../../config/attributes.json";
+
+import { attributeLabel, formatCategories, formatDistance, missingLabel } from "./format";
 import { highlightSegments } from "./highlight";
 
 const join = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
@@ -60,6 +62,29 @@ describe("format helpers", () => {
     expect(attributeLabel("wheelchair")).toBe("Wheelchair accessible");
     expect(attributeLabel("gluten_free")).toBe("Gluten-free options");
     expect(attributeLabel("unknown_thing")).toBe("Unknown thing");
+  });
+
+  it.each([
+    ["vegan", "No vegan options", "Vegan options not listed"],
+    ["vegetarian", "No vegetarian options", "Vegetarian options not listed"],
+    ["gluten_free", "No gluten-free options", "Gluten-free options not listed"],
+    ["outdoor_seating", "No outdoor seating", "Outdoor seating not listed"],
+    ["wheelchair", "Not wheelchair accessible", "Wheelchair access not listed"],
+    ["takeout", "No takeout", "Takeout not listed"],
+    ["delivery", "No delivery", "Delivery not listed"],
+    ["wifi", "No wifi", "Wifi not listed"],
+    ["unknown_thing", "No unknown thing", "Unknown thing not listed"],
+  ])("missingLabel keeps %s known to be absent apart from not listed", (key, no, unknown) => {
+    expect(missingLabel(key, "no")).toBe(no);
+    expect(missingLabel(key, "unknown")).toBe(unknown);
+  });
+
+  it("missingLabel says what a limited feature is, and every feature has its own words", () => {
+    expect(missingLabel("wheelchair", "limited")).toBe("Limited wheelchair access");
+    for (const { key, missing_words } of attributesJson.attributes) {
+      expect(missing_words.no, key).toBeTruthy();
+      expect(missing_words.unlisted, key).toBeTruthy();
+    }
   });
 
   it("formatCategories: readable, without repeats, at most 3", () => {

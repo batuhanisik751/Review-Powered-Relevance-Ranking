@@ -36,6 +36,7 @@ const RESULT: Result = {
   lat: 42.35,
   lon: -71.06,
   attributes: ["delivery", "takeout", "wifi"],
+  missing: {},
   sources: ["osm", "overture"],
   voteToken: null,
 };
@@ -118,6 +119,38 @@ describe("ResultCard rating (decision F.25)", () => {
   it("shows no rating line when the ratings couldn't be read", () => {
     const out = html(<ResultCard scoring={SCORING} rating={null} result={RESULT} rank={1} asked={[]} q="pizza" />);
     expect(text(out)).not.toMatch(/rating|out of 5/i);
+  });
+});
+
+describe("ResultCard: what's missing (decision F.28)", () => {
+  const chips = (missing: Record<string, "no" | "limited" | "unknown">, asked: string[]) => {
+    const result = { ...RESULT, attributes: ["takeout"], missing };
+    const out = html(<ResultCard scoring={SCORING} result={result} rank={1} asked={asked} q="pizza" />);
+    const list = out.slice(out.indexOf('aria-label="Attributes"'));
+    return [...list.slice(0, list.indexOf("</ul>")).matchAll(/<li([^>]*)>(.*?)<\/li>/g)].map((m) => [
+      m[2].replace(/<[^>]+>/g, ""),
+      /data-missing="true"/.test(m[1]),
+    ]);
+  };
+
+  it("shows what the place has of what was asked, then what it lacks, in words", () => {
+    const asked = ["outdoor_seating", "takeout", "wheelchair", "wifi"];
+    expect(chips({ outdoor_seating: "no", wheelchair: "limited", wifi: "unknown" }, asked)).toEqual([
+      ["Takeout, as you asked", false],
+      ["No outdoor seating", true],
+      ["Limited wheelchair access", true],
+      ["Wifi not listed", true],
+    ]);
+  });
+
+  it("adds nothing when the search asked for no feature", () => {
+    expect(chips({}, [])).toEqual([["Takeout", false]]);
+  });
+
+  it("shows what's missing even when the place lists nothing at all", () => {
+    const result = { ...RESULT, attributes: [], missing: { wifi: "unknown" as const } };
+    const out = html(<ResultCard scoring={SCORING} result={result} rank={1} asked={["wifi"]} q="pizza" />);
+    expect(out).toContain("Wifi not listed");
   });
 });
 
