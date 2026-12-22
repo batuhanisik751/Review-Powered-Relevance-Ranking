@@ -2,9 +2,9 @@
 
 **bostonbites** is a free search for Boston food and drink. Type what you want in plain words ("quiet cafe with wifi for studying", "vegan burger near Fenway") and get ranked places, each with the words that matched it and the open data it came from. It runs on free tiers only, for $0 a month, and its ranking is measured against graded test searches rather than guessed: on 20 held-out searches it beats the 2025 course ranker, 0.772 to 0.679 nDCG@10 (see [Evaluation](#evaluation)).
 
-![Results for "pizza in the north end": a ranked list of North End pizza places, each with its address, distance, visitor rating, relevance score out of 100 with its parts, matching text and sources, beside a map of the results](docs/images/search.png)
+![Results for "pizza in the north end": filter buttons above a ranked list of North End pizza places, each with its address, distance, visitor rating, relevance score out of 100 with its parts, matching text and sources, beside a map of the results](docs/images/search.png)
 
-<sub>The results page, 2026-12-21, from a local copy of the site. Map: OpenFreeMap © OpenMapTiles, data from OpenStreetMap (© OpenStreetMap contributors, ODbL).</sub>
+<sub>The results page, 2026-12-22, from a local copy of the site. Map: OpenFreeMap © OpenMapTiles, data from OpenStreetMap (© OpenStreetMap contributors, ODbL).</sub>
 
 **Status:** Launched on 2026-12-17. The site is public at https://bostonbites.vercel.app. Its search-quality numbers are in (see [Evaluation](#evaluation)). Every decision is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
 
