@@ -167,7 +167,7 @@ Each check wakes the database for about 5 minutes, about 0.02 CU-hours, so 24 ch
 
 ## The search budget
 
-Every search that would run the embedding model first counts one unit of the day's budget, in the table `search_budget` (one row per UTC day). Past `fullSearchesPerDay` in `config/usage.json`, search serves keyword matches until midnight UTC and never loads the model, so a busy or hostile day can't use up the Vercel account's Active CPU, which the owner's other sites share (decisions 8.10 and 9.1). The eval harness (`EVAL_MODE=1`) never counts.
+Every search that would run the embedding model first counts one unit of the day's budget, in the table `search_budget` (one row per UTC day). Past `fullSearchesPerDay` in `config/usage.json`, search serves keyword matches until midnight UTC and never loads the model, so a busy or hostile day can't use up the Vercel account's Active CPU, which the owner's other sites share (decisions 8.10 and 9.1). The eval harness (`EVAL_MODE=1`) never counts. Neither does a search for words the same server embedded lately, with another filter, page or location, since it runs no model (decision F.31).
 
 - **See today's count**: `/api/v1/health?db=1` with the bypass header gives `searchBudget`: the day, the searches so far and the budget. Searches past the budget keep counting, so `used` minus `limit` is the day's keyword-only searches.
 - **Change the budget**: edit `fullSearchesPerDay` in `config/usage.json` in a pull request; it takes effect with the deploy. Size it from Vercel → Usage, what the other sites leave of the 4 Active CPU hours, with the measurements in `docs/private/vercel-usage.md`.

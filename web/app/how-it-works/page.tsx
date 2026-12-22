@@ -68,6 +68,11 @@ export default function HowItWorks() {
             The number compares places within one search; numbers from two different searches don&apos;t compare, and it
             isn&apos;t the chance that a place is good. Visitor ratings don&apos;t change it.
           </p>
+          <p>
+            Naming a feature in your search only moves the places that list it up. The buttons under &quot;Only show
+            places with&quot; hide every place that doesn&apos;t list it. OpenStreetMap doesn&apos;t say for every place,
+            so a hidden place may still have it.
+          </p>
         </div>
       </Section>
 

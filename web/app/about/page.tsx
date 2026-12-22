@@ -125,8 +125,8 @@ export default function About() {
       <Section id="privacy" title="Privacy">
         <ul className="list-disc space-y-2 pl-6">
           <li>
-            If you use your location, it is used for that one search only and is never stored or logged. It travels in
-            the request itself, never in the page address.
+            If you use your location, it is used for that one search only, its further results and filters included,
+            and is never stored or logged. It travels in the request itself, never in the page address.
           </li>
           <li>
             Votes store the query, the place, the vote and the time, and nothing about you: no location, IP address or

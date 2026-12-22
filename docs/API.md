@@ -22,6 +22,7 @@ Every answer, errors included, is JSON in one shape. An unknown path under `/api
 |---|---|
 | `q` | Required. 1 to 200 characters after trimming; control characters count as spaces. A trailing "in/near/around/at &lt;place&gt;", optionally followed by the state ("pizza in boston, ma"), picks the city, or searches around a neighborhood or square ("pizza in the north end"); "near me" and the other phrases in `config/query_words.json` ask for a location; words like vegan, wifi or patio count as wanted attributes. Full-text matching uses the first 16 distinct words that aren't stopwords. |
 | `city` | Optional. A city slug from `GET /cities` (now only `boston`), in any case. |
+| `has` | Optional. Only places listed with every one of these features (decision F.30): `delivery`, `gluten_free`, `outdoor_seating`, `takeout`, `vegan`, `vegetarian`, `wheelchair`, `wifi`. In a `GET` comma-separated (`has=wifi,outdoor_seating`), in a `POST` a list (`["wifi"]`). Vegan places count as vegetarian, and `wheelchair` only when it is "yes". Another name gets a 422. |
 | `lat`, `lon` | POST only, optional, together. Decimal degrees, -90 to 90 and -180 to 180. Places past 5 km rank lower. A neighborhood named in `q` takes the location's place for ranking. |
 | `radius_km` | POST only, optional, needs `lat` and `lon`. 0.5 to 50: only places within this distance of the location are searched, measured from the location even when `q` names an area. |
 | `limit` | Optional. 1 to 50 results, default 20. |
@@ -41,6 +42,7 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
 {
   "query": "pizza in the north end",
   "parsed": { "matchText": "pizza", "city": "boston", "area": "north end", "attributes": [], "nearMe": false },
+  "filters": [],
   "scoring": { "max": 1.5, "distance": true, "features": false },
   "results": [
     {
@@ -77,6 +79,7 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
 ```
 
 - `query`: the search as asked (trimmed). `parsed`: what was understood: the text matched, the city, the neighborhood or square searched around (`area`, or null), the attributes asked for, and whether "near me" was said.
+- `filters`: the features asked for with `has`, sorted, each once; empty without it. They choose the places and aren't part of the score. Features named in `q` are in `parsed.attributes` instead, and only raise the places that have them.
 - `scoring`: how this search's scores compare (decision F.24). `max` is the best score a place could get in it: the weight of each part that can be earned (relevance always; distance only with a place to measure from, which `distance` says; attributes only when the query asks for some, which `features` says; the rating only while its weight is above 0). Every result's `score` is at most `max`, so `score / max` puts a result on a 0 to 1 scale that keeps the results' order; the site shows it as Relevance out of 100 (here 1.381 / 1.5, Relevance 92). It compares places within one search, and isn't a probability that a place is good.
 - `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon`, `attributes` (the place's attributes that are true, such as `takeout` or `wifi`, sorted; `wheelchair` counts when it is "yes"), `missing` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text, in UTF-16 code units as JavaScript counts them: `text.slice(start, end)`; a Python client converts, since an emoji counts as two). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version. `voteToken` is what a vote on that result sends back (see [Feedback](#feedback)). `missing` has each attribute the query asked for that the place doesn't have, and why (decision F.28): `"no"` (its data says it doesn't), `"limited"` (only in part: `wheelchair` "limited") or `"unknown"` (its data has nothing the site can use, which isn't a no; one its name, kinds or texts name is left out); it is `{}` when the query asked for none or the place has them all. `visitorRating` is the place's visitor rating summary as of the answer (see [Ratings](#ratings)), or null when it couldn't be read; a cached `GET` answer's may be up to an hour old.
 - `total`: how many places were ranked, at most 100; page through them with `offset`.
