@@ -10,6 +10,7 @@ import { search } from "@/lib/search/search";
 
 import { type Deps, stateFor } from "./data";
 import { MAX_PAGES, PAGE_SIZE } from "./limits";
+import { featuresFrom } from "./search-path";
 
 export type SearchState =
   | { kind: "blank" }
@@ -20,17 +21,20 @@ export type SearchState =
 
 type Params = Record<string, string | string[] | undefined>;
 
-/** A search page's state from its URL's q, city and page (other params are ignored). The
+/** What a search page asks for. */
+type Asked = { q: string; city?: string; has?: string[]; page: number };
+
+/** A search page's state from its URL's q, city, has and page (other params are ignored). The
  * site's pages read results through cachedSearch; tests pass their own database. */
 export async function loadSearch(
   params: Params,
   deps: Deps = {},
 ): Promise<SearchState> {
-  const { q, city, page } = params;
-  if ([q, city, page].some(Array.isArray)) {
+  const { q, city, has, page } = params;
+  if ([q, city, has, page].some(Array.isArray)) {
     return {
       kind: "invalid",
-      message: "Each of q, city and page can appear once in the address.",
+      message: "Each of q, city, has and page can appear once in the address.",
     };
   }
   if (typeof q !== "string" || q.trim() === "") return { kind: "blank" };
@@ -45,9 +49,11 @@ export async function loadSearch(
     pageNo = Number(page);
   }
   const theCity = typeof city === "string" && city !== "" ? city : undefined;
+  // Sorted, and each once, so every way to write the same filters is one search in the cache.
+  const features = featuresFrom(has as string | undefined);
   return deps.db
-    ? (await searchOutcome(q, theCity, pageNo, deps)).state
-    : cachedSearch(q, theCity, pageNo);
+    ? (await searchOutcome({ q, city: theCity, has: features, page: pageNo }, deps)).state
+    : cachedSearch(q, theCity, features.join(","), pageNo);
 }
 
 /** One search, kept in this server's memory for an hour, so the same search again neither
@@ -58,10 +64,11 @@ export async function loadSearch(
 export async function cachedSearch(
   q: string,
   city: string | undefined,
+  has: string,
   page: number,
 ): Promise<SearchState> {
   "use cache";
-  const outcome = await searchOutcome(q, city, page, {});
+  const outcome = await searchOutcome({ q, city, has: featuresFrom(has), page }, {});
   const life = searchLife(outcome);
   if (life === "seconds") cacheLife("seconds");
   else if (life === "minutes") cacheLife("minutes");
@@ -83,18 +90,14 @@ export function searchLife({
   return keywordOnly ? "minutes" : "hours";
 }
 
-export async function searchOutcome(
-  q: string,
-  city: string | undefined,
-  pageNo: number,
-  deps: Deps,
-): Promise<SearchOutcome> {
+export async function searchOutcome({ q, city, has = [], page: pageNo }: Asked, deps: Deps): Promise<SearchOutcome> {
   const query = new URLSearchParams({
     q,
     limit: String(PAGE_SIZE),
     offset: String((pageNo - 1) * PAGE_SIZE),
   });
   if (city) query.set("city", city);
+  if (has.length > 0) query.set("has", has.join(","));
   let res: SiteSearch;
   try {
     const db = deps.db ?? getPool();

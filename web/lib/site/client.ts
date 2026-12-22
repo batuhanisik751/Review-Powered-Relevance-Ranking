@@ -45,6 +45,7 @@ async function post<T>(url: string, body: unknown, read: (res: Response) => Prom
 export function searchWithLocation(req: {
   q: string;
   city?: string;
+  has?: string[];
   lat: number;
   lon: number;
   radiusKm?: number;
@@ -52,6 +53,7 @@ export function searchWithLocation(req: {
 }): Promise<ClientResult<SiteSearch>> {
   const body: Record<string, unknown> = { q: req.q };
   if (req.city) body.city = req.city;
+  if (req.has?.length) body.has = req.has;
   body.lat = req.lat;
   body.lon = req.lon;
   if (req.radiusKm !== undefined) body.radius_km = req.radiusKm;

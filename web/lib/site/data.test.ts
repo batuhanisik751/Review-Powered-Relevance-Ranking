@@ -29,27 +29,27 @@ describe("how long a search page is kept", () => {
   const spent = { claim: async () => false };
 
   it("keeps a page past the end of a keyword-only answer for minutes, not hours", async () => {
-    const outcome = await searchOutcome("pizza", undefined, 2, { db: seeded, ...spent });
+    const outcome = await searchOutcome({ q: "pizza", page: 2 }, { db: seeded, ...spent });
     expect(outcome).toMatchObject({ state: { kind: "invalid" }, keywordOnly: true });
     expect(searchLife(outcome)).toBe("minutes");
   });
 
   it("keeps keyword-only results for minutes", async () => {
-    const outcome = await searchOutcome("pizza", undefined, 1, { db: seeded, ...spent });
+    const outcome = await searchOutcome({ q: "pizza", page: 1 }, { db: seeded, ...spent });
     expect(outcome).toMatchObject({ state: { kind: "results" }, keywordOnly: true });
     expect(searchLife(outcome)).toBe("minutes");
   });
 
   it("keeps full results, and a page past their end, for hours", async () => {
     for (const page of [1, 2]) {
-      const outcome = await searchOutcome("pizza", undefined, page, { db: seeded, claim: async () => true });
+      const outcome = await searchOutcome({ q: "pizza", page }, { db: seeded, claim: async () => true });
       expect(outcome.keywordOnly, `page ${page}`).toBe(false);
       expect(searchLife(outcome), `page ${page}`).toBe("hours");
     }
   });
 
   it("keeps a resting database for seconds", async () => {
-    const outcome = await searchOutcome("pizza", undefined, 1, { db: down });
+    const outcome = await searchOutcome({ q: "pizza", page: 1 }, { db: down });
     expect(outcome.state).toEqual({ kind: "resting" });
     expect(searchLife(outcome)).toBe("seconds");
   });
@@ -94,7 +94,29 @@ describe("loadSearch", () => {
     expect(state.kind).toBe("invalid");
   });
 
-  it("ignores params other than q, city and page", async () => {
+  it("keeps only places with the features in has, each address of them the same search (decision F.30)", async () => {
+    for (const has of ["wifi,outdoor_seating", "outdoor_seating, wifi,wifi"]) {
+      const state = await loadSearch({ q: "cafe or pizza", has }, { db: seeded });
+      if (state.kind !== "results") throw new Error(`expected results, got ${state.kind}`);
+      expect(state.res.filters).toEqual(["outdoor_seating", "wifi"]);
+      expect(state.res.results.map((r) => r.name)).toEqual(["Corner Byte Cafe"]);
+    }
+    const none = await loadSearch({ q: "pizza", has: "" }, { db: seeded });
+    expect(none).toMatchObject({ kind: "results", res: { filters: [] } });
+  });
+
+  it("refuses a feature that doesn't exist, or has given twice", async () => {
+    expect(await loadSearch({ q: "pizza", has: "parking" }, { db: seeded })).toMatchObject({
+      kind: "invalid",
+      message: expect.stringContaining('unknown feature "parking"'),
+    });
+    expect(await loadSearch({ q: "pizza", has: ["wifi", "vegan"] }, { db: seeded })).toEqual({
+      kind: "invalid",
+      message: "Each of q, city, has and page can appear once in the address.",
+    });
+  });
+
+  it("ignores params other than q, city, has and page", async () => {
     const state = await loadSearch({ q: "pizza", utm_source: "newsletter", lat: "42" }, { db: seeded });
     expect(state.kind).toBe("results");
   });

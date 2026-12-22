@@ -14,7 +14,7 @@ export const MAX_BODY_BYTES = 4096;
 const LOCATION_PARAMS = ["lat", "lon", "radius_km"];
 /** Other spellings of a location, in any case: refused in a URL like the fields above. */
 const LOCATION_LIKE = new Set([...LOCATION_PARAMS, "lng", "long", "latitude", "longitude", "radius"]);
-const SEARCH_PARAMS = ["q", "city", "limit", "offset"];
+const SEARCH_PARAMS = ["q", "city", "has", "limit", "offset"];
 const EVAL_PARAMS = ["mode", "weights", "indexVersion"];
 const MAX_NAME_SHOWN = 40;
 
@@ -65,6 +65,7 @@ const weightsText = z
 const queryFields = {
   q: queryText,
   city: text("city").optional(),
+  has: text("has").transform((s) => s.split(",").map((f) => f.trim()).filter(Boolean)).optional(),
   limit: wholeText("limit").optional(),
   offset: wholeText("offset").optional(),
 };
@@ -79,6 +80,7 @@ const optional = <T extends z.ZodType>(schema: T) =>
 const bodyFields = {
   q: queryText,
   city: optional(text("city")),
+  has: optional(z.array(text("each feature in has"), { error: "has must be a list of features" })),
   lat: optional(number("lat")),
   lon: optional(number("lon")),
   radius_km: optional(number("radius_km")),
@@ -95,6 +97,7 @@ const BODY_ERROR = { error: "the body must be a JSON object" };
 type Parsed = {
   q: string;
   city?: string;
+  has?: string[];
   lat?: number;
   lon?: number;
   radius_km?: number;
@@ -108,6 +111,7 @@ type Parsed = {
 function toRequest(p: Parsed): SearchRequest {
   const req: SearchRequest = { q: p.q };
   if (p.city !== undefined) req.city = p.city;
+  if (p.has !== undefined) req.has = p.has; // search() checks the features
   if (p.lat !== undefined) req.lat = p.lat;
   if (p.lon !== undefined) req.lon = p.lon;
   if (p.radius_km !== undefined) req.radiusKm = p.radius_km;

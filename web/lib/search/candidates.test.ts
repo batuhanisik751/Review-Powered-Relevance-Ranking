@@ -1,6 +1,7 @@
 import { Client, Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
+import { rolledBack } from "../../tests/rolled-back";
 import { createPool, liveVersion } from "../db";
 import { embedQuery } from "../embed";
 import {
@@ -217,4 +218,56 @@ describe("the vector query's own time limit", () => {
       await strict.end();
     }
   }, 15_000);
+});
+
+describe("filters keep only places known to have a feature (decision F.30)", () => {
+  const vec = () => {
+    const v = new Float32Array(384);
+    v[0] = 1;
+    return v;
+  };
+  const pq = parseQuery("burger pizza cafe bar noodles repair", CITIES);
+  async function both(tx: Pool, has: string[], k?: number) {
+    const lexical = await lexicalCandidates(tx, pq, version, k, WEIGHTS, undefined, has);
+    const dense = await denseCandidates(tx, vec(), pq, version, k, WEIGHTS, undefined, has);
+    return [lexical, dense].map((list) => list.map((c) => c.place.name).sort());
+  }
+  const set = (tx: Pool, name: string, attributes: object) =>
+    tx.query("update place set attributes = $1 where name = $2", [JSON.stringify(attributes), name]);
+
+  it("in both lists, all of the features at once", async () => {
+    await rolledBack(db, async (tx) => {
+      expect(await both(tx, ["wifi"])).toEqual([["Corner Byte Cafe"], ["Corner Byte Cafe"]]);
+      expect(await both(tx, ["outdoor_seating", "wifi"])).toEqual([["Corner Byte Cafe"], ["Corner Byte Cafe"]]);
+      expect(await both(tx, ["takeout", "wifi"])).toEqual([[], []]);
+    });
+  });
+
+  it("never one whose data says no, only in part, or nothing", async () => {
+    await rolledBack(db, async (tx) => {
+      await set(tx, "Corner Byte Cafe", { wheelchair: "limited", wifi: false });
+      await set(tx, "Slice Theory Pizza", { wheelchair: "no" });
+      await set(tx, "Green Patty Burger Bar", { wheelchair: "yes" });
+      expect(await both(tx, ["wheelchair"])).toEqual([["Green Patty Burger Bar"], ["Green Patty Burger Bar"]]);
+      expect(await both(tx, ["wifi"])).toEqual([[], []]);
+    });
+  });
+
+  it("counts vegan food as vegetarian, but not the other way round", async () => {
+    await rolledBack(db, async (tx) => {
+      await set(tx, "Corner Byte Cafe", { vegetarian: true });
+      const all = ["Corner Byte Cafe", "Green Patty Burger Bar"];
+      expect(await both(tx, ["vegetarian"])).toEqual([all, all]);
+      expect(await both(tx, ["vegan"])).toEqual([["Green Patty Burger Bar"], ["Green Patty Burger Bar"]]);
+    });
+  });
+
+  it("finds a place that wouldn't make the unfiltered top k", async () => {
+    await rolledBack(db, async (tx) => {
+      const [lexical, dense] = await both(tx, [], 1);
+      expect([...lexical, ...dense]).not.toContain("Lantern Room");
+      await set(tx, "Lantern Room", { delivery: true });
+      expect(await both(tx, ["delivery"], 1)).toEqual([["Lantern Room"], ["Lantern Room"]]);
+    });
+  });
 });

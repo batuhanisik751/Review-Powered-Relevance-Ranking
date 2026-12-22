@@ -12,6 +12,7 @@ import { DEFAULT_K } from "./candidates";
 import { MAX_WINDOW } from "./limits";
 import { IndexNotReady, search, SearchInputError } from "./search";
 import type { SearchMode, SearchRequest } from "./types";
+import { QueryVectors } from "./vectors";
 
 // Runs against the seeded rprr_web_test database (tests/global-setup.ts). Offsets are
 // from Boston's center (tests/fixtures/search_seed.json).
@@ -551,5 +552,124 @@ describe("the daily search budget", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("filters (decision F.30)", () => {
+  const keywordOnly = { claim: async () => false };
+
+  it("keep only places with every feature, in every mode, and the answer names them sorted", async () => {
+    for (const mode of ["hybrid", "lexical", "dense"] as SearchMode[]) {
+      const res = await search({ q: "cafe or pizza", has: ["wifi", "outdoor_seating", "wifi"], mode }, { db });
+      expect(res.results.map((r) => r.name), mode).toEqual(["Corner Byte Cafe"]);
+      expect(res.filters, mode).toEqual(["outdoor_seating", "wifi"]);
+      expect(res.total, mode).toBe(1);
+    }
+    expect((await search({ q: "cafe" }, { db, ...keywordOnly })).filters).toEqual([]);
+  }, 30_000);
+
+  it("aren't part of the score or of what the words ask for", async () => {
+    const res = await search({ q: "cafe", has: ["wifi"] }, { db, ...keywordOnly });
+    expect(res.parsed.attributes).toEqual([]);
+    expect(res.scoring).toEqual({ max: 1, distance: false, features: false });
+    expect(res.results[0]).toMatchObject({ missing: {}, scoreParts: { attributes: 0 } });
+  });
+
+  it("work around a named area, within a radius and from a location", async () => {
+    const inArea = await search({ q: "burger or cafe in Charlestown", has: ["vegan"] }, { db, ...keywordOnly });
+    expect(inArea.results.map((r) => r.name)).toEqual(["Green Patty Burger Bar"]);
+    const near = { ...center, radiusKm: 1 };
+    const res = await search({ q: "vegan burger or cafe", has: ["vegan"], ...near }, { db, ...keywordOnly });
+    expect(res.results).toEqual([]); // the vegan burger is 3 km out
+    expect(res.notice?.message).toBe(
+      "Nothing listed with vegan options matched within 1 km. Take off a filter, or try a wider radius.",
+    );
+  }, 30_000);
+
+  it("say so when they leave nothing, and name what was asked for", async () => {
+    const res = await search({ q: "pizza", has: ["wifi", "vegan"] }, { db });
+    expect(res.notice).toEqual({
+      code: "no_matches",
+      message: "Nothing listed with vegan options and wifi matched. Take off a filter, or try other words.",
+    });
+    expect(res.filters).toEqual(["vegan", "wifi"]);
+  }, 30_000);
+
+  it("refuse a feature nobody can have, and say which there are", async () => {
+    await expect(search({ q: "cafe", has: ["parking"] }, { db })).rejects.toThrow(
+      /^unknown feature "parking"; has takes any of: delivery, gluten_free, .*wifi$/,
+    );
+    await expect(search({ q: "cafe", has: ["constructor"] }, { db })).rejects.toBeInstanceOf(SearchInputError);
+    await expect(search({ q: "cafe", has: ["x".repeat(500)] }, { db })).rejects.toThrow(/^unknown feature "x{40}"/);
+  });
+});
+
+describe("the query vectors kept in memory (decision F.31)", () => {
+  const vector = Float32Array.from({ length: 384 }, (_, i) => (i === 0 ? 1 : 0));
+  const deps = () => ({
+    db,
+    vectors: new QueryVectors(),
+    embed: vi.fn(async () => vector),
+    claim: vi.fn(async () => true),
+  });
+
+  it("the same words again, filtered, paged or from a location, use neither the model nor the budget", async () => {
+    const d = deps();
+    const first = await search({ q: "cafe" }, d);
+    await search({ q: "cafe", has: ["wifi"] }, d);
+    await search({ q: "cafe", limit: 1, offset: 1 }, d);
+    await search({ q: "Cafe near me", ...center }, d);
+    expect(first.hints).not.toContain("lexical_only");
+    expect(d.embed).toHaveBeenCalledTimes(1);
+    expect(d.claim).toHaveBeenCalledTimes(1);
+    await search({ q: "pizza" }, d);
+    expect(d.claim).toHaveBeenCalledTimes(2);
+  });
+
+  it("other words past the budget are still keyword-only, and nothing is kept of them", async () => {
+    const d = deps();
+    await search({ q: "cafe" }, d);
+    d.claim.mockResolvedValue(false);
+    expect((await search({ q: "cafe", has: ["wifi"] }, d)).hints).not.toContain("lexical_only");
+    for (let i = 0; i < 2; i++) expect((await search({ q: "pizza" }, d)).hints).toContain("lexical_only");
+    expect(d.claim).toHaveBeenCalledTimes(3);
+    expect(d.embed).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed embedding isn't kept", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const d = deps();
+      d.embed.mockRejectedValueOnce(new Error("no model here"));
+      expect((await search({ q: "cafe" }, d)).hints).toContain("lexical_only");
+      expect((await search({ q: "cafe" }, d)).hints).not.toContain("lexical_only");
+      expect(d.embed).toHaveBeenCalledTimes(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("the eval harness (EVAL_MODE=1) runs the model every time, so its latency check times it", async () => {
+    vi.stubEnv("EVAL_MODE", "1");
+    try {
+      const d = deps();
+      await search({ q: "cafe" }, d);
+      await search({ q: "cafe" }, d);
+      expect(d.embed).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps the last ones used, by model and words", () => {
+    const v = new QueryVectors(2);
+    const [a, b, c] = [1, 2, 3].map((n) => Float32Array.of(n));
+    v.set("minilm", "cafe", a);
+    v.set("minilm", "pizza", b);
+    expect(v.get("minilm", "cafe")).toBe(a); // now the last used
+    v.set("bge", "cafe", c);
+    expect(v.get("minilm", "pizza")).toBeUndefined();
+    expect(v.get("minilm", "cafe")).toBe(a);
+    expect(v.get("bge", "cafe")).toBe(c);
   });
 });

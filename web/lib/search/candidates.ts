@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 
 import { DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
+import { provedBy } from "./features";
 import { boxAround, intersectBoxes, radiusBox, widenedBox, type Box } from "./geo";
 import { STOPWORDS } from "./stopwords";
 import type { Candidate, LatLon, ParsedQuery, Weights } from "./types";
@@ -66,6 +67,22 @@ function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
   }));
 }
 
+/**
+ * The part of a query's WHERE that keeps the places with every feature in `has` (decision F.30),
+ * and its parameters, numbered from `first`. It belongs in the candidate queries, not after them:
+ * a place with the feature must not be lost for ranking below a hundred without it. jsonb
+ * containment is something Postgres can estimate, so it reads the few places kept instead of
+ * walking the vector index past all the others.
+ */
+function havingAll(has: string[], first: number): { where: string; params: string[][] } {
+  // A place has a feature when its value is true, or "yes" as OSM's wheelchair tag says it.
+  const params = has.map((feature) =>
+    provedBy(feature).flatMap((key) => [JSON.stringify({ [key]: true }), JSON.stringify({ [key]: "yes" })]),
+  );
+  const where = params.map((_, i) => `and p.attributes @> any($${first + i}::text[]::jsonb[])`).join(" ");
+  return { where, params };
+}
+
 /** The first MAX_KEYWORDS distinct non-stopword words of the text, for full-text search. */
 export function keywordText(text: string): string {
   const words = new Set(text.split(" ").filter((w) => w && !STOPWORDS.has(w)));
@@ -84,10 +101,12 @@ export async function lexicalCandidates(
   k = DEFAULT_K,
   w: Pick<Weights, "freeRadiusKm" | "area"> = WEIGHTS,
   near?: Near,
+  has: string[] = [],
 ): Promise<Candidate[]> {
   const keywords = keywordText(pq.matchText);
   if (!keywords) return [];
   const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w, near);
+  const filter = havingAll(has, 8);
   const { rows } = await db.query<Row>(
     `with q as (
        select replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery as query
@@ -98,11 +117,11 @@ export async function lexicalCandidates(
        from q, chunk c
        join place p on p.id = c.place_id
        where c.index_version = $2 and c.tsv @@ q.query
-         and p.lon between $3 and $5 and p.lat between $4 and $6
+         and p.lon between $3 and $5 and p.lat between $4 and $6 ${filter.where}
        order by c.place_id, score desc, c.id
      )
      select * from best order by score desc, place_id limit $7`,
-    [keywords, version, minLon, minLat, maxLon, maxLat, k],
+    [keywords, version, minLon, minLat, maxLon, maxLat, k, ...filter.params],
   );
   return toCandidates(rows, "lexical");
 }
@@ -141,8 +160,10 @@ export async function denseCandidates(
   k = DEFAULT_K,
   w: Pick<Weights, "freeRadiusKm" | "area" | "chunkAggregation"> = WEIGHTS,
   near?: Near,
+  has: string[] = [],
 ): Promise<Candidate[]> {
   const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w, near);
+  const filter = havingAll(has, 9);
   const vector = `[${Array.from(vec).join(",")}]`;
   const client = await db.connect();
   try {
@@ -159,13 +180,13 @@ export async function denseCandidates(
          from chunk c
          join place p on p.id = c.place_id
          where c.index_version = $2
-           and p.lon between $3 and $5 and p.lat between $4 and $6
+           and p.lon between $3 and $5 and p.lat between $4 and $6 ${filter.where}
          order by c.embedding <=> $1::vector
          limit $7
        ), ${w.chunkAggregation === "mean3" ? MEAN3 : BEST}
        select place_id, chunk_id, 1 - distance as score, name, lat, lon, attributes, rating
        from best order by distance, place_id limit $8`,
-      [vector, version, minLon, minLat, maxLon, maxLat, k * DENSE_OVERFETCH, k],
+      [vector, version, minLon, minLat, maxLon, maxLat, k * DENSE_OVERFETCH, k, ...filter.params],
     );
     await client.query("commit");
     return toCandidates(rows, "dense");

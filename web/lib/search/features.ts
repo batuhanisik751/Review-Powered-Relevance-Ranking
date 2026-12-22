@@ -2,18 +2,38 @@ import attributesJson from "../../../config/attributes.json";
 
 import { normalize } from "./normalize";
 
+/** The features a place can have, by key, in config/attributes.json's order. */
+export const FEATURES: string[] = attributesJson.attributes.map((a) => a.key);
+
+/** The attributes any of which shows that a place has the feature: vegan food is vegetarian too. */
+export function provedBy(feature: string): string[] {
+  return feature === "vegetarian" ? ["vegetarian", "vegan"] : [feature];
+}
+
 /**
  * The features some text names, in the words a search would use for them ("patio", "wi-fi"), as
  * whole words. Descriptions, names and kinds speak of features the data has no tag for, and "Wifi
  * not listed" must not be said of a cafe with "Free wifi connections available" (decision F.28).
- * Vegan food is vegetarian too.
  */
 export function namedFeatures(texts: string[]): Set<string> {
   const words = texts.map((t) => ` ${normalize(t)} `);
-  const named = attributesJson.attributes.filter((a) =>
-    a.query_words.some((phrase) => words.some((w) => w.includes(` ${phrase} `))),
+  const named = new Set(
+    attributesJson.attributes
+      .filter((a) => a.query_words.some((phrase) => words.some((w) => w.includes(` ${phrase} `))))
+      .map((a) => a.key),
   );
-  const keys = new Set<string>(named.map((a) => a.key));
-  if (keys.has("vegan")) keys.add("vegetarian");
-  return keys;
+  return new Set(FEATURES.filter((f) => provedBy(f).some((key) => named.has(key))));
+}
+
+const NAMES = new Map(attributesJson.attributes.map((a) => [a.key, a.missing_words.unlisted]));
+const LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
+
+/** What the site calls a feature, mid-sentence: "wheelchair access", "vegan options". */
+export function featureName(feature: string): string {
+  return NAMES.get(feature) ?? feature.replace(/_/g, " ");
+}
+
+/** Several of them in one phrase: "takeout, vegan options, and wifi". */
+export function featureNames(features: string[]): string {
+  return LIST.format(features.map(featureName));
 }

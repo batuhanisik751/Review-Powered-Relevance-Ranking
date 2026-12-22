@@ -10,7 +10,7 @@ import { IndexNotReady, SearchInputError } from "./errors";
 import { haversineKm, inBox, widenedBox } from "./geo";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_WINDOW, RADIUS_KM } from "./limits";
 import { parseQuery } from "./parse";
-import { namedFeatures } from "./features";
+import { FEATURES, featureNames, namedFeatures } from "./features";
 import { rerank, scoringFor, type RankedPlace } from "./rank";
 import { highlightSnippet } from "./snippets";
 import { STOPWORDS } from "./stopwords";
@@ -28,6 +28,7 @@ import type {
   WeightOverrides,
   Weights,
 } from "./types";
+import { type QueryVectors, queryVectors } from "./vectors";
 
 export { attributionFor } from "./attribution";
 export { DEFAULT_LIMIT, MAX_LIMIT } from "./limits";
@@ -44,6 +45,8 @@ export type SearchDeps = {
   embed?: (text: string, modelKey: string) => Promise<Float32Array>;
   /** Whether this search may use the model: claims a unit of the day's budget. */
   claim?: () => Promise<boolean>;
+  /** Where query vectors are kept: this server's memory, but none beside an `embed` of your own. */
+  vectors?: QueryVectors;
 };
 
 /** The day's budget, except for the eval harness (EVAL_MODE=1), which never claims. */
@@ -58,6 +61,7 @@ function checkRequest(req: SearchRequest): {
   offset: number;
   radiusKm: number | undefined;
   citySlug: string | undefined;
+  filters: string[];
 } {
   if (typeof req.q !== "string") throw new SearchInputError("q must be a string");
   const hasLat = req.lat !== undefined;
@@ -100,7 +104,18 @@ function checkRequest(req: SearchRequest): {
     throw new SearchInputError(`unknown city; supported: ${CITIES.map((c) => c.slug).join(", ")}`);
   }
   checkWeights(req.weights);
-  return { user, limit, offset, radiusKm, citySlug };
+  return { user, limit, offset, radiusKm, citySlug, filters: checkFeatures(req.has) };
+}
+
+/** The features to filter by (decision F.30), sorted and each once. */
+function checkFeatures(has: string[] = []): string[] {
+  for (const feature of has) {
+    if (!FEATURES.includes(feature)) {
+      const shown = JSON.stringify(Array.from(feature).slice(0, 40).join(""));
+      throw new SearchInputError(`unknown feature ${shown}; has takes any of: ${[...FEATURES].sort().join(", ")}`);
+    }
+  }
+  return [...new Set(has)].sort();
 }
 
 const nonNegative = (value: unknown) => Number.isFinite(value) && (value as number) >= 0;
@@ -256,10 +271,12 @@ function missingAttributes(
 }
 
 export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise<SearchResponse> {
-  const { user, limit, offset, radiusKm, citySlug } = checkRequest(req);
+  const { user, limit, offset, radiusKm, citySlug, filters } = checkRequest(req);
   const db = deps.db ?? getPool();
   const embed = deps.embed ?? embedQuery;
   const claim = deps.claim ?? (() => defaultClaim(db));
+  // None for the eval harness, whose latency check times the model.
+  const vectors = process.env.EVAL_MODE === "1" ? undefined : (deps.vectors ?? (deps.embed ? undefined : queryVectors));
   const { indexVersion } = req;
   if (indexVersion !== undefined && !(Number.isSafeInteger(indexVersion) && indexVersion > 0)) {
     throw new SearchInputError("indexVersion must be a positive whole number");
@@ -287,6 +304,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       attributes: [...parsed.attributes].sort(),
       nearMe: parsed.nearMe,
     },
+    filters,
     scoring: scoringFor(parsed, user, w),
     results: [] as ResultView[],
     total: 0,
@@ -319,7 +337,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   // A radius search takes its candidates from inside the radius (measured from the
   // user's location, even when the query names an area).
   const near: Near | undefined = radiusKm === undefined ? undefined : { point: user!, radiusKm };
-  const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w, near);
+  const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w, near, filters);
   let dense: Promise<Candidate[] | null> = Promise.resolve(null);
   if (mode !== "lexical") {
     if (!modelSpec(live.embedModel)) {
@@ -336,14 +354,20 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
           return false;
         }
       };
-      // The query is embedded with the version's own model, so its vectors compare.
+      // The query is embedded with the version's own model, so its vectors compare. Words this
+      // server embedded lately need no model run, so they claim nothing (decision F.31).
       dense = (async () => {
-        if (!(await full())) {
-          if (mode === "dense") throw new IndexNotReady("the day's search budget is spent");
-          hints.push("lexical_only");
-          return null;
+        let vector = vectors?.get(live.embedModel, pq.matchText);
+        if (!vector) {
+          if (!(await full())) {
+            if (mode === "dense") throw new IndexNotReady("the day's search budget is spent");
+            hints.push("lexical_only");
+            return null;
+          }
+          vector = await embed(pq.matchText, live.embedModel);
+          vectors?.set(live.embedModel, pq.matchText, vector);
         }
-        return denseCandidates(db, await embed(pq.matchText, live.embedModel), pq, live.id, k, w, near);
+        return denseCandidates(db, vector, pq, live.id, k, w, near, filters);
       })();
       if (mode === "dense") {
         dense = dense.catch((err) => {
@@ -377,6 +401,9 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     let message = "Nothing matched. Try other words.";
     if (radiusKm !== undefined && hints.includes("location_outside_city")) {
       message = `Your location is outside the area search covers, so nothing is within ${radiusKm} km. Search covers ${COVERAGE}.`;
+    } else if (filters.length > 0) {
+      const [within, or] = radiusKm === undefined ? ["", "other words"] : [` within ${radiusKm} km`, "a wider radius"];
+      message = `Nothing listed with ${featureNames(filters)} matched${within}. Take off a filter, or try ${or}.`;
     } else if (radiusKm !== undefined) {
       message = `Nothing matched within ${radiusKm} km. Try a wider radius or other words.`;
     }

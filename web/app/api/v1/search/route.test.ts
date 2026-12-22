@@ -121,6 +121,29 @@ describe("GET /api/v1/search", () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it("has keeps only places with the features, by GET and by POST (decision F.30)", async () => {
+    const byGet = await get("q=cafe+or+pizza&has=wifi,outdoor_seating");
+    expect(byGet.body.results.map((r: { name: string }) => r.name)).toEqual(["Corner Byte Cafe"]);
+    expect(byGet.body.filters).toEqual(["outdoor_seating", "wifi"]);
+    expect(byGet.cache).toBe(CDN_HOUR);
+    const byPost = await post({ q: "cafe or pizza", has: ["wifi"], ...center });
+    expect(byPost.body.results.map((r: { name: string }) => r.name)).toEqual(["Corner Byte Cafe"]);
+    for (const none of [await get("q=pizza&has="), await post({ q: "pizza", has: null }), await post({ q: "pizza", has: [] })]) {
+      expect(none.status).toBe(200);
+      expect(none.body.filters).toEqual([]);
+    }
+  }, 30_000);
+
+  it("a feature that doesn't exist, or has of the wrong kind, gives 422", async () => {
+    const unknown = await get("q=pizza&has=wifi,parking");
+    expectError(unknown, 422, "validation_failed");
+    expect(unknown.body.error.message).toContain('unknown feature "parking"; has takes any of: delivery,');
+    expectError(await get("q=pizza&has=wifi&has=vegan"), 422, "validation_failed");
+    for (const has of ["wifi", [1], { wifi: true }, ["nope"]]) {
+      expectError(await post({ q: "pizza", has }), 422, "validation_failed", JSON.stringify(has));
+    }
+  });
+
   it("a negative limit or offset names the allowed range", async () => {
     expect((await get("q=pizza&limit=-1")).body.error.message).toContain("from 1 to 50");
     expect((await get("q=pizza&offset=-1")).body.error.message).toContain("0 or more");

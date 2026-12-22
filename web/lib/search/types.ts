@@ -130,6 +130,7 @@ export type SearchRequest = {
   limit?: number;
   offset?: number; // into the ranked places; offset + limit <= MAX_WINDOW
   radiusKm?: number; // drop places farther than this from lat, lon
+  has?: string[]; // only places known to have every one of these features (decision F.30)
   mode?: SearchMode; // eval mode only
   weights?: WeightOverrides; // eval mode only
   indexVersion?: number; // eval mode only: a live, building or experiment version
@@ -162,6 +163,7 @@ export type SearchResponse = {
     attributes: string[];
     nearMe: boolean;
   };
+  filters: string[]; // the features asked for with `has`, sorted, each once
   scoring: Scoring;
   results: ResultView[];
   total: number; // ranked places, at most MAX_WINDOW; results is the page of them asked for
