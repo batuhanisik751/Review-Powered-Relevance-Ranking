@@ -55,6 +55,21 @@ export function boundsFor(points: LatLon[]): Bounds | null {
   ];
 }
 
+/** OpenStreetMap's form for a new note at the point (decision F.29), which works without an account
+ *  up to its limit for them. The form of the address was read on 2026-12-21 in the site's own code
+ *  (openstreetmap-website: config/routes.rb, index_modules/new_note.js); adding a note is off when
+ *  the map is zoomed out, so it opens close in. */
+export function osmNoteUrl(lat: number, lon: number): string {
+  const a = lat.toFixed(5);
+  const b = lon.toFixed(5);
+  return `https://www.openstreetmap.org/note/new?lat=${a}&lon=${b}#map=19/${a}/${b}`;
+}
+
+/** The page of an OpenStreetMap record ("node/123"), or null for anything else. */
+export function osmRecordUrl(record: string | null): string | null {
+  return record && /^(node|way|relation)\/\d+$/.test(record) ? `https://www.openstreetmap.org/${record}` : null;
+}
+
 /** The point on openstreetmap.org, with a marker. */
 export function osmPinUrl(lat: number, lon: number): string {
   const a = lat.toFixed(5);

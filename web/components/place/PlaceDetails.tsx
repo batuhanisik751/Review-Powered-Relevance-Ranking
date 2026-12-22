@@ -4,11 +4,12 @@ import { GoogleMapsLink, KindChip, PlaceTile } from "@/components/results/PlaceK
 import { SaveButtons } from "@/components/saved/SaveButtons";
 import type { PlaceView } from "@/lib/api/place";
 import type { RatingSummary } from "@/lib/api/ratings";
-import { formatCategories, formatDay, placeAttributeLabels } from "@/lib/site/format";
+import { formatCategories, formatDay } from "@/lib/site/format";
 import { KINDS, kindOf } from "@/lib/site/kind";
 import { osmPinUrl } from "@/lib/site/map";
 import { placeCard } from "@/lib/site/saved";
 
+import { GoodToKnow } from "./GoodToKnow";
 import { RateThisPlace } from "./RateThisPlace";
 import { RatingSummaryLine } from "./Stars";
 
@@ -45,7 +46,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
 export function PlaceDetails({ place, rating = null }: { place: PlaceView; rating?: RatingSummary | null }) {
   const kinds = formatCategories(place.categories);
   const kind = kindOf(place.categories);
-  const attributes = placeAttributeLabels(place.attributes);
   const website = safeWebsite(place.website);
   const tel = place.phone?.replace(/[^\d+]/g, "") || null;
   const evidence = place.evidence.map((e) => ({ ...e, highlights: [] as [number, number][] }));
@@ -86,17 +86,15 @@ export function PlaceDetails({ place, rating = null }: { place: PlaceView; ratin
               </ul>
             </Section>
           )}
-          {attributes.length > 0 && (
-            <Section id="features" title="Good to know">
-              <ul className="flex flex-wrap gap-1.5">
-                {attributes.map((a) => (
-                  <li key={a} className="rounded-full border border-field px-2 py-0.5 text-sm">
-                    {a}
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
+          <Section id="features" title="Good to know">
+            <GoodToKnow
+              name={place.name}
+              attributes={place.attributes}
+              osm={place.osm}
+              lat={place.lat}
+              lon={place.lon}
+            />
+          </Section>
           {evidence.length > 0 && (
             <Section id="evidence" title="What the sources say">
               <Evidence snippets={evidence} />

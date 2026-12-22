@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { PlaceDetails } from "@/components/place/PlaceDetails";
 import type { PlaceView } from "@/lib/api/place";
-import { osmPinUrl, PLACE_MAP_ALT, RESULTS_MAP_ALT } from "@/lib/site/map";
+import { osmNoteUrl, osmPinUrl, PLACE_MAP_ALT, RESULTS_MAP_ALT } from "@/lib/site/map";
 
 import { MapFrame } from "./MapFrame";
 import { PlaceMap } from "./PlaceMap";
@@ -31,6 +31,7 @@ const PLACE: PlaceView = {
   website: "https://example.org/sorelle",
   phone: "+1 617-555-0100",
   dataAsOf: "2026-12-07",
+  osm: "node/42",
   sources: [
     {
       id: "wikivoyage",
@@ -139,7 +140,7 @@ describe("PlaceDetails", () => {
     // Attributes the place has, in config/attributes.json's words; not the false ones.
     expect(out).toContain("Wifi");
     expect(out).toContain("Takeout");
-    expect(out).not.toContain("Delivery");
+    expect(out).not.toMatch(/>Delivery</);
     expect(out).toContain("Limited wheelchair access");
     expect(out).toContain('href="https://example.org/sorelle"');
     expect(out).toContain('href="tel:+16175550100"');
@@ -180,5 +181,66 @@ describe("PlaceDetails", () => {
     expect(out).not.toContain("tel:");
     expect(out).not.toContain("Website");
     expect(out).toMatch(/<h1[^>]*>Sorelle/);
+  });
+});
+
+describe("PlaceDetails: what isn't there, and fixing it (decisions F.28 and F.29)", () => {
+  const section = (over: Partial<PlaceView> = {}) => {
+    const out = html(<PlaceDetails place={{ ...PLACE, ...over }} />);
+    const start = out.indexOf('<section aria-labelledby="features"');
+    expect(start).toBeGreaterThanOrEqual(0);
+    return out.slice(start, out.indexOf("</section>", start));
+  };
+  const text = (out: string) =>
+    out
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&#x27;/g, "'")
+      .replace(/\s+/g, " ");
+
+  it("keeps what the place has, what it is known to lack, and what isn't listed apart", () => {
+    const out = section();
+    const has = out.slice(0, out.indexOf("No delivery"));
+    for (const words of ["Limited wheelchair access", "Takeout", "Wifi"]) expect(has).toContain(words);
+    expect(out).toMatch(/<li[^>]*border-dashed[^>]*>No delivery<\/li>/);
+    expect(text(out)).toContain(
+      "Not listed: gluten-free options, outdoor seating, vegan options, and vegetarian options.",
+    );
+  });
+
+  it("leaves the not-listed line out when everything is known", () => {
+    const attributes = {
+      vegan: true, vegetarian: true, gluten_free: false, outdoor_seating: true,
+      wheelchair: "no", takeout: true, delivery: false, wifi: true,
+    };
+    const out = section({ attributes });
+    expect(text(out)).not.toContain("Not listed");
+    expect(text(out)).toContain("Not wheelchair accessible");
+  });
+
+  it("says why nothing is known of a place OpenStreetMap has no record of", () => {
+    const out = text(section({ attributes: {}, osm: null }));
+    expect(out).toContain("Its features aren't known");
+    expect(out).toContain("found no record of this place");
+    expect(out).not.toContain("Not listed:");
+  });
+
+  it("offers a note at the place's spot, in a new tab, with what to write and when it shows here", () => {
+    const out = section();
+    const url = osmNoteUrl(PLACE.lat, PLACE.lon).replace(/&/g, "&amp;");
+    expect(out).toContain(`<a href="${url}" target="_blank" rel="noopener noreferrer"`);
+    expect(text(out)).toContain("Fix this listing");
+    expect(text(out)).toContain("You don't need an account");
+    expect(text(out)).toContain("write what you know yourself, not what another site says");
+    // A merged place takes these from Overture first (engine/ingest/merge.py), so a fix on
+    // OpenStreetMap may not change them here; its features come from OpenStreetMap alone.
+    expect(text(out)).toContain("features such as wifi reach bostonbites with a monthly data refresh");
+    expect(text(out)).toContain("The name, address and contact details may come from another source");
+  });
+
+  it("links the place's own record for those with an account, and not when there is none", () => {
+    expect(section()).toContain('href="https://www.openstreetmap.org/node/42"');
+    expect(section({ osm: "way/7" })).toContain('href="https://www.openstreetmap.org/way/7"');
+    expect(section({ osm: null })).not.toMatch(/openstreetmap\.org\/(node|way)/);
+    expect(section({ osm: "node/1?x=javascript:" })).not.toMatch(/openstreetmap\.org\/node/);
   });
 });

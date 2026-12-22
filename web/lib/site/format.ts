@@ -72,6 +72,22 @@ export function missingLabel(key: string, status: MissingStatus): string {
   return sentence(`${words?.unlisted ?? name} not listed`);
 }
 
+/** What a place is known not to have, in words: {wifi: false} -> ["No wifi"]. */
+export function absentAttributeLabels(attributes: Record<string, string | boolean>): string[] {
+  return Object.keys(attributes)
+    .filter((k) => attributes[k] === false || attributes[k] === "no")
+    .sort((a, b) => a.localeCompare(b))
+    .map((k) => missingLabel(k, "no"));
+}
+
+/** The features the place's data says nothing about, named mid-sentence, in alphabetical order. */
+export function unlistedAttributes(attributes: Record<string, string | boolean>): string[] {
+  return attributesJson.attributes
+    .filter((a) => !Object.hasOwn(attributes, a.key))
+    .map((a) => a.missing_words.unlisted)
+    .sort((a, b) => a.localeCompare(b));
+}
+
 /** The first three distinct categories, readable: "Pizza restaurant, restaurant, pizza". */
 export function formatCategories(categories: string[]): string {
   const words = [...new Set(categories.map((c) => c.replace(/_/g, " ").trim()).filter(Boolean))];

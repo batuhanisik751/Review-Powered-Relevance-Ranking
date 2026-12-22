@@ -28,6 +28,7 @@ export type PlaceView = {
   website: string | null;
   phone: string | null;
   dataAsOf: string; // the newest record date among the place's sources
+  osm: string | null; // its OpenStreetMap record ("node/123"), if it has one (decision F.29)
   sources: { id: string; name: string; license: string; attribution: string; url: string }[];
   evidence: { chunkId: number; kind: string; text: string; attribution: Attribution | null }[];
   indexVersion: number;
@@ -100,10 +101,15 @@ export async function place(db: Pool, key: string): Promise<PlaceView | { redire
     [found.id],
   );
   const row = rows[0];
-  const [sources, chunks] = await Promise.all([
+  const [sources, osm, chunks] = await Promise.all([
     db.query(
       `select id, name, license, attribution, url from source
        where id in (select source_id from place_source where place_id = $1) order by id`,
+      [row.id],
+    ),
+    db.query(
+      `select source_place_id from place_source where place_id = $1 and source_id = 'osm'
+       order by source_place_id limit 1`,
       [row.id],
     ),
     // Prose first (descriptions, then reviews), then the generated profile.
@@ -130,6 +136,7 @@ export async function place(db: Pool, key: string): Promise<PlaceView | { redire
     website: row.website,
     phone: row.phone,
     dataAsOf: row.data_as_of,
+    osm: osm.rows[0]?.source_place_id ?? null,
     sources: sources.rows,
     evidence: chunks.rows.map((c) => ({
       chunkId: Number(c.id),

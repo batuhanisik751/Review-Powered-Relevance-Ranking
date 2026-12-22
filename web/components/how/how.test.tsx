@@ -166,6 +166,16 @@ describe("About on saved places (decisions F.26 and F.27)", () => {
   });
 });
 
+describe("About on fixing a listing (decision F.29)", () => {
+  it("says the link sends nothing by itself, and that a note is public", () => {
+    const text = html(<About />)
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, " ");
+    expect(text).toContain("is a plain link to OpenStreetMap: the site sends it nothing");
+    expect(text).toContain("a note you leave there is public");
+  });
+});
+
 describe("How it works intro", () => {
   it("says the test searches were graded by a written rubric, as its limits say, not by a person", () => {
     const text = html(<HowItWorks />).replace(/<[^>]+>/g, "");

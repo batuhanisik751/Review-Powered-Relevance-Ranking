@@ -1,4 +1,4 @@
-// Twelve outline icons copied from Tabler Icons (https://tabler.io/icons, MIT License: see
+// Thirteen outline icons copied from Tabler Icons (https://tabler.io/icons, MIT License: see
 // LICENSE-tabler.txt beside this file), version as of 2026-12-17. Only the shapes are kept;
 // each draws in the current text color at 24 x 24 (decision F.21).
 
@@ -15,6 +15,7 @@ export const TABLER = {
   // Read 2026-12-21 from icons/outline/ in the same repository (decisions F.26 and F.27).
   bookmark: ["M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4"],
   check: ["M5 12l5 5l10 -10"],
+  pencil: ["M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4", "M13.5 6.5l4 4"], // decision F.29
   share: [
     "M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
     "M15 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",

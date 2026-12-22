@@ -153,6 +153,10 @@ export default function About() {
             when you open it.
           </li>
           <li>
+            &ldquo;Fix this listing&rdquo; is a plain link to OpenStreetMap: the site sends it nothing, and a note you
+            leave there is public.
+          </li>
+          <li>
             &ldquo;See on Google Maps&rdquo; is a plain link: the site sends Google nothing. Following it opens Google
             Maps, which then falls under Google&apos;s <a href="https://policies.google.com/privacy">privacy policy</a>.
           </li>

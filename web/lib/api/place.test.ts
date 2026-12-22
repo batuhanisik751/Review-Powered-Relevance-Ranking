@@ -121,6 +121,21 @@ describe("place", () => {
     }
   });
 
+  it("gives the place's OpenStreetMap record when it has one", async () => {
+    await rolledBack(seeded, async (db) => {
+      expect(await place(db, "overture:seed-pizza")).toMatchObject({ osm: null });
+      const { rows } = await db.query(
+        "select p.id, p.index_version from place p join index_version v on v.id = p.index_version " +
+          "and v.status = 'live' where p.key = 'overture:seed-pizza'",
+      );
+      await db.query(
+        "insert into place_source (place_id, index_version, source_id, source_place_id) values ($1, $2, 'osm', 'way/9')",
+        [rows[0].id, rows[0].index_version],
+      );
+      expect(await place(db, "overture:seed-pizza")).toMatchObject({ osm: "way/9" });
+    });
+  });
+
   it("a merged key redirects to its place", async () => {
     await rolledBack(seeded, async (db) => {
       const { rows } = await db.query(
