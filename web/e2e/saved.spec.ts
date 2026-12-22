@@ -58,6 +58,7 @@ test("a visitor saves places, moves one, undoes it, and finds them again later",
 
 test("opening the saved lists tells the site nothing about them", async ({ page }) => {
   await saveTwo(page);
+  await page.goto("about:blank"); // so the results page's own requests (its map's worker) are over
   const seen: string[] = [];
   page.on("request", (r) => {
     const url = new URL(r.url());
