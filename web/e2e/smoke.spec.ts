@@ -72,6 +72,19 @@ test("search → results → place", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 });
 
+test("results say what they lack of the features asked for, and the place page how to fix it", async ({ page }) => {
+  test.skip(!!deployedTarget(), "local only: needs the e2e seed's places");
+  await page.goto("/search?q=harborlight+pizza+with+wifi+and+takeout"); // it lists takeout, not wifi
+  const card = page.getByRole("article").filter({ hasText: "Harborlight Pizza" });
+  await expect(card.getByRole("listitem").filter({ hasText: "Wifi not listed" })).toBeVisible();
+  await expect(card.getByRole("listitem").filter({ hasText: "Takeout, as you asked" })).toBeVisible();
+  await card.getByRole("link", { name: "Harborlight Pizza", exact: true }).click();
+  const section = page.getByRole("region", { name: "Good to know" });
+  await expect(section.getByText(/^Not listed: .*wifi/)).toBeVisible();
+  const fix = section.getByRole("link", { name: /^Fix this listing/ });
+  await expect(fix).toHaveAttribute("href", /^https:\/\/www\.openstreetmap\.org\/note\/new\?lat=42\.\d+&lon=-71\.\d+#map=19\//);
+});
+
 test("pagination to page 2", async ({ page }) => {
   await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
   await page.getByRole("link", { name: "Next page" }).click();

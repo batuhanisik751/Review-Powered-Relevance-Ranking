@@ -16,6 +16,7 @@ test.beforeEach(async ({ context }) => {
 const PAGES = [
   ["home", "/"],
   ["results", `/search?q=${TWO_PAGE_QUERY}`],
+  ["results lacking a feature", "/search?q=pizza+with+wifi+and+takeout"],
   ["not covered", `/search?q=${encodeURIComponent(UNCOVERED_QUERY)}`],
   ["place", ""], // from placePath: the seed's awkward key locally, a real place when deployed
   ["how it works", "/how-it-works"],

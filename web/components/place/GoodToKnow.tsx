@@ -66,8 +66,8 @@ export function GoodToKnow({ name, attributes, osm, lat, lon }: Props) {
           <span className="sr-only">: {name}, opens OpenStreetMap in a new tab</span>
         </a>
         <p className="text-xs text-muted">
-          This opens a note on OpenStreetMap, the public map its features come from. You don&apos;t need an account. Name
-          the place, and write what you know yourself, not what another site says.
+          This opens a note on OpenStreetMap, the public map that features here come from. You don&apos;t need an
+          account. Name the place, and write what you know yourself, not what another site says.
           {record && (
             <>
               {" "}
