@@ -28,5 +28,7 @@ test("a search counts once, and a repeat or a page without a search counts nothi
   expect(await used(request)).toBe(start + 1);
   await page.goto("/");
   await page.goto("/about");
+  await page.goto("/neighborhoods/downtown");
+  await page.goto("/neighborhoods/downtown/restaurants");
   expect(await used(request)).toBe(start + 1);
 });

@@ -133,6 +133,11 @@ export function areaPath(slug?: string, list?: string, page = 1): string {
   return ["/neighborhoods", slug, list, page > 1 ? page : null].filter(Boolean).join("/");
 }
 
+/** Where an area's search box leads: app/neighborhoods/[area]/search/route.ts. */
+export function areaSearchPath(slug: string): string {
+  return `${areaPath(slug)}/search`;
+}
+
 /** "the North End", "Back Bay": the name inside a sentence. */
 export function inSentence({ name }: Pick<AreaPage, "name">): string {
   return /(^Seaport| End| District)$/.test(name) ? `the ${name}` : name;

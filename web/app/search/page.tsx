@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { HintLines } from "@/components/results/HintLines";
 import { Pager } from "@/components/results/Pager";
@@ -12,7 +11,6 @@ import { FilterBar } from "@/components/search/FilterBar";
 import { SearchForm } from "@/components/search/SearchForm";
 import { UseMyLocation } from "@/components/search/UseMyLocation";
 import { askedAttributes, FEATURES } from "@/lib/search/features";
-import { areaQuery } from "@/lib/site/area-search";
 import { cachedRatings } from "@/lib/site/cached";
 import { SITE_CITIES } from "@/lib/site/cities";
 import { PAGE_SIZE } from "@/lib/site/data";
@@ -36,13 +34,10 @@ export async function generateMetadata({ searchParams }: PageProps<"/search">): 
 
 export default async function SearchPage({ searchParams }: PageProps<"/search">) {
   const params = await searchParams;
+  const state = await loadSearch(params);
   const q = one(params.q) ?? "";
   const city = one(params.city);
   const has = featuresFrom(one(params.has)).filter((f) => FEATURES.includes(f));
-  // From a neighborhood's page: on to the plain search with its name in the words (F.32).
-  const area = one(params.in);
-  if (area !== undefined) redirect(searchPath({ q: areaQuery(q, area), city, has }));
-  const state = await loadSearch(params);
   // Names the search form for FilterBar's hidden field, and tells UseMyLocation a new search from
   // the same one: Next keeps the page's client state when only the address's parameters change.
   const address = searchPath({ q, city, has, page: state.kind === "results" ? state.page : 1 });

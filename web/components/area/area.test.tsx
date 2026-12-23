@@ -54,8 +54,7 @@ describe("a neighborhood's page", () => {
   });
 
   it("searches this neighborhood, without scripts too", () => {
-    expect(out).toMatch(/<form[^>]*action="\/search"/);
-    expect(out).toContain('<input type="hidden" name="in" value="north-end"/>');
+    expect(out).toMatch(/<form[^>]*action="\/neighborhoods\/north-end\/search"/);
     expect(text(out)).toContain("Search the North End, in plain words");
     expect(out).not.toContain("Search covers");
   });

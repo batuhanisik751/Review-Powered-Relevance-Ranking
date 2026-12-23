@@ -7,13 +7,14 @@ import { e2eDatabaseUrl } from "./db.mjs";
 import { deployedTarget } from "./deployed";
 
 // Pages served without running a function (docs/PLAN.md 9.0): home, About, How search
-// works, Saved places and the shared list page come from the build, and a place page from the cache after its first visit. Under
+// works, Saved places, the shared list page and the list of neighborhoods come from the build, and a
+// place's or neighborhood's page from the cache after its first visit. Under
 // `next start` the answer says so in x-nextjs-cache; production's check reads Vercel's own
 // header (docs/RUNBOOK.md).
 
 test.skip(!!deployedTarget(), "local only: Vercel reports its cache in x-vercel-cache");
 
-for (const path of ["/", "/about", "/how-it-works", "/saved", "/list"]) {
+for (const path of ["/", "/about", "/how-it-works", "/saved", "/list", "/neighborhoods"]) {
   test(`${path} comes from the build`, async ({ request }) => {
     const res = await request.get(path);
     expect(res.status()).toBe(200);
@@ -21,15 +22,20 @@ for (const path of ["/", "/about", "/how-it-works", "/saved", "/list"]) {
   });
 }
 
-test("a place page comes from the cache after its first visit", async ({ request }) => {
-  const path = "/place/overture:e2e-03";
-  const first = await request.get(path);
-  expect(first.status()).toBe(200);
-  const second = await request.get(path);
-  expect(second.status()).toBe(200);
-  expect(second.headers()["x-nextjs-cache"]).toBe("HIT");
-  expect(await second.text()).toBe(await first.text());
-});
+for (const [name, path] of [
+  ["a place page", "/place/overture:e2e-03"],
+  ["a neighborhood's page", "/neighborhoods/downtown"],
+  ["a neighborhood's list", "/neighborhoods/downtown/restaurants"],
+]) {
+  test(`${name} comes from the cache after its first visit`, async ({ request }) => {
+    const first = await request.get(path);
+    expect(first.status()).toBe(200);
+    const second = await request.get(path);
+    expect(second.status()).toBe(200);
+    expect(second.headers()["x-nextjs-cache"]).toBe("HIT");
+    expect(await second.text()).toBe(await first.text());
+  });
+}
 
 // The two other answers a place page gives, rendered once and then from the cache too.
 test("a missing place is a 404, first and from the cache", async ({ request }) => {

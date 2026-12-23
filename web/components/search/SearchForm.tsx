@@ -1,5 +1,7 @@
 import Form from "next/form";
 
+import { areaSearchPath } from "@/lib/site/areas";
+
 import { SearchButton } from "./SearchButton";
 
 export type FormCity = { slug: string; name: string; coverage: string };
@@ -8,7 +10,7 @@ type Props = {
   q?: string;
   city?: string;
   cities: FormCity[] | null;
-  area?: { slug: string; name: string }; // searched in, from its page (lib/site/area-search.ts)
+  area?: { slug: string; name: string }; // searches in it, from its page
   id?: string; // for fields outside the form that go with it (FilterBar's)
 };
 
@@ -21,7 +23,7 @@ export function SearchForm({ q, city, cities, area, id }: Props) {
   const list = cities ?? [];
   const field = "rounded border border-field bg-panel px-3 py-2 text-ink";
   return (
-    <Form id={id} action="/search" prefetch={false} role="search" className="space-y-2">
+    <Form id={id} action={area ? areaSearchPath(area.slug) : "/search"} prefetch={false} role="search" className="space-y-2">
       <label htmlFor="q" className="block text-sm text-muted">
         {area ? `Search ${area.name}, in plain words` : "Describe the place you want, in plain words"}
       </label>
@@ -53,7 +55,6 @@ export function SearchForm({ q, city, cities, area, id }: Props) {
             </select>
           </>
         )}
-        {area && <input type="hidden" name="in" value={area.slug} />}
         <SearchButton />
       </div>
       {list.length === 1 && !area && <p className="text-sm text-muted">Search covers {list[0].coverage}.</p>}

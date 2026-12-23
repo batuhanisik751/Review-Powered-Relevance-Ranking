@@ -19,6 +19,9 @@ const PAGES = [
   ["place", AWKWARD_PATH],
   ["how-it-works", "/how-it-works"],
   ["about", "/about"],
+  ["neighborhoods", "/neighborhoods"],
+  ["neighborhood", "/neighborhoods/charlestown"],
+  ["neighborhood-list", "/neighborhoods/charlestown/restaurants"],
   ["404", "/nowhere"],
 ] as const;
 

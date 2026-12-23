@@ -48,6 +48,11 @@ test("the home page asks the site for nothing but itself", async ({ page }) => {
   expect(await siteRequests(page, () => page.goto("/"))).toEqual(["/"]);
 });
 
+test("a neighborhood's page asks the site for nothing but itself", async ({ page }) => {
+  const path = "/neighborhoods/charlestown";
+  expect(await siteRequests(page, () => page.goto(path))).toEqual([path]);
+});
+
 test("a place page asks the site for nothing but itself", async ({ page }) => {
   await page.goto(`/search?q=${TWO_PAGE_QUERY}`);
   const href = await page.locator("main ol > li[id^='result-'] a[href^='/place/']").first().getAttribute("href");

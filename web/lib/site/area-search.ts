@@ -1,6 +1,6 @@
-// A search from a neighborhood's page (decision F.32). Its form sends the words and the page's
-// address (/search?q=pizza&in=north-end), and the results page sends the visitor on to the plain
-// search "pizza in the North End": one address per search, with the place in words they can change.
+// A search from a neighborhood's page (decision F.32): /neighborhoods/north-end/search?q=pizza sends
+// the visitor on to the plain search "pizza in the North End", so each search has one address, with
+// the place in words they can change.
 
 import { MAX_Q_CHARS } from "@/lib/api/schemas";
 import { CITIES } from "@/lib/search/config";

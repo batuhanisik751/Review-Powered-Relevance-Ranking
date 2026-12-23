@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { bypassSiteOnly, deployedTarget } from "./deployed";
 import { TWO_PAGE_QUERY } from "./fixtures";
+import { stubMapStyle } from "./map-stub";
 
 const target = deployedTarget();
 
@@ -52,4 +53,10 @@ test("nothing moves when the saved lists show", async ({ page }) => {
   });
   const ready = page.getByRole("heading", { name: "Want to try (5)" });
   expect(await shiftOf(page, "/saved", ready)).toBeLessThan(0.01);
+});
+
+test("a neighborhood's page doesn't move when its map shows", async ({ page }) => {
+  await stubMapStyle(page);
+  const ready = page.getByRole("region", { name: "Map of Charlestown" }).locator(".maplibregl-canvas");
+  expect(await shiftOf(page, "/neighborhoods/charlestown", ready)).toBeLessThan(0.01);
 });

@@ -25,6 +25,9 @@ const PAGES = [
   ["about", "/about"],
   ["saved, empty", "/saved"],
   ["shared list, no list", "/list"],
+  ["neighborhoods", "/neighborhoods"],
+  ["a neighborhood", "/neighborhoods/charlestown"],
+  ["a neighborhood's list", "/neighborhoods/charlestown/travel-guide"],
   ["404", "/nowhere"],
 ] as const;
 const WIDTHS = [
