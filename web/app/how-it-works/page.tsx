@@ -69,9 +69,14 @@ export default function HowItWorks() {
             isn&apos;t the chance that a place is good. Visitor ratings don&apos;t change it.
           </p>
           <p>
-            Naming a feature in your search only moves the places that list it up. The buttons under &quot;Only show
-            places with&quot; hide every place that doesn&apos;t list it. OpenStreetMap doesn&apos;t say for every place,
+            Naming a feature in your search only moves the places that list it up. The buttons under
+            &quot;Filters&quot; hide every place that doesn&apos;t list it. OpenStreetMap doesn&apos;t say for every place,
             so a hidden place may still have it.
+          </p>
+          <p>
+            Opening hours come from OpenStreetMap too, and most places have none there. &quot;Open now&quot; shows only
+            places whose listed hours cover this moment, by Boston&apos;s clock, and never guesses for the others. Hours
+            can be out of date and often differ on holidays, so check with the place before a long trip.
           </p>
         </div>
       </Section>

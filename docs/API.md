@@ -23,6 +23,7 @@ Every answer, errors included, is JSON in one shape. An unknown path under `/api
 | `q` | Required. 1 to 200 characters after trimming; control characters count as spaces. A trailing "in/near/around/at &lt;place&gt;", optionally followed by the state ("pizza in boston, ma"), picks the city, or searches around a neighborhood or square ("pizza in the north end"); "near me" and the other phrases in `config/query_words.json` ask for a location; words like vegan, wifi or patio count as wanted attributes. Full-text matching uses the first 16 distinct words that aren't stopwords. |
 | `city` | Optional. A city slug from `GET /cities` (now only `boston`), in any case. |
 | `has` | Optional. Only places listed with every one of these features (decision F.30): `delivery`, `gluten_free`, `outdoor_seating`, `takeout`, `vegan`, `vegetarian`, `wheelchair`, `wifi`. In a `GET` comma-separated (`has=outdoor_seating,wifi`; sorted, as the site writes them, they share one cached answer), in a `POST` a list (`["wifi"]`). Vegan places count as vegetarian, and `wheelchair` only when it is "yes". Another name gets a 422. |
+| `open` | Optional. Only `now`: only places listed as open for the whole of the current quarter hour, by Boston's clock (decision F.36). A place whose hours aren't known is left out. Any other value gets a 422. |
 | `lat`, `lon` | POST only, optional, together. Decimal degrees, -90 to 90 and -180 to 180. Places past 5 km rank lower. A neighborhood named in `q` takes the location's place for ranking. |
 | `radius_km` | POST only, optional, needs `lat` and `lon`. 0.5 to 50: only places within this distance of the location are searched, measured from the location even when `q` names an area. |
 | `limit` | Optional. 1 to 50 results, default 20. |
@@ -43,6 +44,7 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
   "query": "pizza in the north end",
   "parsed": { "matchText": "pizza", "city": "boston", "area": "north end", "attributes": [], "nearMe": false },
   "filters": [],
+  "openNow": false,
   "scoring": { "max": 1.5, "distance": true, "features": false },
   "results": [
     {
@@ -66,6 +68,7 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
       "lon": -71.05588150024414,
       "attributes": [],
       "missing": {},
+      "hours": null,
       "sources": ["osm", "overture"]
     }
   ],
@@ -81,7 +84,8 @@ The first answer, run against the local index on 2026-12-09, trimmed to one resu
 - `query`: the search as asked (trimmed). `parsed`: what was understood: the text matched, the city, the neighborhood or square searched around (`area`, or null), the attributes asked for, and whether "near me" was said.
 - `filters`: the features asked for with `has`, sorted, each once; empty without it. They choose the places and aren't part of the score. Features named in `q` are in `parsed.attributes` instead, and only raise the places that have them.
 - `scoring`: how this search's scores compare (decision F.24). `max` is the best score a place could get in it: the weight of each part that can be earned (relevance always; distance only with a place to measure from, which `distance` says; attributes only when the query asks for some, which `features` says; the rating only while its weight is above 0). Every result's `score` is at most `max`, so `score / max` puts a result on a 0 to 1 scale that keeps the results' order; the site shows it as Relevance out of 100 (here 1.381 / 1.5, Relevance 92). It compares places within one search, and isn't a probability that a place is good.
-- `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon`, `attributes` (the place's attributes that are true, such as `takeout` or `wifi`, sorted; `wheelchair` counts when it is "yes"), `missing` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text, in UTF-16 code units as JavaScript counts them: `text.slice(start, end)`; a Python client converts, since an emoji counts as two). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version. `voteToken` is what a vote on that result sends back (see [Feedback](#feedback)). `missing` has each attribute the query asked for that the place doesn't have, and why (decision F.28): `"no"` (its data says it doesn't), `"limited"` (only in part: `wheelchair` "limited") or `"unknown"` (its data has nothing the site can use, which isn't a no; one its name, kinds or texts name is left out); it is `{}` when the query asked for none or the place has them all. `visitorRating` is the place's visitor rating summary as of the answer (see [Ratings](#ratings)), or null when it couldn't be read; a cached `GET` answer's may be up to an hour old.
+- `results`: the page asked for. Each has its place `key` (stable across data refreshes; use it for `/places/{key}`), `name`, `categories`, `address`, `lat`, `lon`, `attributes` (the place's attributes that are true, such as `takeout` or `wifi`, sorted; `wheelchair` counts when it is "yes"), `missing` and `sources`, its `score` and `scoreParts` (relevance, distance, rating, attributes, each 0 to 1), and up to two `evidence` snippets with `highlights` (start and end offsets into the text, in UTF-16 code units as JavaScript counts them: `text.slice(start, end)`; a Python client converts, since an emoji counts as two). `distanceKm` is from the named area's center, else from the location, and is left out when there is neither. `placeId` changes with every index version. `voteToken` is what a vote on that result sends back (see [Feedback](#feedback)). `missing` has each attribute the query asked for that the place doesn't have, and why (decision F.28): `"no"` (its data says it doesn't), `"limited"` (only in part: `wheelchair` "limited") or `"unknown"` (its data has nothing the site can use, which isn't a no; one its name, kinds or texts name is left out); it is `{}` when the query asked for none or the place has them all. `visitorRating` is the place's visitor rating summary as of the answer (see [Ratings](#ratings)), or null when it couldn't be read; a cached `GET` answer's may be up to an hour old. `hours` is when the place is open (decision F.35): a list of `[start, end)` pairs in minutes of the week, counted from Monday 00:00 by Boston's clock, sorted and apart (`[[480, 1020]]` is Monday 8:00 to 17:00); `[]` means it never opens, and null that its hours aren't known, which isn't "closed". Sunday's hours past midnight are two pairs, one at each end of the week. They are the usual hours: a holiday's may differ.
+- `openNow`: whether the request asked for places open now. A `GET` answer with it is kept by the CDN for a minute.
 - `total`: how many places were ranked, at most 100; page through them with `offset`.
 - `notice`, only when there are no results: `{code, message}` with code `city_not_covered` (the query names a place outside the covered cities), `empty_query` (nothing to search for) or `no_matches`. The message can be shown as it is.
 - `hints`: `lexical_only` (keyword matching only: the day's budget of full searches is spent, or embedding the query or the vector search failed), `location_needed` ("near me" with no location), `location_outside_city` (the location is outside every covered city, so the default city was searched) or `loose_matches` (no word of the query matched any place, so every result came from meaning alone and may be only loosely related).
@@ -93,7 +97,7 @@ For "tacos in san francisco" the answer has no results and `"notice": {"code": "
 
 `GET /api/v1/places/{key}`, for example `/api/v1/places/osm:node/123`. Keys may hold `/`, which needs no encoding; encode `#`, spaces and other reserved characters (`/api/v1/places/wikivoyage:Boston/Charlestown%23Navy%20Yard%20Bistro`). A key that a data refresh merged into another place answers 308 with `Location` set to that place's path. A key with accents is found whether the client sends it composed or decomposed ("é" or "e" + a combining accent; every key is stored composed, NFC). An unknown key is 404 `not_found`.
 
-The answer has the place's `key`, `name`, `categories`, `address`, `city`, `region`, `country`, `lat`, `lon`, `attributes`, `rating`, `ratingCount` (from the data sources, which have none yet, so both are null), `website`, `phone`, `dataAsOf` and `osm` (its OpenStreetMap record, such as `"node/123"`, or null); its `sources` (each `id`, `name`, `license`, `attribution` and `url`); up to 20 `evidence` texts (`chunkId`, `kind`, `text`, `attribution`), descriptions first, then reviews, then the generated profile; `indexVersion`; and `visitorRating`, the bostonbites visitors' ratings as of the answer (see [Ratings](#ratings)).
+The answer has the place's `key`, `name`, `categories`, `address`, `city`, `region`, `country`, `lat`, `lon`, `attributes`, `rating`, `ratingCount` (from the data sources, which have none yet, so both are null), `website`, `phone`, `hours` (as in a search result), `openingHours` (OpenStreetMap's own text for them, or null; it may be there when `hours` is null, if the site couldn't read it), `dataAsOf` and `osm` (its OpenStreetMap record, such as `"node/123"`, or null); its `sources` (each `id`, `name`, `license`, `attribution` and `url`); up to 20 `evidence` texts (`chunkId`, `kind`, `text`, `attribution`), descriptions first, then reviews, then the generated profile; `indexVersion`; and `visitorRating`, the bostonbites visitors' ratings as of the answer (see [Ratings](#ratings)).
 
 For `/api/v1/places/overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735`, run against the local index on 2026-12-15 (`Cache-Control: public, s-maxage=3600`):
 
@@ -113,6 +117,8 @@ For `/api/v1/places/overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735`, run against 
   "ratingCount": null,
   "website": "http://www.ernestosnorthend.com",
   "phone": "+16175231373",
+  "hours": null,
+  "openingHours": null,
   "dataAsOf": "2026-11-18",
   "osm": "node/7039659062",
   "sources": [
@@ -131,7 +137,7 @@ For `/api/v1/places/overture:db2019dc-7ba4-40dd-8a11-8275ac8b0735`, run against 
 
 ### Several places at once
 
-`POST /api/v1/places` with `{"keys": ["<place key>", ...]}` (1 to 30, each once; repeats count once) answers `{"places": [...], "missing": [...]}`, never cached. It is what a shared list opens with (decision F.27). `places` has each place once, in the order asked: `key`, `name`, `categories`, `address` and `visitorRating`. A key that was merged into another place gives that place, with its own key. `missing` has the keys that name no place of the live index. It's a `POST` though it only reads, because the keys are someone's list and a URL would put them in the request log; other methods get 405. Nothing about the request is stored.
+`POST /api/v1/places` with `{"keys": ["<place key>", ...]}` (1 to 30, each once; repeats count once) answers `{"places": [...], "missing": [...]}`, never cached. It is what a shared list opens with (decision F.27). `places` has each place once, in the order asked: `key`, `name`, `categories`, `address`, `hours` (as in a search result) and `visitorRating`. A key that was merged into another place gives that place, with its own key. `missing` has the keys that name no place of the live index. It's a `POST` though it only reads, because the keys are someone's list and a URL would put them in the request log; other methods get 405. Nothing about the request is stored.
 
 ## Cities, health and metrics
 
@@ -232,7 +238,7 @@ A 429 comes from Vercel's firewall rate limit, with Vercel's own body rather tha
 
 ## Caching
 
-Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /search` answers are kept for an hour (`public, s-maxage=3600`), and answers that fell back to keyword matching (`lexical_only`: the day's search budget is spent, or the model couldn't run) for 5 minutes (`public, s-maxage=300`), so full search is back soon after midnight UTC or a fix. Place pages are kept for an hour, `/cities` and `/metrics` for a day. Never cached: any `POST`, any error, `/health` (with or without `db=1`), redirects, and answers in eval mode. Vercel's docs say CDN cache times are best-effort.
+Only Vercel's CDN caches (`s-maxage`); browsers revalidate. Successful `GET /search` answers are kept for an hour (`public, s-maxage=3600`), and answers that fell back to keyword matching (`lexical_only`: the day's search budget is spent, or the model couldn't run) for 5 minutes (`public, s-maxage=300`), so full search is back soon after midnight UTC or a fix. Answers for places open now (`open=now`) are kept for a minute. Place pages are kept for an hour, `/cities` and `/metrics` for a day. Never cached: any `POST`, any error, `/health` (with or without `db=1`), redirects, and answers in eval mode. Vercel's docs say CDN cache times are best-effort.
 
 ## Privacy
 
