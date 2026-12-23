@@ -63,7 +63,7 @@ Neon's pooler accepts a client's `statement_timeout` startup setting but ignores
 Code reaches production one way: a pull request merged into `main` (decision 8.3). No Vercel token is stored anywhere.
 
 1. **Open a pull request.** CI runs the site checks, the Python tests, the browser suites and the secrets scan. Vercel builds a preview of the branch behind the same login gate. The preview reads the live database as `bostonbites_site`, but it has no `FEEDBACK_SECRET`, so a vote there gets 503 `feedback_off`.
-2. **A change with a migration** needs it applied before the merge, because Vercel's build only fetches the model and runs `next build` (`web/vercel.json`): `ENV_FILE=.env.neon uv run engine db migrate`. The live code must still work on the migrated schema until the merge lands.
+2. **A change with a migration** needs it applied before the merge, because Vercel's build only fetches the model and runs `next build` (`web/vercel.json`): `ENV_FILE=.env.neon uv run engine db migrate`. The live code must still work on the migrated schema until the merge lands. Merge before the next monthly refresh: `engine db migrate` refuses a database with a migration its own code doesn't have, so a refresh from `main` in between stops at its first step (the live data stays as it was). For the same reason a merge taken back later keeps its migration file.
 3. **Merge** when CI is green. Vercel builds `main` and makes it production at https://bostonbites.vercel.app.
 4. **Check it** from the repo folder: `make e2e-deployed E2E_BASE_URL=https://bostonbites.vercel.app` runs the smoke, accessibility and keyboard suites against production, with the bypass secret from `.env.deploy`. And `/` without the secret must still answer 302 to Vercel's login until launch. The health check (below) checks the gate, the site and the database every hour.
 
@@ -130,7 +130,7 @@ If a refresh made search worse:
 ENV_FILE=.env.neon uv run engine index rollback
 ```
 
-Running it again switches forward to the newer version. Check the site with `/api/v1/health?db=1` and the bypass header: `indexVersion` changes at once. Copies made before the switch catch up within an hour on their own: the CDN keeps search and place answers for an hour (`s-maxage=3600`, `web/lib/api/cache.ts`; the cities list and metrics for a day), and the pages keep the place details and data dates for an hour (`cacheLife("hours")` under the tag `live-version`, `web/lib/site/cached.ts`). To clear them at once, from a folder linked to the project:
+Running it again switches forward to the newer version. A version built before opening hours (decision F.35) has none: places then say hours aren't listed, and "Open now" finds nothing. Check the site with `/api/v1/health?db=1` and the bypass header: `indexVersion` changes at once. Copies made before the switch catch up within an hour on their own: the CDN keeps search and place answers for an hour (`s-maxage=3600`, `web/lib/api/cache.ts`; the cities list and metrics for a day), and the pages keep the place details and data dates for an hour (`cacheLife("hours")` under the tag `live-version`, `web/lib/site/cached.ts`). To clear them at once, from a folder linked to the project:
 
 ```bash
 vercel cache invalidate --tag live-version
