@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { FEATURES } from "@/lib/search/features";
 
 import { FilterBar, FILTERS } from "./FilterBar";
+import { OpenNoteLine } from "./OpenNote";
 
 // The filters: open now (decision F.36), then one per feature (F.30).
 
@@ -66,6 +67,22 @@ describe("FilterBar", () => {
     const note = "OpenStreetMap doesn't list features for every place, so some places that fit may be hidden.";
     expect(text(bar({ on: { has: ["wifi"], open: false } })).replace(/&#x27;/g, "'")).toContain(note);
     expect(text(bar())).not.toContain("OpenStreetMap");
+  });
+
+  it("says when the list is for once that time has passed, and offers to check again (decision F.36)", () => {
+    const again = vi.fn();
+    const line = (now: Date | null) => html(<OpenNoteLine openAt={1440 + 720} now={now} again={<button onClick={again}>Check again</button>} />);
+    const tuesday = (hour: number, minute: number) => new Date(Date.UTC(2027, 0, 5, hour + 5, minute));
+    for (const now of [null, tuesday(12, 0), tuesday(12, 14)]) {
+      expect(text(line(now)), String(now)).toContain("Only places listed as open right now.");
+      expect(line(now)).not.toContain("<button");
+    }
+    for (const now of [tuesday(12, 15), tuesday(18, 0), tuesday(11, 59)]) {
+      expect(text(line(now)), String(now)).toMatch(/^This list is for noon, and places may have opened or closed since\. Most .+ missing here\. Check again$/);
+      expect(text(line(now))).not.toContain("right now");
+    }
+    // An answer from an older deploy has no time.
+    expect(text(html(<OpenNoteLine now={tuesday(18, 0)} again={null} />))).toContain("Only places listed as open right now.");
   });
 
   it("goes along with a new search from the box: a hidden field of the search form", () => {

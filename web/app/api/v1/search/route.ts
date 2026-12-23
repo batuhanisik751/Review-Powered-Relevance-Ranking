@@ -21,7 +21,7 @@ const evalMode = () => process.env.EVAL_MODE === "1";
  * open now for a minute; eval-mode ones never. */
 function cacheFor(res: SearchResponse): string {
   if (evalMode()) return NO_STORE;
-  if (res.openNow) return CDN_MINUTE;
+  if (res.openAt !== null) return CDN_MINUTE;
   return res.hints.includes("lexical_only") ? CDN_FIVE_MIN : CDN_HOUR;
 }
 

@@ -70,7 +70,7 @@ test("a place's page has its week, and its kept HTML says nothing about now", as
   expect(html).not.toMatch(/Open until|Closed, opens|Usually/);
 
   await page.goto("/place/overture:e2e-05");
-  await expect(hours).toContainText("in a form this site can't read");
+  await expect(hours).toContainText("bostonbites can't be sure what they mean");
   await page.goto("/place/overture:e2e-08");
   await expect(hours).toContainText("Hours aren't listed.");
 });
@@ -86,7 +86,7 @@ test.describe("the Open now button", () => {
     await expect(card(page, "Morning Ledger Cafe")).toHaveCount(0); // never open
     await expect(card(page, "Pie Theory Kitchen")).toHaveCount(0); // hours it can't read
     await expect(card(page, "Quiet Grain Bakery")).toHaveCount(0); // none listed
-    await expect(page.locator("[data-announcer]")).toHaveText(/^Page 1 of 1 for “pizza”, only places listed as open now$/);
+    await expect(page.locator("[data-announcer]")).toHaveText(/^Page 1 of 1 for “pizza”, only places listed as open at (noon|midnight|\d+(:\d\d)? [AP]M)$/);
 
     await filters(page).getByRole("link", { name: "Wifi", exact: true }).click();
     await expect(page).toHaveURL(/\/search\?q=pizza&has=wifi&open=now$/);
@@ -97,6 +97,31 @@ test.describe("the Open now button", () => {
     await filters(page).getByRole("link", { name: "Clear filters" }).click();
     await expect(page).toHaveURL(/\/search\?q=noodles$/);
     await expect(results(page)).toHaveCount(20);
+  });
+
+  test("a list left open, or gone back to, says what time it is for until it is checked again", async ({ page }) => {
+    await page.clock.install();
+    await page.goto("/search?q=pizza&open=now");
+    const note = filters(page).getByText("Only places listed as open right now.");
+    const old = filters(page).getByText(/^This list is for .+, and places may have opened or closed since\./);
+    await expect(note).toBeVisible();
+    await page.clock.fastForward("04:00:00");
+    await expect(old).toBeVisible();
+    await expect(note).toHaveCount(0);
+    await card(page, "Harborlight Pizza").getByRole("link", { name: "Harborlight Pizza", exact: true }).click();
+    await expect(page).toHaveURL(/\/place\//);
+    await page.goBack();
+    await expect(old).toBeVisible();
+
+    // The browser's clock right again, as when the server answers for the time it is.
+    await page.clock.setSystemTime(new Date());
+    const asked = page.waitForRequest((r) => r.url().includes("/search?") && r.url().includes("open=now"));
+    await filters(page).getByRole("button", { name: "Check again" }).focus();
+    await page.keyboard.press("Enter");
+    await asked;
+    await page.clock.runFor(60_000);
+    await expect(note).toBeVisible();
+    await expect(filters(page)).toBeFocused(); // the button is gone, the keyboard isn't lost
   });
 
   test("another time in the address gives a message, not an error page", async ({ page }) => {
@@ -133,7 +158,7 @@ test.describe("from the visitor's location", () => {
     await page.getByRole("button", { name: "Use my location" }).click();
     await expect(page.getByText("These results now use your location.")).toBeVisible();
     await filters(page).getByRole("button", { name: "Open now", exact: true }).click();
-    await expect(page.getByText("These results now use your location, only places listed as open now.")).toBeVisible();
+    await expect(page.getByText(/^These results now use your location, only places listed as open at /)).toBeVisible();
     await expect(filters(page).getByRole("button", { name: "Open now", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(card(page, "Harborlight Pizza")).toHaveCount(1);
     await expect(card(page, "Morning Ledger Cafe")).toHaveCount(0);

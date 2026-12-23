@@ -138,14 +138,14 @@ describe("GET /api/v1/search", () => {
     // The seed's burger bar never closes; the noodle house's hours aren't understood.
     for (const { status, body } of [await get("q=burger+or+noodles&open=now"), await post({ q: "burger or noodles", open: "now" })]) {
       expect(status).toBe(200);
-      expect(body.openNow).toBe(true);
+      expect(body.openAt % 15).toBe(0);
       const names = body.results.map((r: { name: string }) => r.name);
       expect(names).toContain("Green Patty Burger Bar");
       expect(names).not.toContain("Long Thread Noodle House");
       for (const r of body.results) expect(r.hours, r.name).not.toBeNull();
     }
     for (const { body } of [await get("q=burger&open="), await post({ q: "burger", open: null }), await get("q=burger")]) {
-      expect(body.openNow).toBe(false);
+      expect(body.openAt).toBeNull();
     }
   });
 

@@ -168,7 +168,7 @@ export type SearchResponse = {
     nearMe: boolean;
   };
   filters: string[]; // the features asked for with `has`, sorted, each once
-  openNow: boolean; // whether only places open at a given time were asked for
+  openAt: number | null; // with only places open now asked for, the quarter hour it was, as a minute of the week
   scoring: Scoring;
   results: ResultView[];
   total: number; // ranked places, at most MAX_WINDOW; results is the page of them asked for

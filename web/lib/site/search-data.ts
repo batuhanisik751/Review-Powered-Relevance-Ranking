@@ -120,7 +120,7 @@ export async function searchOutcome({ q, city, has = [], openAt, page: pageNo }:
     return { state: stateFor(err), keywordOnly: false };
   }
   const keywordOnly = res.hints.includes("lexical_only");
-  const { openNow } = res;
+  const openNow = res.openAt !== null;
   if (res.notice) return { state: { kind: "notice", res }, keywordOnly, openNow };
   const pages = Math.min(
     MAX_PAGES,

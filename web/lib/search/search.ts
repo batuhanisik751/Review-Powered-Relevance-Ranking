@@ -312,7 +312,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       nearMe: parsed.nearMe,
     },
     filters,
-    openNow: openAt !== undefined,
+    openAt: openAt ?? null,
     scoring: scoringFor(parsed, user, w),
     results: [] as ResultView[],
     total: 0,
@@ -411,7 +411,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       message = `Your location is outside the area search covers, so nothing is within ${radiusKm} km. Search covers ${COVERAGE}.`;
     } else if (filters.length > 0 || openAt !== undefined) {
       const [within, or] = radiusKm === undefined ? ["", "other words"] : [` within ${radiusKm} km`, "a wider radius"];
-      message = `Nothing ${listedAs(filters, openAt !== undefined)} matched${within}. Take off a filter, or try ${or}.`;
+      message = `Nothing ${listedAs(filters, openAt ?? null)} matched${within}. Take off a filter, or try ${or}.`;
     } else if (radiusKm !== undefined) {
       message = `Nothing matched within ${radiusKm} km. Try a wider radius or other words.`;
     }

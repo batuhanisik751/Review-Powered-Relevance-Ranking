@@ -43,8 +43,8 @@ export const quarterOf = (at: Date): number => Math.floor(minuteOfWeek(at) / QUA
 export const isOpen = (week: Week, minute: number): boolean =>
   week.some(([start, end]) => start <= minute && minute < end);
 
-/** "10 PM", "2:30 PM", "noon", "midnight". */
-function clock(minute: number): string {
+/** A minute of the week's time: "10 PM", "2:30 PM", "noon", "midnight". */
+export function clock(minute: number): string {
   const ofDay = minute % DAY;
   if (ofDay === 0) return "midnight";
   if (ofDay === DAY / 2) return "noon";

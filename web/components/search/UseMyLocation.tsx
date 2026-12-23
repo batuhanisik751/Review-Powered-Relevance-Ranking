@@ -27,6 +27,7 @@ type Props = {
   q: string;
   city?: string;
   filters: FiltersOn; // those on in the page's address
+  openAt: number | null; // the time the page's results are open at, with that filter on
   holiday: boolean; // today is one, for the filters' words
   address: string; // the page's own, which is also the search box's form's id
   area: string | null; // the area the query named (parsed.area), for the status line
@@ -39,7 +40,7 @@ type Props = {
  * "More results" and the filters, and is never stored. Without scripts there is no button.
  * The filters are here since they search from the position too, once it is in use.
  */
-export function UseMyLocation({ q, city, filters, holiday, address, area, children }: Props) {
+export function UseMyLocation({ q, city, filters, openAt, holiday, address, area, children }: Props) {
   const hydrated = useHydrated();
   const [state, dispatch] = useReducer(locationReducer, { kind: "idle" });
   const where = useRef<Coords | null>(null);
@@ -58,7 +59,7 @@ export function UseMyLocation({ q, city, filters, holiday, address, area, childr
   };
   const busy = state.kind === "locating" || state.kind === "searching";
   const done = state.kind === "done" ? state : null;
-  const on = done ? { has: done.res.filters ?? [], open: done.res.openNow ?? false } : filters;
+  const on = done ? { has: done.res.filters ?? [], open: typeof done.res.openAt === "number" } : filters;
   const nothing = done?.res.results.length === 0;
 
   const start = async () => {
@@ -104,6 +105,7 @@ export function UseMyLocation({ q, city, filters, holiday, address, area, childr
         city={city}
         on={on}
         formId={address}
+        openAt={done ? done.res.openAt : openAt}
         holiday={holiday}
         onChange={done ? filter : undefined}
         busy={done ? !canSearchAgain(done) : undefined}

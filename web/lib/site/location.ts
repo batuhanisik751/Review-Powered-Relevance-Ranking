@@ -76,7 +76,8 @@ export function locationReducer(state: LocationState, event: LocationEvent): Loc
       if (state.kind !== "done" || !state.loadingMore) return state;
       const seen = new Set(state.res.results.map((r) => r.key));
       const results = [...state.res.results, ...event.res.results.filter((r) => !seen.has(r.key))];
-      return { kind: "done", res: { ...event.res, results } };
+      // The list is still one for the time it was first asked for (decision F.36).
+      return { kind: "done", res: { ...event.res, results, openAt: state.res.openAt } };
     }
     case "error": {
       const message = errorMessage(event.code, event.message);

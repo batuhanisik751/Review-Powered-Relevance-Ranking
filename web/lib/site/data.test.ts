@@ -120,11 +120,11 @@ describe("loadSearch", () => {
     // The seed's burger bar never closes; the noodle house's hours aren't understood.
     const state = await loadSearch({ q: "burger or noodles", open: "now" }, { db: seeded });
     if (state.kind !== "results") throw new Error(`expected results, got ${state.kind}`);
-    expect(state.res.openNow).toBe(true);
+    expect(state.res.openAt).toBeTypeOf("number");
     const names = state.res.results.map((r) => r.name);
     expect(names).toContain("Green Patty Burger Bar");
     expect(names).not.toContain("Long Thread Noodle House");
-    expect(await loadSearch({ q: "burger", open: "" }, { db: seeded })).toMatchObject({ kind: "results", res: { openNow: false } });
+    expect(await loadSearch({ q: "burger", open: "" }, { db: seeded })).toMatchObject({ kind: "results", res: { openAt: null } });
     for (const open of ["tomorrow", "720", "NOW"]) {
       expect(await loadSearch({ q: "burger", open }, { db: seeded }), open).toEqual({
         kind: "invalid",

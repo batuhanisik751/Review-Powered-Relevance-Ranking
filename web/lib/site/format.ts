@@ -67,8 +67,8 @@ export function featureLabel(feature: string): string {
 
 /** What an answer's filters kept: "only places listed with vegan options and wifi"; "" with none on.
  *  An answer from an older deploy, after a rollback, may lack either field. */
-export function onlyPlaces({ filters = [], openNow = false }: { filters?: string[]; openNow?: boolean }): string {
-  const listed = listedAs(filters, openNow);
+export function onlyPlaces({ filters = [], openAt = null }: { filters?: string[]; openAt?: number | null }): string {
+  const listed = listedAs(filters, openAt);
   return listed && `only places ${listed}`;
 }
 

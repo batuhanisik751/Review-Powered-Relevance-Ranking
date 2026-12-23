@@ -50,7 +50,7 @@ function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
     query: "pizza with takeout",
     parsed: { matchText: "pizza", city: "boston", area: null, attributes: ["takeout"], nearMe: false },
     filters: [],
-    openNow: false,
+    openAt: null,
     scoring: { max: 1.15, distance: false, features: true },
     results: [RESULT],
     total: 100,
@@ -283,8 +283,9 @@ describe("StatusLine", () => {
   it("says when only places open now are kept (decision F.36)", () => {
     const status = (over: Partial<SiteSearch>) =>
       html(<StatusLine state={{ kind: "results", res: res(over), page: 1, pages: 2 }} />);
-    expect(status({ openNow: true })).toContain("only places listed as open now");
-    expect(status({ openNow: true, filters: ["wifi"] })).toContain("only places listed as open now with wifi");
+    // The time, since the line is still there when the hour has passed.
+    expect(status({ openAt: 720 })).toContain("only places listed as open at noon");
+    expect(status({ openAt: 1440 + 1410, filters: ["wifi"] })).toContain("only places listed as open at 11:30 PM with wifi");
     expect(status({})).not.toContain("only places");
   });
 
@@ -339,8 +340,8 @@ describe("SearchStates", () => {
   });
 
   it("no matches among places open now says the same (decision F.36)", () => {
-    const message = "Nothing listed as open now matched. Take off a filter, or try other words.";
-    const notice = res({ results: [], openNow: true, notice: { code: "no_matches", message } });
+    const message = "Nothing listed as open at noon matched. Take off a filter, or try other words.";
+    const notice = res({ results: [], openAt: 720, notice: { code: "no_matches", message } });
     const out = html(<SearchStates state={{ kind: "notice", res: notice }} />);
     expect(out).toContain(message);
     expect(out).not.toContain("fewer words");

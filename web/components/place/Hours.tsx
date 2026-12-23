@@ -9,14 +9,16 @@ const MAX_SHOWN = 200;
  *  text, shown when this site couldn't read it. */
 export function Hours({ hours, written }: { hours: Week | null; written: string | null }) {
   if (hours === null) {
-    if (!written) return <p>Hours aren&apos;t listed. They come from OpenStreetMap, which has none for this place.</p>;
+    if (!written) {
+      return <p>Hours aren&apos;t listed. bostonbites takes them from OpenStreetMap, and has none for this place.</p>;
+    }
     const shown = Array.from(written);
     return (
       <>
         <p className="break-words">{shown.slice(0, MAX_SHOWN).join("") + (shown.length > MAX_SHOWN ? "\u2026" : "")}</p>
         <p className="text-xs text-muted">
-          This is how OpenStreetMap lists the hours, in a form this site can&apos;t read, so it can&apos;t say whether the
-          place is open now.
+          This is how OpenStreetMap lists the hours. bostonbites can&apos;t be sure what they mean, so it doesn&apos;t say
+          whether the place is open now.
         </p>
       </>
     );

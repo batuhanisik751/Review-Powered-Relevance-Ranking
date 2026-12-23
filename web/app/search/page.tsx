@@ -61,6 +61,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           q={q}
           city={city}
           filters={filters}
+          openAt={state.res.openAt}
           holiday={holiday}
           address={address}
           area={state.res.parsed.area}
@@ -91,7 +92,14 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         <>
           {/* So a filter that left nothing can be taken off. */}
           {(filters.open || filters.has.length > 0) && (state.kind === "notice" || state.kind === "resting") && (
-            <FilterBar q={q} city={city} on={filters} formId={address} holiday={holiday} />
+            <FilterBar
+              q={q}
+              city={city}
+              on={filters}
+              formId={address}
+              openAt={state.kind === "notice" ? state.res.openAt : null}
+              holiday={holiday}
+            />
           )}
           <StatusLine state={state} />
           {state.kind === "notice" && <HintLines res={state.res} />}

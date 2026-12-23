@@ -18,7 +18,7 @@ function answer(keys: string[], total = 40): SiteSearch {
     query: "pizza",
     parsed: { matchText: "pizza", city: "boston", area: null, attributes: [], nearMe: false },
     filters: [],
-    openNow: false,
+    openAt: null,
     scoring: { max: 1.25, distance: true, features: false },
     results: keys.map((key, i) => ({
       placeId: i,
@@ -119,6 +119,12 @@ describe("locationReducer", () => {
     if (s.kind !== "done") throw new Error(s.kind);
     expect(s.res.results.map((r) => r.key)).toEqual(["a", "b", "c"]);
     expect(s.loadingMore).toBeFalsy();
+  });
+
+  it("more results of a list of places open now keep the time the list was first for (decision F.36)", () => {
+    const first = { ...answer(["a"]), openAt: 720 };
+    const s = locationReducer({ kind: "done", res: first, loadingMore: true }, { type: "result", res: { ...answer(["b"]), openAt: 735 } });
+    expect(s).toMatchObject({ kind: "done", res: { openAt: 720, results: [{ key: "a" }, { key: "b" }] } });
   });
 
   it("other filters replace the results, which stay until then (decision F.30)", () => {

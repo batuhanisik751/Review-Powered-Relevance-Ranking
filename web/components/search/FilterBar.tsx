@@ -4,6 +4,8 @@ import { SiteLink } from "@/components/site/SiteLink";
 import { featureLabel } from "@/lib/site/format";
 import { type FiltersOn, searchPath, toggled } from "@/lib/site/search-path";
 
+import { OpenNote } from "./OpenNote";
+
 /** The features to filter by, in the order shown: what a place offers, then what it serves. */
 export const FILTERS = [
   "outdoor_seating",
@@ -24,6 +26,7 @@ type Props = {
   /** Filters the results in place, for a location search: its position can't go in a link. */
   onChange?: (next: FiltersOn) => void;
   busy?: boolean; // with onChange: a search is under way
+  openAt?: number | null; // the time the answer's places are open at, with that filter on
   holiday?: boolean; // today is one, so hours may differ (decision F.37)
 };
 
@@ -37,7 +40,7 @@ const WAITING = "has-[[data-pending]]:opacity-60 aria-disabled:cursor-wait aria-
  * search with its filter on or off, so they work without JavaScript, and a filtered search can be
  * shared or gone back from. With `onChange` they are buttons instead.
  */
-export function FilterBar({ q, city, on, formId, onChange, busy, holiday }: Props) {
+export function FilterBar({ q, city, on, formId, onChange, busy, openAt, holiday }: Props) {
   const control = (label: string, next: FiltersOn, state?: boolean) => {
     const style = state === undefined ? "inline-block px-1 py-1 text-sm underline" : state ? ON : OFF;
     const inside = (
@@ -75,7 +78,7 @@ export function FilterBar({ q, city, on, formId, onChange, busy, holiday }: Prop
     );
   };
   return (
-    <div role="group" aria-labelledby="filters" tabIndex={onChange ? -1 : undefined} className="space-y-2">
+    <div role="group" aria-labelledby="filters" tabIndex={onChange || on.open ? -1 : undefined} className="space-y-2">
       <p id="filters" className="text-sm text-muted">
         Filters
       </p>
@@ -86,12 +89,7 @@ export function FilterBar({ q, city, on, formId, onChange, busy, holiday }: Prop
         ))}
         {on.has.length + Number(on.open) > 1 && <li>{control("Clear filters", { has: [], open: false })}</li>}
       </ul>
-      {on.open && (
-        <p className="text-xs text-muted">
-          Only places listed as open right now. Most places have no hours listed, so some open places are missing here.
-          {holiday && " Today is a holiday, so hours may differ."}
-        </p>
-      )}
+      {on.open && <OpenNote openAt={openAt} holiday={holiday} onAgain={onChange && (() => onChange(on))} />}
       {on.has.length > 0 && (
         <p className="text-xs text-muted">
           OpenStreetMap doesn&apos;t list features for every place, so some places that fit may be hidden.

@@ -56,7 +56,7 @@ describe("the place page's hours", () => {
   it("shows hours it couldn't read as they are written, as text, and says so", () => {
     const out = html(<Hours hours={null} written={'May-Sep: Mo 10:00+ "<b>ask</b>"'} />);
     expect(out).toContain("May-Sep: Mo 10:00+ &quot;&lt;b&gt;ask&lt;/b&gt;&quot;");
-    expect(text(out)).toContain("in a form this site can't read");
+    expect(text(out)).toContain("bostonbites can't be sure what they mean");
     expect(out).not.toContain("<table");
     const long = html(<Hours hours={null} written={"x".repeat(255)} />);
     expect(long).toContain(`${"x".repeat(200)}\u2026`);
@@ -65,7 +65,7 @@ describe("the place page's hours", () => {
 
   it("says when there are none, which is most places", () => {
     expect(text(html(<Hours hours={null} written={null} />))).toBe(
-      "Hours aren't listed. They come from OpenStreetMap, which has none for this place.",
+      "Hours aren't listed. bostonbites takes them from OpenStreetMap, and has none for this place.",
     );
   });
 });

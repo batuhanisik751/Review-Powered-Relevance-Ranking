@@ -616,10 +616,10 @@ describe("places open now (decision F.36)", () => {
         // Meaning alone also brings the burger bar.
         mode === "lexical" ? ["Corner Byte Cafe"] : ["Corner Byte Cafe", "Green Patty Burger Bar"],
       );
-      expect(res.openNow, mode).toBe(true);
+      expect(res.openAt, mode).toBe(TUESDAY_NOON);
     }
     const any = await search({ q: "cafe" }, { db, ...keywordOnly });
-    expect(any.openNow).toBe(false);
+    expect(any.openAt).toBeNull();
   }, 30_000);
 
   it("each result has its week, or null when its hours aren't known", async () => {
@@ -645,13 +645,13 @@ describe("places open now (decision F.36)", () => {
     const message = async (req: object) => (await search({ q: "cafe", ...req }, { db, ...keywordOnly })).notice?.message;
     expect(await message({ openAt: TUESDAY_NOON, has: ["wifi"] })).toBeUndefined();
     expect(await message({ openAt: SUNDAY_NOON })).toBe(
-      "Nothing listed as open now matched. Take off a filter, or try other words.",
+      "Nothing listed as open at noon matched. Take off a filter, or try other words.",
     );
     expect(await message({ openAt: SUNDAY_NOON, has: ["wifi"] })).toBe(
-      "Nothing listed as open now with wifi matched. Take off a filter, or try other words.",
+      "Nothing listed as open at noon with wifi matched. Take off a filter, or try other words.",
     );
     expect(await message({ openAt: SUNDAY_NOON, ...center, radiusKm: 1 })).toBe(
-      "Nothing listed as open now matched within 1 km. Take off a filter, or try a wider radius.",
+      "Nothing listed as open at noon matched within 1 km. Take off a filter, or try a wider radius.",
     );
     const inArea = await search({ q: "burger in Charlestown", openAt: SUNDAY_NOON }, { db, ...keywordOnly });
     expect(inArea.results.map((r) => r.name)).toEqual(["Green Patty Burger Bar"]);
