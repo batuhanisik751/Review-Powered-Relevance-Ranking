@@ -13,8 +13,11 @@ from dataclasses import dataclass
 from pgvector.psycopg import register_vector
 from psycopg import Connection
 from psycopg.types.json import Jsonb
+from psycopg.types.multirange import Int4Multirange
+from psycopg.types.range import Int4Range
 
 from engine.config import load_json_config
+from engine.hours import open_minutes
 from engine.index.text import chunk_text, profile_text
 from engine.ingest.merge import MergedPlace
 from engine.sources.base import City
@@ -47,6 +50,8 @@ class BuildReport:
     db_bytes: int  # while both versions existed: what the budget is checked against
     table_bytes: dict[str, int]
     data_as_of: dict[str, str]  # newest record date per source
+    hours_listed: int  # places whose OpenStreetMap record gives opening hours
+    hours_read: int  # of those, the ones engine/hours.py understood
     live: bool = True  # False: built with switch=False, waiting for promote()
     experiment: bool = False  # an eval-only version (status 'experiment')
 
@@ -88,6 +93,14 @@ def table_sizes(conn: Connection) -> dict[str, int]:
 def _first(place: MergedPlace, field: str):
     value = getattr(place.primary, field)
     return value or next((getattr(m, field) for m in place.members if getattr(m, field)), None)
+
+
+def _hours(place: MergedPlace) -> tuple[str | None, Int4Multirange | None]:
+    """The place's opening hours as written and as minutes of the week (decision F.35)."""
+    texts = (m.extra.get("opening_hours") for m in place.members if m.source_id == "osm")
+    text = next((t for t in texts if t), None)
+    week = open_minutes(text) if text else None
+    return text, None if week is None else Int4Multirange([Int4Range(a, b) for a, b in week])
 
 
 def _upsert_sources(conn: Connection) -> None:
@@ -141,8 +154,8 @@ def _load(
             """
             insert into place (index_version, key, source_id, source_place_id, name, categories,
                 address, city, town_from_osm, region, country, lat, lon, attributes, website,
-                phone, data_as_of)
-            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                phone, data_as_of, opening_hours, open_minutes)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 (
@@ -163,6 +176,7 @@ def _load(
                     _first(p, "website"),
                     _first(p, "phone"),
                     p.primary.data_as_of,
+                    *_hours(p),
                 )
                 for p in places
             ],
@@ -319,6 +333,7 @@ def build_index(
 
     sources = Counter(s for p in places for s in {m.source_id for m in p.members})
     categories = Counter(c for p in places for c in p.categories)
+    hours = [week for text, week in map(_hours, places) if text]
     return BuildReport(
         version_id=version,
         model=embedder.key,
@@ -329,6 +344,8 @@ def build_index(
         db_bytes=db_bytes,
         table_bytes=tables,
         data_as_of=data_as_of,
+        hours_listed=len(hours),
+        hours_read=sum(week is not None for week in hours),
         live=switch and not experiment,
         experiment=experiment,
     )
@@ -449,6 +466,8 @@ def format_report(report: BuildReport, top_categories: int = 15) -> str:
         "places with a record from: "
         + ", ".join(f"{s} {n}" for s, n in report.counts_by_source.items()),
         "data as of: " + ", ".join(f"{s} {d}" for s, d in sorted(report.data_as_of.items())),
+        f"opening hours: {report.hours_read} of the {report.hours_listed} places that list them "
+        "read",
         f"top {top_categories} categories: "
         + ", ".join(
             f"{c} {n}" for c, n in list(report.counts_by_category.items())[:top_categories]

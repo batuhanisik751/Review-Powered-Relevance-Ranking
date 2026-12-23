@@ -95,6 +95,63 @@ def live_version(conn):
     return row and row[0]
 
 
+def hours_places(*texts):
+    """An OpenStreetMap place for each opening_hours text (None: no such tag)."""
+    return merge(
+        [
+            raw("osm", f"node/{i}", f"Cafe {i}", 42.35 + i / 100, -71.06, categories=["cafe"])
+            if text is None
+            else raw(
+                "osm",
+                f"node/{i}",
+                f"Cafe {i}",
+                42.35 + i / 100,
+                -71.06,
+                categories=["cafe"],
+                extra={"opening_hours": text},
+            )
+            for i, text in enumerate(texts)
+        ],
+        [],
+    )
+
+
+def test_build_keeps_the_hours_as_written_and_as_a_week(conn):
+    texts = ("Mo 08:00-15:00; Su 18:00-01:00", "off", '"temporarily closed"', None)
+    report = build_index(conn, BOSTON, hours_places(*texts), FakeEmbedder())
+
+    rows = conn.execute("select opening_hours, open_minutes::text from place order by key")
+    assert rows.fetchall() == [
+        ("Mo 08:00-15:00; Su 18:00-01:00", "{[0,60),[480,900),[9720,10080)}"),
+        ("off", "{}"),  # known never to be open, which is not the same as unknown
+        ('"temporarily closed"', None),
+        (None, None),
+    ]
+    assert (report.hours_listed, report.hours_read) == (3, 2)
+    assert "opening hours: 2 of the 3 places that list them read" in format_report(report)
+    # They change every search's words and vectors if they get into the text (decision F.35).
+    chunks = [text for (text,) in conn.execute("select text from chunk")]
+    assert chunks and not any(":00" in text or "closed" in text for text in chunks)
+
+
+def test_a_merged_place_has_its_openstreetmap_records_hours(conn):
+    places = [
+        raw("overture", "o1", "Flour Bakery", 42.351271, -71.048783),
+        raw(
+            "osm",
+            "node/1",
+            "Flour Bakery",
+            42.35128,
+            -71.04879,
+            extra={"opening_hours": "Mo 08:00-15:00"},
+        ),
+    ]
+    build_index(conn, BOSTON, merge(places, []), FakeEmbedder())
+    assert conn.execute("select key, opening_hours from place").fetchall() == [
+        ("overture:o1", "Mo 08:00-15:00")
+    ]
+
+
 def test_build_loads_places_and_chunks(conn):
     report = build_index(conn, BOSTON, sample_places(), FakeEmbedder(), batch_size=4)
 
