@@ -84,7 +84,7 @@ test("the map has the outline, a dot per place and the numbers, by day and at ni
 
 test("a neighborhood's search sends every visitor on, whatever reads the page", async ({ request }) => {
   test.skip(!!target, "local only: the request fixture has no bypass header");
-  const res = await request.get("/neighborhoods/charlestown/search?q=croissants", { maxRedirects: 0 });
+  const res = await request.get("/neighborhoods/charlestown/find?q=croissants", { maxRedirects: 0 });
   expect([res.status(), res.headers().location]).toEqual([307, "/search?q=croissants+in+Charlestown"]);
 });
 

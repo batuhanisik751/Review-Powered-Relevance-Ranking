@@ -1,4 +1,4 @@
-// A search from a neighborhood's page (decision F.32): /neighborhoods/north-end/search?q=pizza sends
+// A search from a neighborhood's page (decision F.32): /neighborhoods/north-end/find?q=pizza sends
 // the visitor on to the plain search "pizza in the North End", so each search has one address, with
 // the place in words they can change.
 

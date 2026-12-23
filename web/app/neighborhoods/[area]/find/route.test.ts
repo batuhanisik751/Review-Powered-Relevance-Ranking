@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { GET } from "./route";
 
 async function ask(area: string, query: string) {
-  const res = await GET(new NextRequest(`https://site.test/neighborhoods/${area}/search${query}`), {
+  const res = await GET(new NextRequest(`https://site.test/neighborhoods/${area}/find${query}`), {
     params: Promise.resolve({ area }),
   });
   return [res.status, res.headers.get("location")];

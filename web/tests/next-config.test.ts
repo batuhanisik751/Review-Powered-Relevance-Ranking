@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -21,6 +21,18 @@ describe("next.config", () => {
     expect(api).toContain("./node_modules/onnxruntime-node/dist/**/*");
     // The results page calls search() on the server too.
     expect(includes["/search"]).toEqual(api);
+  });
+
+  // Next matches these keys anywhere in a route's path, so a redirect at
+  // /neighborhoods/<area>/search was packed with the model, 140 MB of function for nothing.
+  it("packs the model into no route but those two", () => {
+    const keys = Object.keys(config.outputFileTracingIncludes ?? {});
+    const app = path.join(__dirname, "..", "app");
+    const routes = readdirSync(app, { recursive: true, encoding: "utf8" })
+      .filter((f) => /(^|\/)(page|route)\.tsx?$/.test(f))
+      .map((f) => `/${path.dirname(f)}`);
+    const packed = routes.filter((route) => keys.some((key) => route.includes(key)));
+    expect(packed.sort()).toEqual(["/api/v1/search", "/search"]);
   });
 
   // Every model fetched into web/models would otherwise ship, and two of them put each
