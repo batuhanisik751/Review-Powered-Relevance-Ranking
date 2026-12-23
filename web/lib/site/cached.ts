@@ -1,5 +1,5 @@
-// What the pages read, cached by Next with the page itself, so home, About, How search works
-// and each place page are served without running a function (docs/PLAN.md 9.0). The
+// What the pages read, cached by Next with the page itself, so home, About, How search works,
+// the neighborhoods and each place page are served without running a function (docs/PLAN.md 9.0). The
 // default in-memory handler and the prerender only: never 'use cache: remote', whose
 // Runtime Cache the Vercel account's other sites share. Kept for an hour (Next's "hours"
 // profile), so after a refresh or a rollback no page shows the old live version for more
@@ -11,6 +11,7 @@ import { cacheLife, cacheTag } from "next/cache";
 
 import { ratingTag, type RatingSummary } from "@/lib/api/ratings";
 
+import { type AreaListState, type AreaState, loadArea, loadAreaCounts, loadAreaList } from "./area-data";
 import { loadCities, loadPlace, loadRatings, type PlaceState } from "./data";
 
 /** The live index's data dates for the footer, or null when they can't be read. */
@@ -28,6 +29,36 @@ export async function cachedPlace(segments: string[]): Promise<PlaceState> {
   "use cache";
   cacheTag("live-version");
   const state = await loadPlace(segments);
+  if (state.kind === "resting") cacheLife("minutes");
+  else cacheLife("hours");
+  return state;
+}
+
+/** How many places each neighborhood and town has (decision F.32), or null. */
+export async function cachedAreaCounts(): Promise<Record<string, number> | null> {
+  "use cache";
+  cacheTag("live-version");
+  const counts = await loadAreaCounts();
+  if (counts) cacheLife("hours");
+  else cacheLife("minutes");
+  return counts;
+}
+
+/** A neighborhood's page, kept as a place's is. */
+export async function cachedArea(slug: string): Promise<AreaState> {
+  "use cache";
+  cacheTag("live-version");
+  const state = await loadArea(slug);
+  if (state.kind === "resting") cacheLife("minutes");
+  else cacheLife("hours");
+  return state;
+}
+
+/** A page of one of a neighborhood's lists. */
+export async function cachedAreaList(slug: string, list: string, page: number): Promise<AreaListState> {
+  "use cache";
+  cacheTag("live-version");
+  const state = await loadAreaList(slug, list, page);
   if (state.kind === "resting") cacheLife("minutes");
   else cacheLife("hours");
   return state;

@@ -3,10 +3,14 @@ import { searchPath } from "@/lib/site/search-path";
 
 type Props = { q: string; city?: string; has?: string[]; page: number; pages: number };
 
-/** Plain links to each page, so paging works without JavaScript. */
+/** The search results' pages. */
 export function Pager({ q, city, has, page, pages }: Props) {
+  return <PageLinks page={page} pages={pages} pageHref={(n) => searchPath({ q, city, has, page: n })} />;
+}
+
+/** Plain links to each page, so paging works without JavaScript. */
+export function PageLinks({ page, pages, pageHref }: { page: number; pages: number; pageHref: (n: number) => string }) {
   if (pages <= 1) return null;
-  const pageHref = (n: number) => searchPath({ q, city, has, page: n });
   const link = "rounded px-2 py-1 hover:bg-panel";
   return (
     <nav aria-label="Pages" className="mt-8 border-t border-rule pt-4">

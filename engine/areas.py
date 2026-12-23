@@ -22,7 +22,9 @@ from engine.sources.base import City
 from engine.sources.osm import outline_polygons
 
 MIN_PLACES = 10
-TOLERANCE_M = 10.0  # how far a simplified outline may be from the mapped one
+# How far a simplified outline may be from the mapped one: at 5 m, 1 of the 8,013 places read
+# 2026-12-22 lands on the wrong side of a border; at 10 m, 5 do.
+TOLERANCE_M = 5.0
 WHOLE_SHARE = 0.99  # a town with less of its outline in the city's box is covered in part
 OSM_NOTE = (
     "Outlines: OpenStreetMap place=suburb and town boundaries, simplified. "
