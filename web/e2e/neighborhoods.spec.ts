@@ -90,7 +90,9 @@ test("a neighborhood's search sends every visitor on, whatever reads the page", 
 
 test("addresses that name no page are 404s", async ({ request }) => {
   test.skip(!!target, "local only: the request fixture has no bypass header");
-  for (const path of ["nowhere", "North-End", "charlestown/tea", "charlestown/bars", "charlestown/restaurants/1", "charlestown/restaurants/2"]) {
+  // No address differing from a real one only in case (lib/site/areas.test.ts has that): where file
+  // names ignore case, as on a Mac, its saved 404 would answer for the real page too.
+  for (const path of ["nowhere", "charlestown/tea", "charlestown/bars", "charlestown/restaurants/1", "charlestown/restaurants/2"]) {
     // Twice: made, and then from the cache.
     for (let i = 0; i < 2; i++) expect((await request.get(`/neighborhoods/${path}`)).status(), path).toBe(404);
   }
