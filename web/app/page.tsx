@@ -1,5 +1,6 @@
 import { SiteLink } from "@/components/site/SiteLink";
 
+import { AreaLinks } from "@/components/area/AreaLinks";
 import { Examples } from "@/components/search/Examples";
 import { KindTiles } from "@/components/search/KindTiles";
 import { SearchForm } from "@/components/search/SearchForm";
@@ -22,6 +23,7 @@ export default function Home() {
         </div>
       </section>
       <KindTiles />
+      <AreaLinks />
       <Examples />
       <p className="text-sm text-muted">
         Each result shows the words in its listing that matched your search.{" "}

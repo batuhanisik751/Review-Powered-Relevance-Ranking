@@ -2,8 +2,10 @@ import { PlaceMap } from "@/components/map/PlaceMap";
 import { Evidence } from "@/components/results/Evidence";
 import { GoogleMapsLink, KindChip, PlaceTile } from "@/components/results/PlaceKind";
 import { SaveButtons } from "@/components/saved/SaveButtons";
+import { SiteLink } from "@/components/site/SiteLink";
 import type { PlaceView } from "@/lib/api/place";
 import type { RatingSummary } from "@/lib/api/ratings";
+import { areaAt, areaPath } from "@/lib/site/areas";
 import { formatCategories, formatDay } from "@/lib/site/format";
 import { KINDS, kindOf } from "@/lib/site/kind";
 import { osmPinUrl } from "@/lib/site/map";
@@ -46,6 +48,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 export function PlaceDetails({ place, rating = null }: { place: PlaceView; rating?: RatingSummary | null }) {
   const kinds = formatCategories(place.categories);
   const kind = kindOf(place.categories);
+  const area = areaAt(place.lat, place.lon); // its neighborhood or town (decision F.33)
   const website = safeWebsite(place.website);
   const tel = place.phone?.replace(/[^\d+]/g, "") || null;
   const evidence = place.evidence.map((e) => ({ ...e, highlights: [] as [number, number][] }));
@@ -57,6 +60,11 @@ export function PlaceDetails({ place, rating = null }: { place: PlaceView; ratin
           <h1 className="text-3xl leading-tight break-words">{place.name}</h1>
           {kinds && <p className="text-muted">{kinds}</p>}
           {place.address && <p className="break-words">{place.address}</p>}
+          {area && (
+            <p className="text-sm text-muted">
+              {area.kind === "town" ? "Town" : "Neighborhood"}: <SiteLink href={areaPath(area.slug)}>{area.name}</SiteLink>
+            </p>
+          )}
           <RatingSummaryLine summary={rating} large />
           <div className="flex flex-wrap items-center gap-2">
             <KindChip kind={kind} />

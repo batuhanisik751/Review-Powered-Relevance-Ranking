@@ -27,10 +27,11 @@ describe("site chrome", () => {
     expect(html).toMatch(/<footer[\s>]/);
   });
 
-  it("header links home, to the saved places and to the two other pages", () => {
+  it("header links home, to the neighborhoods, the saved places and the two other pages", () => {
     const html = renderToStaticMarkup(<SiteHeader />);
     expect(html).toContain('href="/"');
     expect(html).toContain("bostonbites");
+    expect(html).toContain('href="/neighborhoods"');
     expect(html).toContain('href="/saved"');
     expect(html).toContain('href="/how-it-works"');
     expect(html).toContain('href="/about"');

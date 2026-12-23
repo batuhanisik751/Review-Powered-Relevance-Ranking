@@ -116,11 +116,31 @@ export const AREA_LISTS: AreaList[] = [
   { slug: "travel-guide", label: "In the travel guide", kind: null },
 ];
 
-export function areaPath(slug: string, list?: string, page = 1): string {
+/** The area the build makes a page for: none, so it makes a 404 without the database. */
+export const BUILD_AREA = "not-an-area";
+
+/** The list and page an address names (/neighborhoods/<area>/cafes/2); null for any other spelling,
+ *  so each page has one address. */
+export function listFromPath(path: string[]): { list: string; page: number } | null {
+  const [list, page, ...rest] = path;
+  if (!AREA_LISTS.some((l) => l.slug === list) || rest.length > 0) return null;
+  if (page === undefined) return { list, page: 1 };
+  return /^([2-9]|[1-9]\d{1,2})$/.test(page) ? { list, page: Number(page) } : null;
+}
+
+/** /neighborhoods, an area's page, or a page of one of its lists; a list's first page has no number. */
+export function areaPath(slug?: string, list?: string, page = 1): string {
   return ["/neighborhoods", slug, list, page > 1 ? page : null].filter(Boolean).join("/");
 }
 
 /** "the North End", "Back Bay": the name inside a sentence. */
 export function inSentence({ name }: Pick<AreaPage, "name">): string {
   return /(^Seaport| End| District)$/.test(name) ? `the ${name}` : name;
+}
+
+/** A list's title: "Cafés in the North End", "The North End in the travel guide". */
+export function listTitle(area: Pick<AreaPage, "name">, list: string): string {
+  const found = AREA_LISTS.find((l) => l.slug === list);
+  const where = inSentence(area);
+  return found?.kind ? `${found.label} in ${where}` : `${where[0].toUpperCase()}${where.slice(1)} in the travel guide`;
 }

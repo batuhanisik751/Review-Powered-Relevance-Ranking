@@ -1,5 +1,8 @@
 // The maps: OpenFreeMap's tiles (docs/DATA_SOURCES.md §4, decision 7.3), drawn by MapLibre.
 
+import type { AreaDots } from "./area-data";
+import type { Polygon } from "./areas";
+import type { KindColor } from "./kind";
 import type { Theme } from "./theme";
 
 /** OpenFreeMap's styles: positron by day, dark at night (night mode, decision F.16). Both
@@ -23,6 +26,8 @@ export const MAP_WORKER_PATH = "/maplibre-gl-worker.mjs";
  * list, but its OpenStreetMap link opens the spot on a full map. */
 export const RESULTS_MAP_ALT = "The same places are in the list.";
 export const PLACE_MAP_ALT = "The link below the map opens this spot on OpenStreetMap.";
+/** A neighborhood's map has a dot for each place its lists hold. */
+export const AREA_MAP_ALT = "The same places are in the lists on this page.";
 /** Half the side of the box drawn around a single point, in degrees (about 450 m). */
 export const ONE_POINT_PAD_DEG = 0.004;
 
@@ -53,6 +58,38 @@ export function boundsFor(points: LatLon[]): Bounds | null {
     [w, s],
     [e, n],
   ];
+}
+
+type Shapes = { type: "FeatureCollection"; features: Shape[] };
+type Shape = {
+  type: "Feature";
+  properties: { color?: string };
+  geometry:
+    | { type: "MultiPolygon"; coordinates: [number, number][][][] }
+    | { type: "MultiPoint"; coordinates: [number, number][] };
+};
+
+/** A neighborhood's outline and its places' dots as GeoJSON, each dot in its kind's color. */
+export function areaShapes(
+  polygons: Polygon[],
+  dots: AreaDots,
+  colorOf: (kind: KindColor) => string,
+): { outline: Shapes; dots: Shapes } {
+  const rings = polygons.map((p) => [p.outer, ...p.inner]);
+  return {
+    outline: {
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: {}, geometry: { type: "MultiPolygon", coordinates: rings } }],
+    },
+    dots: {
+      type: "FeatureCollection",
+      features: (Object.keys(dots) as KindColor[]).map((kind) => ({
+        type: "Feature",
+        properties: { color: colorOf(kind) },
+        geometry: { type: "MultiPoint", coordinates: dots[kind] ?? [] },
+      })),
+    },
+  };
 }
 
 /** OpenStreetMap's form for a new note at the point (decision F.29), which works without an account

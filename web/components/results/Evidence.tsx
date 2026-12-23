@@ -12,14 +12,15 @@ function Credit({ a }: { a: Attribution }) {
   );
 }
 
-/** The text that matched, with the query's words marked, and credit where a source needs it. */
-export function Evidence({ snippets }: { snippets: Snippet[] }) {
+/** The text that matched, with the query's words marked, and credit where a source needs it.
+ *  `short` shows a text's first four lines, where its whole is a link away. */
+export function Evidence({ snippets, short = false }: { snippets: Snippet[]; short?: boolean }) {
   if (snippets.length === 0) return null;
   return (
     <ul className="space-y-2">
       {snippets.map((s) => (
         <li key={s.chunkId} className="border-l-2 border-field pl-3 text-sm break-words">
-          <p>
+          <p className={short ? "line-clamp-4" : undefined}>
             {highlightSegments(s.text, s.highlights).map((seg, i) =>
               seg.marked ? (
                 <mark key={i} className="match">

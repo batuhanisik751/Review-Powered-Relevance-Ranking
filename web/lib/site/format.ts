@@ -102,6 +102,11 @@ export function unlistedAttributes(attributes: Record<string, string | boolean>,
     .sort((a, b) => a.localeCompare(b));
 }
 
+/** "178 places", "1 place". */
+export function placeCount(n: number): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? "place" : "places"}`;
+}
+
 /** The first three distinct categories, readable: "Pizza restaurant, restaurant, pizza". */
 export function formatCategories(categories: string[]): string {
   const words = [...new Set(categories.map((c) => c.replace(/_/g, " ").trim()).filter(Boolean))];

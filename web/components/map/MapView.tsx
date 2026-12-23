@@ -8,8 +8,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { getVersion, Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 
+import type { AreaDots } from "@/lib/site/area-data";
+import type { Polygon } from "@/lib/site/areas";
 import type { KindColor } from "@/lib/site/kind";
-import { boundsFor, type LatLon, MAP_WORKER_PATH, mapStyleUrl } from "@/lib/site/map";
+import { areaShapes, boundsFor, type LatLon, MAP_WORKER_PATH, mapStyleUrl } from "@/lib/site/map";
 import { currentTheme } from "@/lib/site/theme";
 import { useTheme } from "@/lib/site/use-theme";
 
@@ -17,7 +19,10 @@ import { MapFrame } from "./MapFrame";
 
 export type Pin = LatLon & { label: string; href?: string; kindColor?: KindColor };
 
-type Props = { label: string; alt: string; pins: Pin[]; maxZoom?: number };
+/** A neighborhood drawn under the pins: its outline, and a dot for each of its places. */
+export type AreaLayer = { polygons: Polygon[]; dots: AreaDots };
+
+type Props = { label: string; alt: string; pins: Pin[]; area?: AreaLayer; maxZoom?: number };
 
 const FIT = { padding: 36 };
 
@@ -39,7 +44,39 @@ function pinElement(pin: Pin): HTMLElement {
   return el;
 }
 
-export default function MapView({ label, alt, pins, maxZoom = 15 }: Props) {
+/** The neighborhood's outline and dots, in the page's colors as they are now (day or night). */
+function drawArea(m: MapLibreMap, area: AreaLayer): void {
+  const css = getComputedStyle(document.documentElement);
+  const color = (name: string) => css.getPropertyValue(`--bb-${name}`).trim();
+  const { outline, dots } = areaShapes(area.polygons, area.dots, (kind) => color(`kind-${kind}`));
+  m.addSource("area-outline", { type: "geojson", data: outline });
+  m.addLayer({
+    id: "area-outline",
+    type: "line",
+    source: "area-outline",
+    paint: { "line-color": color("accent"), "line-width": 2, "line-dasharray": [2, 1.5] },
+  });
+  m.addSource("area-dots", { type: "geojson", data: dots });
+  m.addLayer({
+    id: "area-dots",
+    type: "circle",
+    source: "area-dots",
+    paint: {
+      "circle-color": ["get", "color"],
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 2.5, 15, 5],
+      "circle-stroke-color": color("panel"),
+      "circle-stroke-width": 1,
+    },
+  });
+}
+
+/** What the map shows whole: a neighborhood's places when it draws one, else the pins. */
+function shown(pins: Pin[], area?: AreaLayer): LatLon[] {
+  if (!area) return pins;
+  return [...pins, ...Object.values(area.dots).flatMap((points) => points.map(([lon, lat]) => ({ lat, lon })))];
+}
+
+export default function MapView({ label, alt, pins, area, maxZoom = 15 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const style = useRef<string | null>(null);
@@ -57,7 +94,7 @@ export default function MapView({ label, alt, pins, maxZoom = 15 }: Props) {
       m = new MapLibreMap({
         container: box.current,
         style: style.current,
-        bounds: boundsFor(pins) ?? undefined,
+        bounds: boundsFor(shown(pins, area)) ?? undefined,
         fitBoundsOptions: { ...FIT, maxZoom },
         attributionControl: { compact: true },
         cooperativeGestures: true,
@@ -66,6 +103,8 @@ export default function MapView({ label, alt, pins, maxZoom = 15 }: Props) {
       queueMicrotask(() => setFailed(true));
       return;
     }
+    // Each style, the first and those the theme changes to, starts without the page's own layers.
+    if (area) m.on("style.load", () => drawArea(m, area));
     let loaded = false;
     m.on("load", () => {
       loaded = true;
@@ -88,18 +127,19 @@ export default function MapView({ label, alt, pins, maxZoom = 15 }: Props) {
     const m = map.current;
     if (!m || !theme || style.current === mapStyleUrl(theme)) return;
     style.current = mapStyleUrl(theme);
-    m.setStyle(style.current);
-  }, [theme]);
+    // With a neighborhood drawn, a whole new style, so "style.load" fires and draws it again.
+    m.setStyle(style.current, { diff: !area });
+  }, [theme, area]);
 
   // The pins, and the view around them, each time they change.
   useEffect(() => {
     const m = map.current;
     if (!m) return;
     const markers = pins.map((p) => new Marker({ element: pinElement(p) }).setLngLat([p.lon, p.lat]).addTo(m));
-    const b = boundsFor(pins);
+    const b = boundsFor(shown(pins, area));
     if (b) m.fitBounds(b, { ...FIT, maxZoom, animate: !reducedMotion() });
     return () => markers.forEach((mk) => mk.remove());
-  }, [pins, maxZoom]);
+  }, [pins, area, maxZoom]);
 
   return (
     <MapFrame label={label} alt={alt} failed={failed}>

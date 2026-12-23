@@ -8,6 +8,7 @@ type Props = {
   q?: string;
   city?: string;
   cities: FormCity[] | null;
+  area?: { slug: string; name: string }; // searched in, from its page (lib/site/area-search.ts)
   id?: string; // for fields outside the form that go with it (FilterBar's)
 };
 
@@ -16,13 +17,13 @@ type Props = {
  * client-side navigation when scripts run). With several cities it has a city select;
  * with one, the line saying what search covers.
  */
-export function SearchForm({ q, city, cities, id }: Props) {
+export function SearchForm({ q, city, cities, area, id }: Props) {
   const list = cities ?? [];
   const field = "rounded border border-field bg-panel px-3 py-2 text-ink";
   return (
     <Form id={id} action="/search" prefetch={false} role="search" className="space-y-2">
       <label htmlFor="q" className="block text-sm text-muted">
-        Describe the place you want, in plain words
+        {area ? `Search ${area.name}, in plain words` : "Describe the place you want, in plain words"}
       </label>
       <div className="flex flex-wrap gap-2">
         {/* Keyed by the page's words: after Back, the box says what the page searched for. */}
@@ -52,9 +53,10 @@ export function SearchForm({ q, city, cities, id }: Props) {
             </select>
           </>
         )}
+        {area && <input type="hidden" name="in" value={area.slug} />}
         <SearchButton />
       </div>
-      {list.length === 1 && <p className="text-sm text-muted">Search covers {list[0].coverage}.</p>}
+      {list.length === 1 && !area && <p className="text-sm text-muted">Search covers {list[0].coverage}.</p>}
     </Form>
   );
 }
