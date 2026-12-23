@@ -1,5 +1,7 @@
 import attributesJson from "../../../config/attributes.json";
 
+import { clock } from "@/lib/hours";
+
 import { normalize } from "./normalize";
 
 /** The features a place can have, by key, in config/attributes.json's order. */
@@ -41,4 +43,12 @@ export function featureName(feature: string): string {
 /** Several of them in one phrase: "takeout, vegan options, and wifi". */
 export function featureNames(features: string[]): string {
   return LIST.format(features.map(featureName));
+}
+
+/** What the filters on keep, in words: "listed as open at 11:30 PM with vegan options and wifi"; "" with
+ *  none on. With the time, not "now": the words are still on the page when the time has passed. */
+export function listedAs(features: string[], openAt: number | null): string {
+  if (features.length === 0 && openAt === null) return "";
+  const open = openAt === null ? "" : ` as open at ${clock(openAt)}`;
+  return `listed${open}${features.length > 0 ? ` with ${featureNames(features)}` : ""}`;
 }

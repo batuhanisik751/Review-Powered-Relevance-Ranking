@@ -1,3 +1,4 @@
+import { OpenLabel } from "@/components/place/OpenLabel";
 import { RatingSummaryLine } from "@/components/place/Stars";
 import { SaveButtons } from "@/components/saved/SaveButtons";
 import { SiteLink } from "@/components/site/SiteLink";
@@ -26,8 +27,8 @@ type Props = {
   rating?: RatingSummary | null; // visitors' ratings (decision F.25); null or left out when unread
 };
 
-/** One result: its rank, picture tile, name (a link to its page), what it is, where, its
- *  visitors' rating, its relevance, a link to Google Maps, the save buttons, and why it matched. */
+/** One result: its rank, picture tile, name (a link to its page), what it is, where, whether
+ *  it is open, its visitors' rating, its relevance, a link to Google Maps, the save buttons, and why it matched. */
 export function ResultCard({ result, rank, asked, q, scoring, rating = null }: Props) {
   const where = [result.address, result.distanceKm === undefined ? "" : `${formatDistance(result.distanceKm)} away`]
     .filter(Boolean)
@@ -55,6 +56,7 @@ export function ResultCard({ result, rank, asked, q, scoring, rating = null }: P
             {where && <p>{where}</p>}
           </div>
         )}
+        <OpenLabel hours={result.hours} />
         <RatingSummaryLine summary={rating} />
         <Relevance result={result} scoring={scoring} />
         <div className="flex flex-wrap items-center gap-2">

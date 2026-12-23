@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { OpenLabel } from "@/components/place/OpenLabel";
 import { RatingSummaryLine } from "@/components/place/Stars";
 import { Announce } from "@/components/site/Announcer";
 import { SiteLink } from "@/components/site/SiteLink";
@@ -109,6 +110,7 @@ export function SharedListView({ state, added, retrying, onAddAll, onRetry }: Vi
         {places.map((p) => (
           <li key={p.key}>
             <PlaceRow place={p} buttons={<SaveButtons place={placeCard(p)} />}>
+              <OpenLabel hours={p.hours} />
               <RatingSummaryLine summary={p.visitorRating} />
             </PlaceRow>
           </li>

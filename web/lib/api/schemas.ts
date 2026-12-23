@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { quarterOf } from "@/lib/hours";
 import type { SearchMode, SearchRequest, WeightOverrides } from "@/lib/search/types";
 
 import { ApiError } from "./errors";
@@ -14,7 +15,7 @@ export const MAX_BODY_BYTES = 4096;
 const LOCATION_PARAMS = ["lat", "lon", "radius_km"];
 /** Other spellings of a location, in any case: refused in a URL like the fields above. */
 const LOCATION_LIKE = new Set([...LOCATION_PARAMS, "lng", "long", "latitude", "longitude", "radius"]);
-const SEARCH_PARAMS = ["q", "city", "has", "limit", "offset"];
+const SEARCH_PARAMS = ["q", "city", "has", "open", "limit", "offset"];
 const EVAL_PARAMS = ["mode", "weights", "indexVersion"];
 const MAX_NAME_SHOWN = 40;
 
@@ -49,6 +50,7 @@ const number = (name: string) => z.number({ error: `${name} must be a number` })
 // A sign is allowed, so "-1" reaches search()'s range check and its message ("from 1 to 50").
 const wholeText = (name: string) =>
   z.string().regex(/^-?\d+$/, `${name} must be a whole number`).transform(Number);
+const openNow = z.literal("now", { error: 'open takes only "now"' });
 const weightsObject = z.record(z.string(), z.unknown(), { error: "weights must be a JSON object" });
 const weightsText = z
   .string()
@@ -66,6 +68,7 @@ const queryFields = {
   q: queryText,
   city: text("city").optional(),
   has: text("has").transform((s) => s.split(",").map((f) => f.trim()).filter(Boolean)).optional(),
+  open: openNow.optional(),
   limit: wholeText("limit").optional(),
   offset: wholeText("offset").optional(),
 };
@@ -81,6 +84,7 @@ const bodyFields = {
   q: queryText,
   city: optional(text("city")),
   has: optional(z.array(text("each feature in has"), { error: "has must be a list of features" })),
+  open: optional(openNow),
   lat: optional(number("lat")),
   lon: optional(number("lon")),
   radius_km: optional(number("radius_km")),
@@ -98,6 +102,7 @@ type Parsed = {
   q: string;
   city?: string;
   has?: string[];
+  open?: "now";
   lat?: number;
   lon?: number;
   radius_km?: number;
@@ -112,6 +117,7 @@ function toRequest(p: Parsed): SearchRequest {
   const req: SearchRequest = { q: p.q };
   if (p.city !== undefined) req.city = p.city;
   if (p.has !== undefined) req.has = p.has; // search() checks the features
+  if (p.open !== undefined) req.openAt = quarterOf(new Date());
   if (p.lat !== undefined) req.lat = p.lat;
   if (p.lon !== undefined) req.lon = p.lon;
   if (p.radius_km !== undefined) req.radiusKm = p.radius_km;

@@ -28,16 +28,16 @@ afterAll(async () => {
 const NORTH_END = { lat: 42.3645, lon: -71.0555 };
 const CAMBRIDGE = { lat: 42.3736, lon: -71.1189 };
 
-type Row = { name: string; categories?: string[]; lat?: number; lon?: number; text?: string };
+type Row = { name: string; categories?: string[]; lat?: number; lon?: number; text?: string; open?: string };
 
 /** Adds places to the live version, inside the test's own transaction. */
 async function add(db: Pool, rows: Row[], at = NORTH_END): Promise<void> {
   const live = (await db.query("select id from index_version where status = 'live'")).rows[0].id;
   for (const [i, r] of rows.entries()) {
     const { rows: made } = await db.query(
-      `insert into place (index_version, source_id, source_place_id, key, name, categories, address, lat, lon, data_as_of)
-       values ($1, 'overture', $2, $3, $4, $5, $6, $7, $8, '2026-12-01') returning id`,
-      [live, `t${i}`, `overture:t${i}`, r.name, r.categories ?? ["restaurant"], `${i} Test St`, r.lat ?? at.lat, r.lon ?? at.lon],
+      `insert into place (index_version, source_id, source_place_id, key, name, categories, address, lat, lon, data_as_of, opening_hours, open_minutes)
+       values ($1, 'overture', $2, $3, $4, $5, $6, $7, $8, '2026-12-01', $9::text, $9::int4multirange) returning id`,
+      [live, `t${i}`, `overture:t${i}`, r.name, r.categories ?? ["restaurant"], `${i} Test St`, r.lat ?? at.lat, r.lon ?? at.lon, r.open],
     );
     if (r.text) {
       await db.query(
@@ -150,6 +150,19 @@ describe("a neighborhood's lists", () => {
       }
       expect(new Set(keys).size).toBe(n);
       expect(await loadAreaList("cambridge", "bars", 3, { db })).toEqual({ kind: "missing" });
+    });
+  });
+
+  it("have each place's hours, and so does the page's start (decision F.35)", async () => {
+    await inDb(async (db) => {
+      const text = "Words.";
+      await add(db, [{ name: "A", open: "{[480,900)}", text }, { name: "B", open: "{}", text }, { name: "C", text }]);
+      const list = await loadAreaList("north-end", "restaurants", 1, { db });
+      if (list.kind !== "list") throw new Error(list.kind);
+      expect(list.places.map((p) => p.hours)).toEqual([[[480, 900]], [], null]);
+      const area = await loadArea("north-end", { db });
+      if (area.kind !== "area") throw new Error(area.kind);
+      expect(area.start.map((p) => p.hours)).toEqual([[[480, 900]], [], null]);
     });
   });
 

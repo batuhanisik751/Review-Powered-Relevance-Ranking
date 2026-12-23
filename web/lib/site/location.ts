@@ -7,7 +7,8 @@ import type { ErrorCode } from "@/lib/api/errors";
 import { searchWithLocation } from "./client";
 import { LOCATION_OFF, LOCATION_OFF_AREA, RESTING } from "./copy";
 import type { SiteSearch } from "./data";
-import { onlyPlacesWith } from "./format";
+import { onlyPlaces } from "./format";
+import type { FiltersOn } from "./search-path";
 
 /** How long to wait for a position, the browser's permission prompt included. */
 export const LOCATION_TIMEOUT_MS = 10_000;
@@ -75,7 +76,8 @@ export function locationReducer(state: LocationState, event: LocationEvent): Loc
       if (state.kind !== "done" || !state.loadingMore) return state;
       const seen = new Set(state.res.results.map((r) => r.key));
       const results = [...state.res.results, ...event.res.results.filter((r) => !seen.has(r.key))];
-      return { kind: "done", res: { ...event.res, results } };
+      // The list is still one for the time it was first asked for (decision F.36).
+      return { kind: "done", res: { ...event.res, results, openAt: state.res.openAt } };
     }
     case "error": {
       const message = errorMessage(event.code, event.message);
@@ -101,9 +103,8 @@ export function locationStatus(state: LocationState, area: string | null): strin
     case "done": {
       if (state.loadingMore) return "Loading more results…";
       if (state.filtering) return "Searching near you…";
-      const { notice, filters } = state.res;
-      const only = onlyPlacesWith(filters);
-      return state.filterError ?? notice?.message ?? `These results now use your location${only && `, ${only}`}.`;
+      const only = onlyPlaces(state.res);
+      return state.filterError ?? state.res.notice?.message ?? `These results now use your location${only && `, ${only}`}.`;
     }
     case "denied":
     case "unavailable":
@@ -143,7 +144,7 @@ type Dispatch = (e: LocationEvent) => void;
  * worked, for "More results" and the filters, or null.
  */
 export async function searchNearMe(
-  req: { q: string; city?: string; has?: string[] },
+  req: { q: string; city?: string } & Partial<FiltersOn>,
   dispatch: Dispatch,
   deps: Deps = { geolocation: globalThis.navigator?.geolocation },
 ): Promise<Coords | null> {
@@ -162,7 +163,7 @@ export async function searchNearMe(
 /** Another search from the same position: the next page, or other filters (dispatch "more" or
  *  "filter" first). */
 export async function searchAgain(
-  req: { q: string; city?: string; has: string[]; offset?: number },
+  req: { q: string; city?: string; offset?: number } & FiltersOn,
   where: Coords,
   dispatch: Dispatch,
 ): Promise<void> {

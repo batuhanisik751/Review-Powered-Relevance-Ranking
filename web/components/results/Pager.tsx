@@ -1,11 +1,11 @@
 import { SiteLink } from "@/components/site/SiteLink";
-import { searchPath } from "@/lib/site/search-path";
+import { type FiltersOn, searchPath } from "@/lib/site/search-path";
 
-type Props = { q: string; city?: string; has?: string[]; page: number; pages: number };
+type Props = { q: string; city?: string; page: number; pages: number } & Partial<FiltersOn>;
 
 /** The search results' pages. */
-export function Pager({ q, city, has, page, pages }: Props) {
-  return <PageLinks page={page} pages={pages} pageHref={(n) => searchPath({ q, city, has, page: n })} />;
+export function Pager({ q, city, has, open, page, pages }: Props) {
+  return <PageLinks page={page} pages={pages} pageHref={(n) => searchPath({ q, city, has, open, page: n })} />;
 }
 
 /** Plain links to each page, so paging works without JavaScript. */

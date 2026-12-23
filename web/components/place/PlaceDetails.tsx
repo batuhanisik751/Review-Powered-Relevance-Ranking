@@ -12,6 +12,7 @@ import { osmPinUrl } from "@/lib/site/map";
 import { placeCard } from "@/lib/site/saved";
 
 import { GoodToKnow } from "./GoodToKnow";
+import { Hours } from "./Hours";
 import { RateThisPlace } from "./RateThisPlace";
 import { RatingSummaryLine } from "./Stars";
 
@@ -77,6 +78,9 @@ export function PlaceDetails({ place, rating = null }: { place: PlaceView; ratin
           the map; on wide screens the grid still shows the map on the right. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
+          <Section id="hours" title="Hours">
+            <Hours hours={place.hours} written={place.openingHours} />
+          </Section>
           <RateThisPlace placeKey={place.key} name={place.name} />
           {(website || tel) && (
             <Section id="contact" title="Contact">

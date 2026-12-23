@@ -22,6 +22,7 @@ const PLACE: ListedPlace = {
   name: "Sorelle",
   categories: ["cafe"],
   address: "100 City Sq",
+  hours: [[0, 10080]],
   visitorRating: { count: 4, average: 4.5 },
 };
 
@@ -104,6 +105,7 @@ describe("SharedListView", () => {
     const out = view();
     expect(text(out)).toContain("1 place to try");
     expect(out).toContain('href="/place/osm:node/1"');
+    expect(text(out)).toContain("Hours are on this place's page"); // the open or closed line (decision F.35)
     expect(text(out)).toContain("4.5 out of 5 from 4 ratings by bostonbites visitors");
     expect(out).toContain('aria-label="Been: Sorelle"');
     expect(out).toMatch(/<button[^>]*>Add all to Want to try<\/button>/);

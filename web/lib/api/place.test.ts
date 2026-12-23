@@ -48,6 +48,18 @@ async function getPath(encoded: string) {
   return { status: res.status, cache: res.headers.get("cache-control"), location: res.headers.get("location"), body };
 }
 
+describe("place answer's hours (decision F.35)", () => {
+  it("are the week it is open and the text they come from, each null when there is none", async () => {
+    const hours = async (key: string) => {
+      const { body } = await getPath(key);
+      return [body.hours, body.openingHours];
+    };
+    expect(await hours("overture:seed-burger")).toEqual([[[0, 10080]], "24/7"]);
+    expect(await hours("overture:seed-noodles")).toEqual([null, '"temporarily closed"']);
+    expect(await hours("overture:seed-repair")).toEqual([null, null]);
+  });
+});
+
 describe("place answer's visitor rating", () => {
   it("a ratings read that fails leaves the place answer whole, with visitorRating null", async () => {
     // Review finding: one failed read (or a deploy before migration 0008) made every place a 500.

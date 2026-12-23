@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 
+import { QUARTER } from "../hours";
 import { DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
 import { provedBy } from "./features";
 import { boxAround, intersectBoxes, radiusBox, widenedBox, type Box } from "./geo";
@@ -8,6 +9,9 @@ import type { Candidate, LatLon, ParsedQuery, Weights } from "./types";
 
 /** A radius search: only places within radiusKm of point are wanted. */
 export type Near = { point: LatLon; radiusKm: number };
+/** What a place's data must say for it to be found at all: every feature in `has` (decision F.30), and
+ *  that it is open for the whole quarter hour that starts at `openAt`, a minute of the week (F.36). */
+export type Filters = { has?: string[]; openAt?: number };
 
 // First-stage retrieval: full-text and vector candidates, each with the place's best
 // chunk. Both take the index version from the caller (one liveVersion() per search), so
@@ -68,19 +72,22 @@ function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
 }
 
 /**
- * The part of a query's WHERE that keeps the places with every feature in `has` (decision F.30),
- * and its parameters, numbered from `first`. It belongs in the candidate queries, not after them:
- * a place with the feature must not be lost for ranking below a hundred without it. jsonb
- * containment is something Postgres can estimate, so it reads the few places kept instead of
- * walking the vector index past all the others.
+ * The part of a query's WHERE that keeps the places the filters allow, and its parameters, numbered
+ * from `first`. It belongs in the candidate queries, not after them: a place with the feature must
+ * not be lost for ranking below a hundred without it. jsonb containment is something Postgres can
+ * estimate, so it reads the few places kept instead of walking the vector index past all the others.
  */
-function havingAll(has: string[], first: number): { where: string; params: string[][] } {
+function keeping({ has = [], openAt }: Filters, first: number): { where: string; params: (string[] | string)[] } {
   // A place has a feature when its value is true, or "yes" as OSM's wheelchair tag says it.
-  const params = has.map((feature) =>
+  const params: (string[] | string)[] = has.map((feature) =>
     provedBy(feature).flatMap((key) => [JSON.stringify({ [key]: true }), JSON.stringify({ [key]: "yes" })]),
   );
-  const where = params.map((_, i) => `and p.attributes @> any($${first + i}::text[]::jsonb[])`).join(" ");
-  return { where, params };
+  const where = params.map((_, i) => `and p.attributes @> any($${first + i}::text[]::jsonb[])`);
+  if (openAt !== undefined) {
+    where.push(`and p.open_minutes @> $${first + params.length}::int4range`);
+    params.push(`[${openAt},${openAt + QUARTER})`);
+  }
+  return { where: where.join(" "), params };
 }
 
 /** The first MAX_KEYWORDS distinct non-stopword words of the text, for full-text search. */
@@ -101,12 +108,12 @@ export async function lexicalCandidates(
   k = DEFAULT_K,
   w: Pick<Weights, "freeRadiusKm" | "area"> = WEIGHTS,
   near?: Near,
-  has: string[] = [],
+  filters: Filters = {},
 ): Promise<Candidate[]> {
   const keywords = keywordText(pq.matchText);
   if (!keywords) return [];
   const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w, near);
-  const filter = havingAll(has, 8);
+  const filter = keeping(filters, 8);
   const { rows } = await db.query<Row>(
     `with q as (
        select replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery as query
@@ -160,10 +167,10 @@ export async function denseCandidates(
   k = DEFAULT_K,
   w: Pick<Weights, "freeRadiusKm" | "area" | "chunkAggregation"> = WEIGHTS,
   near?: Near,
-  has: string[] = [],
+  filters: Filters = {},
 ): Promise<Candidate[]> {
   const [minLon, minLat, maxLon, maxLat] = searchBox(pq, w, near);
-  const filter = havingAll(has, 9);
+  const filter = keeping(filters, 9);
   const vector = `[${Array.from(vec).join(",")}]`;
   const client = await db.connect();
   try {

@@ -1,5 +1,6 @@
 import { AreaMap } from "@/components/map/AreaMap";
 import { Evidence } from "@/components/results/Evidence";
+import { OpenLabel } from "@/components/place/OpenLabel";
 import { PlaceRow } from "@/components/saved/PlaceRow";
 import { SaveButtons } from "@/components/saved/SaveButtons";
 import { SearchForm } from "@/components/search/SearchForm";
@@ -51,9 +52,10 @@ export function AreaGuide({ area, state }: Props) {
             />
           </div>
           <ol className="grid gap-3 lg:grid-cols-2">
-            {state.start.map(({ place, snippet }, i) => (
+            {state.start.map(({ place, snippet, hours }, i) => (
               <li key={place.key} id={`start-${i + 1}`}>
                 <PlaceRow place={place} rank={i + 1} buttons={<SaveButtons place={place} />}>
+                  <OpenLabel hours={hours} />
                   <Evidence snippets={[snippet]} short />
                 </PlaceRow>
               </li>

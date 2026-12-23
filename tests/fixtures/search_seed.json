@@ -14,7 +14,8 @@
    "attributes": {
     "vegan": true
    },
-   "address": "10 Fixture Street"
+   "address": "10 Fixture Street",
+   "opening_hours": "24/7"
   },
   {
    "offset": "1 km E",
@@ -42,7 +43,8 @@
     "wifi": true,
     "outdoor_seating": true
    },
-   "address": "30 Fixture Street"
+   "address": "30 Fixture Street",
+   "opening_hours": "Mo-Fr 08:00-17:00; Sa 10:00-14:10; Su off"
   },
   {
    "offset": "2 km W",
@@ -57,7 +59,8 @@
    "attributes": {
     "takeout": true
    },
-   "address": "40 Fixture Street"
+   "address": "40 Fixture Street",
+   "opening_hours": "Mo-Su 17:00-02:00"
   },
   {
    "offset": "8 km S",
@@ -69,7 +72,8 @@
    "categories": [
     "noodles_restaurant"
    ],
-   "address": "50 Fixture Street"
+   "address": "50 Fixture Street",
+   "opening_hours": "\"temporarily closed\""
   },
   {
    "offset": "1.5 km N",
@@ -94,7 +98,8 @@
    ],
    "attributes": {
     "vegan": true
-   }
+   },
+   "opening_hours": "24/7"
   }
  ],
  "texts": [

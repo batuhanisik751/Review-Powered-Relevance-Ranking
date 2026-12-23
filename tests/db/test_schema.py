@@ -76,3 +76,31 @@ def test_place_rating_takes_1_to_5_stars_only(fresh_db_url, stars):
             conn.execute(insert, ("", [""], 3))
         with pytest.raises(psycopg.errors.CheckViolation):
             conn.execute(insert, ("osm:node/1", [], 3))
+
+
+def test_a_place_can_only_be_open_within_the_week_and_only_by_hours_it_lists(fresh_db_url):
+    with connect(fresh_db_url, autocommit=True) as conn:
+        migrate(conn)
+        conn.execute(
+            "insert into source (id, name, license, attribution, url) "
+            "values ('t', 'Test', 'none', 'none', 'https://example.org')"
+        )
+        version = conn.execute(
+            "insert into index_version (embed_model, dim) values ('m', 384) returning id"
+        ).fetchone()[0]
+
+        def insert(key, text, minutes):
+            conn.execute(
+                "insert into place (index_version, key, source_id, source_place_id, name, lat, "
+                "lon, data_as_of, opening_hours, open_minutes) values (%s, %s, 't', %s, 'Cafe', "
+                "42.36, -71.06, current_date, %s, %s::int4multirange)",
+                (version, key, key, text, minutes),
+            )
+
+        insert("t:1", "24/7", "{[0,10080)}")
+        insert("t:2", "off", "{}")
+        insert("t:3", "by appointment", None)
+        insert("t:4", None, None)
+        for text, minutes in (("x", "{[0,10081)}"), ("x", "{[-1,5)}"), (None, "{[0,5)}")):
+            with pytest.raises(psycopg.errors.CheckViolation):
+                insert("t:5", text, minutes)

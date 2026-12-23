@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 
 import { liveVersion } from "@/lib/db";
+import { type Week, weekFrom } from "@/lib/hours";
 import { encodeKeyPath, isPlaceKey, MAX_KEY_CHARS } from "@/lib/keys";
 import { attributionFor } from "@/lib/search/attribution";
 import { IndexNotReady } from "@/lib/search/errors";
@@ -27,6 +28,8 @@ export type PlaceView = {
   ratingCount: number | null;
   website: string | null;
   phone: string | null;
+  hours: Week | null; // when it is open, or null when that isn't known (decision F.35)
+  openingHours: string | null; // the hours as OpenStreetMap has them, understood or not
   dataAsOf: string; // the newest record date among the place's sources
   osm: string | null; // its OpenStreetMap record ("node/123"), if it has one (decision F.29)
   sources: { id: string; name: string; license: string; attribution: string; url: string }[];
@@ -96,7 +99,8 @@ export async function place(db: Pool, key: string): Promise<PlaceView | { redire
   if (found.merged) return { redirectTo: placePath(found.key) };
   const { rows } = await db.query(
     `select id, key, name, categories, address, city, region, country, lat, lon, attributes,
-            rating, rating_count, website, phone, data_as_of::text as data_as_of
+            rating, rating_count, website, phone, opening_hours, open_minutes::text as open_minutes,
+            data_as_of::text as data_as_of
      from place where id = $1`,
     [found.id],
   );
@@ -135,6 +139,8 @@ export async function place(db: Pool, key: string): Promise<PlaceView | { redire
     ratingCount: row.rating_count,
     website: row.website,
     phone: row.phone,
+    hours: weekFrom(row.open_minutes),
+    openingHours: row.opening_hours,
     dataAsOf: row.data_as_of,
     osm: osm.rows[0]?.source_place_id ?? null,
     sources: sources.rows,

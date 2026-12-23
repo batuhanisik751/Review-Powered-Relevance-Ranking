@@ -3,7 +3,7 @@
 import attributesJson from "../../../config/attributes.json";
 import sourcesJson from "../../../config/sources.json";
 
-import { featureName, featureNames, namedFeatures } from "@/lib/search/features";
+import { featureName, listedAs, namedFeatures } from "@/lib/search/features";
 import type { MissingStatus } from "@/lib/search/types";
 
 const NAMES: Record<string, string> = Object.fromEntries(
@@ -65,9 +65,11 @@ export function featureLabel(feature: string): string {
   return sentence(featureName(feature));
 }
 
-/** What the filters keep: "only places listed with vegan options and wifi"; "" with none on. */
-export function onlyPlacesWith(filters: string[] = []): string {
-  return filters.length > 0 ? `only places listed with ${featureNames(filters)}` : "";
+/** What an answer's filters kept: "only places listed with vegan options and wifi"; "" with none on.
+ *  An answer from an older deploy, after a rollback, may lack either field. */
+export function onlyPlaces({ filters = [], openAt = null }: { filters?: string[]; openAt?: number | null }): string {
+  const listed = listedAs(filters, openAt);
+  return listed && `only places ${listed}`;
 }
 
 // What the site calls each attribute when a place lacks it (decision F.28).

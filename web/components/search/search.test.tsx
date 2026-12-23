@@ -150,6 +150,7 @@ describe("long input", () => {
       lon: -71.06,
       attributes: [],
       missing: {},
+      hours: null,
       sources: ["osm"],
       voteToken: null,
     };

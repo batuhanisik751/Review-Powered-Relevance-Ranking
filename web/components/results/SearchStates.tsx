@@ -2,7 +2,7 @@ import { SiteLink } from "@/components/site/SiteLink";
 import type { ReactNode } from "react";
 
 import type { SearchState } from "@/lib/site/data";
-import { formatList } from "@/lib/site/format";
+import { formatList, onlyPlaces } from "@/lib/site/format";
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -37,7 +37,7 @@ export function SearchStates({ state }: { state: SearchState }) {
         </Panel>
       );
     case "notice": {
-      const { notice, supportedCities, filters = [] } = state.res; // an older answer has no filters
+      const { notice, supportedCities } = state.res;
       if (notice?.code === "city_not_covered") {
         return (
           <Panel title="Not covered yet">
@@ -50,7 +50,7 @@ export function SearchStates({ state }: { state: SearchState }) {
         return (
           <Panel title="No matches">
             <p>{notice.message}</p>
-            {filters.length === 0 && (
+            {!onlyPlaces(state.res) && (
               <p className="text-muted">Try fewer words, or name a dish or a kind of place.</p>
             )}
           </Panel>

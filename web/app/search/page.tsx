@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { io } from "next/cache";
 
 import { HintLines } from "@/components/results/HintLines";
 import { Pager } from "@/components/results/Pager";
@@ -10,6 +11,7 @@ import { Examples } from "@/components/search/Examples";
 import { FilterBar } from "@/components/search/FilterBar";
 import { SearchForm } from "@/components/search/SearchForm";
 import { UseMyLocation } from "@/components/search/UseMyLocation";
+import { holidayAt } from "@/lib/hours";
 import { askedAttributes, FEATURES } from "@/lib/search/features";
 import { cachedRatings } from "@/lib/site/cached";
 import { SITE_CITIES } from "@/lib/site/cities";
@@ -34,13 +36,18 @@ export async function generateMetadata({ searchParams }: PageProps<"/search">): 
 
 export default async function SearchPage({ searchParams }: PageProps<"/search">) {
   const params = await searchParams;
+  await io(); // what follows reads the clock, which Next allows only while answering a request
   const state = await loadSearch(params);
   const q = one(params.q) ?? "";
   const city = one(params.city);
-  const has = featuresFrom(one(params.has)).filter((f) => FEATURES.includes(f));
+  const filters = {
+    has: featuresFrom(one(params.has)).filter((f) => FEATURES.includes(f)),
+    open: one(params.open) === "now",
+  };
+  const holiday = holidayAt(new Date());
   // Names the search form for FilterBar's hidden field, and tells UseMyLocation a new search from
   // the same one: Next keeps the page's client state when only the address's parameters change.
-  const address = searchPath({ q, city, has, page: state.kind === "results" ? state.page : 1 });
+  const address = searchPath({ q, city, ...filters, page: state.kind === "results" ? state.page : 1 });
   const first = state.kind === "results" ? (state.page - 1) * PAGE_SIZE + 1 : 1;
   // Read beside the search, not with it: a new rating expires these at once (decision F.25),
   // while the search itself is kept for an hour.
@@ -50,7 +57,15 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       <h1 className="sr-only">{q.trim() ? `Search results for ${q.trim()}` : "Search"}</h1>
       <SearchForm q={q} city={city} cities={SITE_CITIES} id={address} />
       {state.kind === "results" ? (
-        <UseMyLocation q={q} city={city} has={has} address={address} area={state.res.parsed.area}>
+        <UseMyLocation
+          q={q}
+          city={city}
+          filters={filters}
+          openAt={state.res.openAt}
+          holiday={holiday}
+          address={address}
+          area={state.res.parsed.area}
+        >
           <div className="space-y-6">
             <StatusLine state={state} />
             <HintLines res={state.res} />
@@ -69,15 +84,22 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
                   </li>
                 ))}
               </ol>
-              <Pager q={q} city={city} has={has} page={state.page} pages={state.pages} />
+              <Pager q={q} city={city} {...filters} page={state.page} pages={state.pages} />
             </ResultsWithMap>
           </div>
         </UseMyLocation>
       ) : (
         <>
           {/* So a filter that left nothing can be taken off. */}
-          {has.length > 0 && (state.kind === "notice" || state.kind === "resting") && (
-            <FilterBar q={q} city={city} on={has} formId={address} />
+          {(filters.open || filters.has.length > 0) && (state.kind === "notice" || state.kind === "resting") && (
+            <FilterBar
+              q={q}
+              city={city}
+              on={filters}
+              formId={address}
+              openAt={state.kind === "notice" ? state.res.openAt : null}
+              holiday={holiday}
+            />
           )}
           <StatusLine state={state} />
           {state.kind === "notice" && <HintLines res={state.res} />}

@@ -1,12 +1,15 @@
-// The results page's address: /search?q=&city=&has=&page=. Filters (decision F.30) are one
-// comma-separated parameter, always sorted, so a search has one address.
+// The results page's address: /search?q=&city=&has=&open=now&page=. The features to filter by
+// (decision F.30) are one comma-separated parameter, always sorted, so a search has one address.
 
-export type SearchAddress = { q: string; city?: string; has?: string[]; page?: number };
+/** The filters on: features a place must have (decision F.30), and open now (F.36). */
+export type FiltersOn = { has: string[]; open: boolean };
+export type SearchAddress = { q: string; city?: string; page?: number } & Partial<FiltersOn>;
 
-export function searchPath({ q, city, has = [], page = 1 }: SearchAddress): string {
+export function searchPath({ q, city, has = [], open = false, page = 1 }: SearchAddress): string {
   const params = new URLSearchParams({ q });
   if (city) params.set("city", city);
   if (has.length > 0) params.set("has", [...has].sort().join(","));
+  if (open) params.set("open", "now");
   if (page > 1) params.set("page", String(page));
   return `/search?${params}`;
 }
