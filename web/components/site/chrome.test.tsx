@@ -48,6 +48,12 @@ describe("site chrome", () => {
     expect(html).toMatch(/<button[^>]*type="button"[^>]*>[\s\S]*Night mode[\s\S]*<\/button>/);
   });
 
+  it("header's order is the same for the Tab key as on the screen, where phones put the links last", () => {
+    const html = renderToStaticMarkup(<SiteHeader />);
+    expect(html.indexOf("<button")).toBeLessThan(html.indexOf("<nav"));
+    expect(html).not.toMatch(/class="[^"]*\border-(first|last|\d)/);
+  });
+
   it("night mode button says whether night mode is on, once the page knows", () => {
     const noop = () => {};
     const on = renderToStaticMarkup(<ThemeToggleView dark={true} onToggle={noop} />);

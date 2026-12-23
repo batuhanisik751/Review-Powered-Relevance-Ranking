@@ -100,7 +100,7 @@ They follow each refresh by themselves: which places are in a neighborhood is wo
 uv run engine areas build
 ```
 
-It takes about half a minute and only reads the database. Look at the diff before committing: a page whose outline is gone answers 404 from the next deploy.
+It takes about half a minute and only reads the database. Look at the diff before committing: a page whose outline is gone answers 404 from the next deploy. If an area gained or lost its page, some tests fail until they are told: `web/lib/site/areas.test.ts` counts 25 neighborhoods and 17 towns, `web/components/area/area.test.tsx` counts their 42 links, and `web/components/area/AreaLinks.tsx` names the ten on the home page.
 
 ### When it fails
 

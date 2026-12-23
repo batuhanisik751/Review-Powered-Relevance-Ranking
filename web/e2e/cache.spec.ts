@@ -14,7 +14,7 @@ import { deployedTarget } from "./deployed";
 
 test.skip(!!deployedTarget(), "local only: Vercel reports its cache in x-vercel-cache");
 
-for (const path of ["/", "/about", "/how-it-works", "/saved", "/list", "/neighborhoods"]) {
+for (const path of ["/", "/about", "/how-it-works", "/saved", "/list", "/neighborhoods", "/robots.txt"]) {
   test(`${path} comes from the build`, async ({ request }) => {
     const res = await request.get(path);
     expect(res.status()).toBe(200);

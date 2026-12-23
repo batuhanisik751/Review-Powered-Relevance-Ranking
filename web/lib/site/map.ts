@@ -27,7 +27,7 @@ export const MAP_WORKER_PATH = "/maplibre-gl-worker.mjs";
 export const RESULTS_MAP_ALT = "The same places are in the list.";
 export const PLACE_MAP_ALT = "The link below the map opens this spot on OpenStreetMap.";
 /** A neighborhood's map has a dot for each place its lists hold. */
-export const AREA_MAP_ALT = "The same places are in the lists on this page.";
+export const AREA_MAP_ALT = "The same places are in the lists linked below.";
 /** Half the side of the box drawn around a single point, in degrees (about 450 m). */
 export const ONE_POINT_PAD_DEG = 0.004;
 

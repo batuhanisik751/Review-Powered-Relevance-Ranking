@@ -138,6 +138,11 @@ export function areaSearchPath(slug: string): string {
   return `${areaPath(slug)}/find`;
 }
 
+/** What a page of a town the data covers only in part says beside its number of places. */
+export function partialNote(area: AreaPage): string | null {
+  return area.partial ? `The site covers only part of ${area.name}, so some of its places may be missing.` : null;
+}
+
 /** "the North End", "Back Bay": the name inside a sentence. */
 export function inSentence({ name }: Pick<AreaPage, "name">): string {
   return /(^Seaport| End| District)$/.test(name) ? `the ${name}` : name;

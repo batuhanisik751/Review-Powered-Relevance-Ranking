@@ -62,7 +62,7 @@ export function PlaceDetails({ place, rating = null }: { place: PlaceView; ratin
           {place.address && <p className="break-words">{place.address}</p>}
           {area && (
             <p className="text-sm text-muted">
-              {area.kind === "town" ? "Town" : "Neighborhood"}: <SiteLink href={areaPath(area.slug)}>{area.name}</SiteLink>
+              {area.kind === "town" ? "City or town" : "Neighborhood"}: <SiteLink href={areaPath(area.slug)}>{area.name}</SiteLink>
             </p>
           )}
           <RatingSummaryLine summary={rating} large />

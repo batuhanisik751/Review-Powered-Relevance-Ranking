@@ -31,7 +31,8 @@ export const KIND_SEARCHES: { kind: Kind; label: string; q: string }[] = [
   { kind: "pizza", label: "Pizza", q: "pizza" },
 ];
 
-// The categories that name a kind, from the live index's most common ones (2026-12-17).
+// The categories that name a kind, from the live index's most common ones (2026-12-17; the rarer
+// bars and sweet shops 2026-12-22, when the neighborhood lists showed them among restaurants).
 // Anything else (restaurant, casual_eatery, a cuisine) leaves the place a restaurant.
 const BY_CATEGORY: Record<string, Kind> = {
   pizza_restaurant: "pizza",
@@ -47,10 +48,17 @@ const BY_CATEGORY: Record<string, Kind> = {
   donut: "bakery",
   donut_shop: "bakery",
   bagel_shop: "bakery",
+  cupcake_shop: "bakery",
+  pastry: "bakery",
   ice_cream_shop: "dessert",
   ice_cream: "dessert",
   dessert_shop: "dessert",
   frozen_yogurt_shop: "dessert",
+  gelato_shop: "dessert",
+  chocolatier: "dessert",
+  chocolate: "dessert",
+  candy_store: "dessert",
+  confectionery: "dessert",
   bar: "bar",
   pub: "bar",
   irish_pub: "bar",
@@ -58,6 +66,10 @@ const BY_CATEGORY: Record<string, Kind> = {
   wine_bar: "bar",
   sports_bar: "bar",
   brewery: "bar",
+  beer_garden: "bar",
+  winery: "bar",
+  distillery: "bar",
+  cidery: "bar",
   lounge: "bar",
   gastropub: "bar",
   fast_food: "fastfood",

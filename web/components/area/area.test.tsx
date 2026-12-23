@@ -6,7 +6,7 @@ vi.mock("next/form", () => ({ default: (p: Record<string, unknown>) => <form {..
 
 import { PlaceDetails } from "@/components/place/PlaceDetails";
 import type { AreaState } from "@/lib/site/area-data";
-import { areaBySlug, listTitle } from "@/lib/site/areas";
+import { areaBySlug, AREAS, listTitle } from "@/lib/site/areas";
 
 import { AreaGuide } from "./AreaGuide";
 import { AreaIndex } from "./AreaIndex";
@@ -116,6 +116,13 @@ describe("a neighborhood's list", () => {
     expect(out).toContain('href="/neighborhoods/north-end"');
   });
 
+  it("of a town the site covers in part says so, for visitors who land here first", () => {
+    const out = (slug: string) => text(html(<AreaListing area={areaBySlug(slug)!} list="bakeries" state={state} />));
+    expect(out("newton")).toContain("The site covers only part of Newton, so some of its places may be missing.");
+    expect(out("brookline")).not.toContain("covers only part");
+    expect(out("north-end")).not.toContain("covers only part");
+  });
+
   it("shows the travel guide's words with their credit and the warning", () => {
     const guide = { ...state, page: 1, pages: 1, total: 1, places: [{ place: card(1), snippet: snippet(1) }] };
     const out = html(<AreaListing area={NORTH_END} list="travel-guide" state={guide} />);
@@ -144,6 +151,13 @@ describe("the list of neighborhoods and towns", () => {
     expect(links.slice(25, 27)).toEqual(["belmont", "braintree"]);
     expect(text(out)).toMatch(/North End 178 places/);
     expect(text(out)).toMatch(/Bay Village 1 place(?!s)/);
+  });
+
+  it("says that the numbers of most cities and towns leave places out", () => {
+    const out = text(html(<AreaIndex counts={{}} />));
+    expect(out).toMatch(/Cities and towns around Boston The site covers only part of most of these/);
+    const towns = AREAS.filter((a) => a.kind === "town");
+    expect(towns.filter((a) => a.partial).length).toBeGreaterThan(towns.length / 2);
   });
 
   it("has them without numbers while the database rests", () => {
@@ -181,7 +195,7 @@ describe("a place's page", () => {
     const inside = html(<PlaceDetails place={{ ...place, lat: 42.3645, lon: -71.0555 }} />);
     expect(inside).toContain('href="/neighborhoods/north-end"');
     expect(text(inside)).toMatch(/Neighborhood: North End/);
-    expect(text(html(<PlaceDetails place={{ ...place, lat: 42.3736, lon: -71.1189 }} />))).toMatch(/Town: Cambridge/);
+    expect(text(html(<PlaceDetails place={{ ...place, lat: 42.3736, lon: -71.1189 }} />))).toMatch(/City or town: Cambridge/);
   });
 
   it("has no such line for a place outside them all", () => {

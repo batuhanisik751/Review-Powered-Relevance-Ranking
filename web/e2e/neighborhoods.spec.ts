@@ -45,9 +45,10 @@ test("a neighborhood's search box searches in it", async ({ page }) => {
   await expect(page).toHaveURL(/\/neighborhoods\/charlestown$/);
 });
 
-/** How many of the map's pixels are this color, as the visitor sees it. */
+/** How many of the map's own pixels are this color: the numbered pins, elements on top of it in the
+ *  same colors, are hidden first. */
 async function pixelsOf(page: Page, cssColor: string): Promise<number> {
-  const shot = await page.locator(".maplibregl-canvas").filter({ visible: true }).screenshot();
+  const shot = await page.locator(".maplibregl-canvas").filter({ visible: true }).screenshot({ style: ".maplibregl-marker { visibility: hidden }" });
   return page.evaluate(
     async ([png, name]) => {
       const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim();

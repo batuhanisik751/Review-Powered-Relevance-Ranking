@@ -5,7 +5,7 @@ import { SaveButtons } from "@/components/saved/SaveButtons";
 import { SiteLink } from "@/components/site/SiteLink";
 
 import { AREA_PAGE_SIZE, type AreaListState } from "@/lib/site/area-data";
-import { type AreaPage, areaPath, listTitle } from "@/lib/site/areas";
+import { type AreaPage, areaPath, listTitle, partialNote } from "@/lib/site/areas";
 import { placeCount } from "@/lib/site/format";
 
 import { GuideNote } from "./GuideNote";
@@ -22,7 +22,10 @@ export function AreaListing({ area, list, state }: Props) {
           <SiteLink href={areaPath(area.slug)}>Back to {area.name}</SiteLink>
         </p>
         <h1 className="text-3xl leading-tight sm:text-4xl">{listTitle(area, list)}</h1>
-        <p className="text-muted">{state.pages > 1 ? `${count} Page ${state.page} of ${state.pages}.` : count}</p>
+        <p className="text-muted">
+          {state.pages > 1 ? `${count} Page ${state.page} of ${state.pages}.` : count}
+          {area.partial && ` ${partialNote(area)}`}
+        </p>
         {list === "travel-guide" && <GuideNote lead="The words on each place are from Wikivoyage, the free travel guide." />}
       </div>
       <ol start={(state.page - 1) * AREA_PAGE_SIZE + 1} className="grid gap-3 lg:grid-cols-2">

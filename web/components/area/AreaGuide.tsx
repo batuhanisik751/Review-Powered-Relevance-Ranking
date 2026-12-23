@@ -6,7 +6,7 @@ import { SearchForm } from "@/components/search/SearchForm";
 import { SiteLink } from "@/components/site/SiteLink";
 
 import type { AreaState } from "@/lib/site/area-data";
-import { type AreaPage, areaPath, inSentence } from "@/lib/site/areas";
+import { type AreaPage, areaPath, inSentence, partialNote } from "@/lib/site/areas";
 import { placeCount } from "@/lib/site/format";
 import { KINDS, kindOf } from "@/lib/site/kind";
 
@@ -33,7 +33,7 @@ export function AreaGuide({ area, state }: Props) {
             {state.total > 0
               ? `${placeCount(state.total)} to eat and drink ${where}.`
               : "The site has no places here right now."}
-            {area.partial && ` The site covers only part of ${name}, so some of its places may be missing.`}
+            {area.partial && ` ${partialNote(area)}`}
           </p>
         </div>
         <SearchForm cities={null} area={{ slug, name: inSentence(area) }} />
