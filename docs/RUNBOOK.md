@@ -92,6 +92,16 @@ gh workflow run refresh.yml --ref main
 
 Two workflow runs never overlap: a second one waits for the first (the workflow's concurrency group). A refresh from the Mac (`make refresh-remote`) isn't in that group, and the database lock only keeps two builds, or two switches, from running at the same moment, not a whole refresh. So a Mac run during a workflow run can drop the workflow's new version or switch to it before its gate. Check that no Refresh run is in progress first: `gh run list --workflow refresh.yml --limit 1`. A second run on the same day replaces the CSV in that day's `data-<date>` release.
 
+### The neighborhood pages
+
+They follow each refresh by themselves: which places are in a neighborhood is worked out from the live index when a page is made (decision F.33). The outlines are a file in the repository, `config/areas.json`, which a refresh doesn't touch. Rebuild it when OpenStreetMap's borders have changed, or when a neighborhood or town should gain or lose its page (one needs 10 live places): with the extract in `data/cache/` (`engine fetch` puts it there) and `DATABASE_URL` pointing at a live index, run
+
+```bash
+uv run engine areas build
+```
+
+It takes about half a minute and only reads the database. Look at the diff before committing: a page whose outline is gone answers 404 from the next deploy.
+
 ### When it fails
 
 GitHub emails a failed scheduled run to the person who first committed the workflow, or who last re-enabled it, and only if that person has email notifications for GitHub Actions turned on in their GitHub notification settings; failed runs only is enough (https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs, read 2026-12-10). So a failed run also opens an issue, "Refresh failed (YYYY-MM-DD)", which mentions the repository's owner and links the run (`.github/scripts/open-failure-issue.sh`); GitHub notifies a mention whatever the Actions email setting. A second failure on the same day adds no second issue. Close it once the refresh has run.

@@ -82,7 +82,7 @@ export default function About() {
           </Source>
           <Source name="OpenStreetMap">
             <p>
-              Tags such as vegan, wifi, outdoor seating and cuisine. Data{" "}
+              Tags such as vegan, wifi, outdoor seating and cuisine, and the outlines of neighborhoods and towns. Data{" "}
               <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>, available under the{" "}
               <a href={LICENSES.odbl}>Open Database License (ODbL)</a>.
             </p>
