@@ -4,9 +4,12 @@ Only the simple form is read: weekdays, times, off, 24/7. Anything else (a comme
 an end left open) makes the whole text unknown, never a guess. The rules are the format's own,
 https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification (read 2026-12-22): a rule
 after ";" replaces the days it names, one after "," adds to them, a day no rule names is
-closed, and a rule without weekdays is for every day. One thing is read as people write it,
-not by the letter: a night that runs past midnight keeps its last hours when a later rule
-names the next day.
+closed, and a rule without weekdays is for every day. Where the letter and what people plainly
+mean part, it isn't followed: a night that runs past midnight keeps its last hours when a later
+rule names the next day; and unknown are a day whose hours a later rule replaces with others
+that don't overlap them (a lunch and a dinner split by ";"), a night that ends past 4 in the
+morning (each one in the data looks like an end missing its PM), and days off with no hours for
+the others.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ import re
 
 DAY = 24 * 60
 WEEK = 7 * DAY  # minutes, from Monday 00:00
+LATEST = DAY + 4 * 60  # the latest end of a night that is believed
 MAX_CHARS = 255  # an OpenStreetMap value's limit
 
 DAYS = ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
@@ -62,10 +66,15 @@ def _times(text: str) -> Ranges | None:
             return None
         if end < start:
             end += DAY
-        if end - start > DAY:
+        if end > LATEST or end - start > DAY:
             return None
         ranges.append((start, end))
     return ranges
+
+
+def _apart(new: Ranges, old: Ranges) -> bool:
+    """Whether both have hours and none of them overlap."""
+    return bool(new and old) and not any(a < d and c < b for a, b in new for c, d in old)
 
 
 def _merged(ranges: Ranges) -> Ranges:
@@ -85,6 +94,7 @@ def open_minutes(text: str) -> Ranges | None:
         return None
     text = text.strip().rstrip(";")
     week: list[Ranges] = [[] for _ in DAYS]
+    named: set[int] = set()
     at, adding = 0, False
     while True:
         rule = _RULE.match(text, at)
@@ -95,10 +105,15 @@ def open_minutes(text: str) -> Ranges | None:
         if days is None or times is None:
             return None
         for day in days:
+            if not adding and _apart(times, week[day]):
+                return None
             week[day] = week[day] + times if adding and not rule["closed"] else times
+        named |= days
         if not rule["next"]:
             break
         at, adding = rule.end(), rule["next"] == ","
+    if not any(week) and len(named) < len(DAYS):
+        return None
     ranges = []
     for day, times in enumerate(week):
         for start, end in times:

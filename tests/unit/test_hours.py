@@ -16,7 +16,7 @@ def at(day, start, end):
     return (day + minutes(start), day + minutes(end))
 
 
-# Every text but the ones marked is a real opening_hours value from the 2026-12-10 extract.
+# Texts as people write them on OpenStreetMap, most of them shortened.
 @pytest.mark.parametrize(
     ("text", "week"),
     [
@@ -31,7 +31,7 @@ def at(day, start, end):
         ("Mo: 08:00-09:00;", [at(MO, "08:00", "09:00")]),
         # A later rule replaces the days it names...
         ("Mo-Su 11:00-22:00; Tu off", [at(d, "11:00", "22:00") for d in ALL if d != TU]),
-        ("Mo-Tu 09:00-12:00; Tu 15:00-18:00", [at(MO, "09:00", "12:00"), at(TU, "15:00", "18:00")]),
+        ("Mo-Tu 09:00-12:00; Tu 10:00-18:00", [at(MO, "09:00", "12:00"), at(TU, "10:00", "18:00")]),
         ("Mo-Tu 09:00-12:00; Tu closed", [at(MO, "09:00", "12:00")]),
         # ...and after a comma it adds to them.
         (
@@ -45,6 +45,7 @@ def at(day, start, end):
         ("Mo-Su 00:00-24:00", [(0, WEEK)]),
         ("24/7; PH off", [(0, WEEK)]),
         ("off", []),
+        ("Mo-Fr closed; Sa-Su closed", []),
         # An end with "or later": the end it gives.
         ("Mo 17:00-22:00+", [at(MO, "17:00", "22:00")]),
         # Public holidays are left to the site.
@@ -59,6 +60,11 @@ def test_reads_the_week(text, week):
 
 def test_a_day_range_can_run_past_sunday():
     assert open_minutes("Sa-Mo 10:00-12:00") == [at(d, "10:00", "12:00") for d in (MO, SA, SU)]
+
+
+def test_the_latest_night_it_believes_ends_at_four():
+    for text in ("Fr 08:00-04:00", "Fr 08:00-28:00"):
+        assert open_minutes(text) == [(FR + 480, SA + 240)]
 
 
 @pytest.mark.parametrize("text", ["Fr 20:00-02:00", "Fr 20:00-26:00"])
@@ -98,6 +104,18 @@ def test_a_later_rule_for_the_next_day_leaves_the_late_night_alone():
         'Mo-Su 08:00-11:00 "breakfast"; Mo-Su 11:30-23:00',
         'Mo-Su 17:00-22:00 "Dinner" || Sa,Su 10:00-15:00 "Brunch"',
         "Mo-Tu 16:00-23:00; We-Th 11:00-23:00; Fr-Sa 01:00+, Su 11:00-23:00",
+        # Two halves of a day split by ";": by the letter the first is lost, plainly not meant.
+        "11:00-15:00;16:00-22:00",
+        "Mo-Su 17:00-22:00; Sa-Su 10:30-15:00",
+        "Mo-Fr 07:30-14:30,17:00-22:00; Mo-We 22:00-24:00",
+        # Nights that end past 4 in the morning: PM left out of the end, in every real one.
+        "08:00-05:00",
+        "Mo-Th 11:30-22:00; Fr 11:30-11:00",
+        "Mo 20:00-28:15",
+        # Closed on some days, or about holidays, and nothing on the others.
+        "Su off",
+        "PH off",
+        "PH 10:00-14:00",
         # Made up: what an editor could write.
         "Mo-Fr",
         "Mo-Fr 9-17",
