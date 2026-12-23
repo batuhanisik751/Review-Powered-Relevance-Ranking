@@ -123,6 +123,13 @@ def _parser() -> argparse.ArgumentParser:
     gazetteer_commands.add_parser(
         "build", help="write config/gazetteer.json (downloads Natural Earth places once)"
     )
+    areas = commands.add_parser("areas", help="the neighborhoods and towns with a page")
+    areas_commands = areas.add_subparsers(
+        dest="areas_command", metavar="<areas command>", required=True
+    )
+    areas_commands.add_parser(
+        "build", help="write config/areas.json from the fetched OSM extract and the live index"
+    )
     models = commands.add_parser("models", help="embedding models")
     model_commands = models.add_subparsers(
         dest="models_command", metavar="<models command>", required=True
@@ -347,6 +354,38 @@ def _legacy(method: str, query: str, lat: float | None, lon: float | None, k: in
     return 0
 
 
+def _areas_build() -> int:
+    from engine.areas import build_areas, suburbs, write_areas
+    from engine.config import CONFIG_DIR
+    from engine.sources.base import load_city
+    from engine.sources.osm import extract_towns
+
+    with connect(load_settings().database_url) as conn:
+        places = conn.execute(
+            "select p.lat, p.lon from place p join index_version v on v.id = p.index_version "
+            "where v.status = 'live'"
+        ).fetchall()
+    if not places:
+        raise ConfigError("no live index; build one first (make refresh)")
+    cities = {}
+    for entry in load_json_config("cities")["cities"]:
+        city = load_city(entry["slug"])
+        extract = load_data_dir() / "cache" / "osm" / (city.osm_extract or "").rsplit("/", 1)[-1]
+        if not city.osm_extract or not extract.exists():
+            raise ConfigError(f"no OpenStreetMap extract for {city.slug}; run engine fetch first")
+        cities[city.slug] = build_areas(
+            suburbs(extract, city), extract_towns(extract, city), places, city
+        )
+        kinds = [a["kind"] for a in cities[city.slug]]
+        print(
+            f"{city.slug}: {kinds.count('neighborhood')} neighborhoods, {kinds.count('town')} towns"
+        )
+    out = CONFIG_DIR / "areas.json"
+    write_areas(cities, out)
+    print(f"wrote {out}")
+    return 0
+
+
 def _gazetteer_build() -> int:
     import json
 
@@ -460,6 +499,8 @@ def main(argv: list[str] | None = None) -> int:
             return _inspect_embed_drift(args.a, args.b)
         if args.command == "legacy":
             return _legacy(args.method, args.q, args.lat, args.lon, args.k)
+        if args.command == "areas" and args.areas_command == "build":
+            return _areas_build()
         if args.command == "gazetteer" and args.gazetteer_command == "build":
             return _gazetteer_build()
         if args.command == "models" and args.models_command == "fetch":

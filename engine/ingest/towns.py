@@ -50,6 +50,15 @@ def _inside(ring: Ring, lon: float, lat: float) -> bool:
     return inside
 
 
+def inside_polygons(polygons: list[dict], lat: float, lon: float) -> bool:
+    """Whether the point lies in one of an outline's polygons ({outer, inner}) and not in a
+    hole of it."""
+    return any(
+        _inside(p["outer"], lon, lat) and not any(_inside(h, lon, lat) for h in p["inner"])
+        for p in polygons
+    )
+
+
 def town_at(towns: list[Town], lat: float, lon: float) -> str | None:
     """The name of the town the point lies in, or None."""
     for town in towns:

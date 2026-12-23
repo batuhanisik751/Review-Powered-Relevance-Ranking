@@ -62,6 +62,29 @@ def extract(source: Path, city: City) -> Iterator[dict]:
         yield {"type": kind, "id": obj.id, "lat": round(lat, 7), "lon": round(lon, 7), "tags": tags}
 
 
+def outline_polygons(area: osmium.osm.Area, city: City) -> list[dict]:
+    """An area's polygons, each an outer ring and its holes as [lon, lat] points, or none
+    when its box doesn't overlap the city's."""
+    polygons = [
+        {
+            "outer": [[round(n.lon, 7), round(n.lat, 7)] for n in outer],
+            "inner": [
+                [[round(n.lon, 7), round(n.lat, 7)] for n in inner]
+                for inner in area.inner_rings(outer)
+            ],
+        }
+        for outer in area.outer_rings()
+    ]
+    points = [pt for poly in polygons for pt in poly["outer"]]
+    if not points:
+        return []
+    min_lon, min_lat, max_lon, max_lat = city.bbox
+    lons, lats = [pt[0] for pt in points], [pt[1] for pt in points]
+    if max(lons) < min_lon or min(lons) > max_lon or max(lats) < min_lat or min(lats) > max_lat:
+        return []
+    return polygons
+
+
 def extract_towns(source: Path, city: City) -> list[dict]:
     """The named town boundaries (boundary=administrative at the city's town_admin_level)
     that overlap the city's bbox, each as its name, OSM object and polygons ([lon, lat]
@@ -74,31 +97,15 @@ def extract_towns(source: Path, city: City) -> list[dict]:
         .with_areas(osmium.filter.TagFilter(("boundary", "administrative")))
         .with_filter(osmium.filter.EntityFilter(osmium.osm.AREA))
     )
-    min_lon, min_lat, max_lon, max_lat = city.bbox
     towns = []
     for area in processor:
-        tags = dict(area.tags)
-        name = (tags.get("name") or "").strip()
-        if tags.get("admin_level") != city.town_admin_level or not name:
+        name = (area.tags.get("name") or "").strip()
+        if area.tags.get("admin_level") != city.town_admin_level or not name:
             continue
-        polygons = [
-            {
-                "outer": [[round(n.lon, 7), round(n.lat, 7)] for n in outer],
-                "inner": [
-                    [[round(n.lon, 7), round(n.lat, 7)] for n in inner]
-                    for inner in area.inner_rings(outer)
-                ],
-            }
-            for outer in area.outer_rings()
-        ]
-        points = [pt for poly in polygons for pt in poly["outer"]]
-        if not points:
-            continue
-        lons, lats = [pt[0] for pt in points], [pt[1] for pt in points]
-        if max(lons) < min_lon or min(lons) > max_lon or max(lats) < min_lat or min(lats) > max_lat:
-            continue
-        kind = "way" if area.from_way() else "relation"
-        towns.append({"name": name, "osm": f"{kind}/{area.orig_id()}", "polygons": polygons})
+        polygons = outline_polygons(area, city)
+        if polygons:
+            kind = "way" if area.from_way() else "relation"
+            towns.append({"name": name, "osm": f"{kind}/{area.orig_id()}", "polygons": polygons})
     return sorted(towns, key=lambda t: (t["name"], t["osm"]))
 
 
