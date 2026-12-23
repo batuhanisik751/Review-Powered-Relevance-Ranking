@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import type { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
-import { CDN_FIVE_MIN, CDN_HOUR, NO_STORE } from "@/lib/api/cache";
+import { CDN_FIVE_MIN, CDN_HOUR, CDN_MINUTE, NO_STORE } from "@/lib/api/cache";
 import { MAX_Q_CHARS } from "@/lib/api/schemas";
 import { voteToken } from "@/lib/api/vote";
 import { createPool } from "@/lib/db";
@@ -133,6 +133,33 @@ describe("GET /api/v1/search", () => {
       expect(none.body.filters).toEqual([]);
     }
   }, 30_000);
+
+  it("open=now keeps only places known to be open, by GET and by POST (decision F.36)", async () => {
+    // The seed's burger bar never closes; the noodle house's hours aren't understood.
+    for (const { status, body } of [await get("q=burger+or+noodles&open=now"), await post({ q: "burger or noodles", open: "now" })]) {
+      expect(status).toBe(200);
+      expect(body.openNow).toBe(true);
+      const names = body.results.map((r: { name: string }) => r.name);
+      expect(names).toContain("Green Patty Burger Bar");
+      expect(names).not.toContain("Long Thread Noodle House");
+      for (const r of body.results) expect(r.hours, r.name).not.toBeNull();
+    }
+    for (const { body } of [await get("q=burger&open="), await post({ q: "burger", open: null }), await get("q=burger")]) {
+      expect(body.openNow).toBe(false);
+    }
+  });
+
+  it("another value of open gives 422", async () => {
+    for (const wrong of [await get("q=burger&open=NOW"), await get("q=burger&open=1200"), await post({ q: "burger", open: true })]) {
+      expectError(wrong, 422, "validation_failed");
+      expect(wrong.body.error.message).toContain('open takes only "now"');
+    }
+    expectError(await get("q=burger&open=now&open=now"), 422, "validation_failed");
+  });
+
+  it("an answer about now is cached for a minute only", async () => {
+    expect((await get("q=burger&open=now")).cache).toBe(CDN_MINUTE);
+  });
 
   it("a feature that doesn't exist, or has of the wrong kind, gives 422", async () => {
     const unknown = await get("q=pizza&has=wifi,parking");

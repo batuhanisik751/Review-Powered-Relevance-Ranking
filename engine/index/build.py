@@ -97,7 +97,7 @@ def _first(place: MergedPlace, field: str):
 
 def _hours(place: MergedPlace) -> tuple[str | None, Int4Multirange | None]:
     """The place's opening hours as written and as minutes of the week (decision F.35)."""
-    texts = (m.extra.get("opening_hours") for m in place.members if m.source_id == "osm")
+    texts = (m.extra.get("opening_hours") for m in place.members)  # only OpenStreetMap has it
     text = next((t for t in texts if t), None)
     week = open_minutes(text) if text else None
     return text, None if week is None else Int4Multirange([Int4Range(a, b) for a, b in week])

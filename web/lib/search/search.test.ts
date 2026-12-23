@@ -604,6 +604,66 @@ describe("filters (decision F.30)", () => {
   });
 });
 
+describe("places open now (decision F.36)", () => {
+  const keywordOnly = { claim: async () => false };
+  const TUESDAY_NOON = 1440 + 12 * 60;
+  const SUNDAY_NOON = 6 * 1440 + 12 * 60;
+
+  it("are the only ones left, in every mode, and the answer says it was asked", async () => {
+    for (const mode of ["hybrid", "lexical", "dense"] as SearchMode[]) {
+      const res = await search({ q: "cafe or pizza or noodles", openAt: TUESDAY_NOON, mode }, { db });
+      expect(res.results.map((r) => r.name).sort(), mode).toEqual(
+        // Meaning alone also brings the burger bar.
+        mode === "lexical" ? ["Corner Byte Cafe"] : ["Corner Byte Cafe", "Green Patty Burger Bar"],
+      );
+      expect(res.openNow, mode).toBe(true);
+    }
+    const any = await search({ q: "cafe" }, { db, ...keywordOnly });
+    expect(any.openNow).toBe(false);
+  }, 30_000);
+
+  it("each result has its week, or null when its hours aren't known", async () => {
+    const res = await search({ q: "pizza or noodles or repair or burger", mode: "lexical" }, { db });
+    const hours = Object.fromEntries(res.results.map((r) => [r.name, r.hours]));
+    expect(hours["Green Patty Burger Bar"]).toEqual([[0, 10080]]);
+    expect(hours["Slice Theory Pizza"]).toHaveLength(8); // Sunday's late night is cut by the week's end
+    expect(hours["Slice Theory Pizza"]?.[0]).toEqual([0, 120]);
+    expect(hours["Long Thread Noodle House"]).toBeNull(); // "temporarily closed": not understood
+    expect(hours["Quick Fix Auto Repair"]).toBeNull();
+  });
+
+  it("don't change the score", async () => {
+    const [all, open] = [
+      await search({ q: "cafe" }, { db, ...keywordOnly }),
+      await search({ q: "cafe", openAt: TUESDAY_NOON }, { db, ...keywordOnly }),
+    ];
+    expect(open.results[0]).toEqual(all.results[0]);
+    expect(open.scoring).toEqual(all.scoring);
+  });
+
+  it("go with features, an area and a radius, and say so when nothing is left", async () => {
+    const message = async (req: object) => (await search({ q: "cafe", ...req }, { db, ...keywordOnly })).notice?.message;
+    expect(await message({ openAt: TUESDAY_NOON, has: ["wifi"] })).toBeUndefined();
+    expect(await message({ openAt: SUNDAY_NOON })).toBe(
+      "Nothing listed as open now matched. Take off a filter, or try other words.",
+    );
+    expect(await message({ openAt: SUNDAY_NOON, has: ["wifi"] })).toBe(
+      "Nothing listed as open now with wifi matched. Take off a filter, or try other words.",
+    );
+    expect(await message({ openAt: SUNDAY_NOON, ...center, radiusKm: 1 })).toBe(
+      "Nothing listed as open now matched within 1 km. Take off a filter, or try a wider radius.",
+    );
+    const inArea = await search({ q: "burger in Charlestown", openAt: SUNDAY_NOON }, { db, ...keywordOnly });
+    expect(inArea.results.map((r) => r.name)).toEqual(["Green Patty Burger Bar"]);
+  });
+
+  it("refuses a time that isn't the start of a quarter hour of the week", async () => {
+    for (const openAt of [-15, 10080, 7, 1.5, NaN]) {
+      await expect(search({ q: "cafe", openAt }, { db }), String(openAt)).rejects.toBeInstanceOf(SearchInputError);
+    }
+  });
+});
+
 describe("the query vectors kept in memory (decision F.31)", () => {
   const vector = Float32Array.from({ length: 384 }, (_, i) => (i === 0 ? 1 : 0));
   const deps = () => ({

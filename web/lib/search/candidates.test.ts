@@ -227,9 +227,9 @@ describe("filters keep only places known to have a feature (decision F.30)", () 
     return v;
   };
   const pq = parseQuery("burger pizza cafe bar noodles repair", CITIES);
-  async function both(tx: Pool, has: string[], k?: number) {
-    const lexical = await lexicalCandidates(tx, pq, version, k, WEIGHTS, undefined, has);
-    const dense = await denseCandidates(tx, vec(), pq, version, k, WEIGHTS, undefined, has);
+  async function both(tx: Pool, has: string[], k?: number, openAt?: number) {
+    const lexical = await lexicalCandidates(tx, pq, version, k, WEIGHTS, undefined, { has, openAt });
+    const dense = await denseCandidates(tx, vec(), pq, version, k, WEIGHTS, undefined, { has, openAt });
     return [lexical, dense].map((list) => list.map((c) => c.place.name).sort());
   }
   const set = (tx: Pool, name: string, attributes: object) =>
@@ -268,6 +268,27 @@ describe("filters keep only places known to have a feature (decision F.30)", () 
       expect([...lexical, ...dense]).not.toContain("Lantern Room");
       await set(tx, "Lantern Room", { delivery: true });
       expect(await both(tx, ["delivery"], 1)).toEqual([["Lantern Room"], ["Lantern Room"]]);
+    });
+  });
+
+  it("open now, only places whose hours say so for the whole quarter hour (decision F.36)", async () => {
+    await rolledBack(db, async (tx) => {
+      const [burger, cafe, pizza] = ["Green Patty Burger Bar", "Corner Byte Cafe", "Slice Theory Pizza"];
+      const open = async (day: number, hour: number, minute: number, names: string[], has: string[] = []) => {
+        const lists = await both(tx, has, undefined, day * 1440 + hour * 60 + minute);
+        expect(lists, `day ${day} at ${hour}:${minute}`).toEqual([names, names]);
+      };
+      await open(1, 12, 0, [cafe, burger]); // Tuesday noon: the noodle house's hours aren't understood
+      await open(1, 16, 45, [cafe, burger]);
+      await open(1, 17, 0, [burger, pizza]); // one closes as the other opens
+      await open(1, 1, 45, [burger, pizza]); // Monday's late night
+      await open(1, 2, 0, [burger]);
+      await open(0, 1, 0, [burger, pizza]); // Sunday's, on Monday morning
+      await open(6, 23, 45, [burger, pizza]); // the week's last quarter hour
+      await open(5, 13, 45, [cafe, burger]);
+      await open(5, 14, 0, [burger]); // the cafe closes at 14:10, within this quarter hour
+      await open(1, 12, 0, [cafe], ["wifi"]);
+      await open(1, 17, 0, [], ["wifi"]);
     });
   });
 });

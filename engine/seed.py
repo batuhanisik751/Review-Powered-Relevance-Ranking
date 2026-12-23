@@ -27,6 +27,7 @@ def load_seed(path: Path = SEED) -> tuple[list[RawPlace], list[RawText]]:
         RawPlace(
             **{k: p[k] for k in PLACE_FIELDS if k in p},
             attributes=p.get("attributes", {}),
+            extra={k: p[k] for k in ("opening_hours",) if k in p},
             data_as_of=SEED_DATE,
         )
         for p in data["places"]

@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 
 import { errorLogLine, getPool, liveVersion, versionInfo } from "../db";
+import { QUARTER, WEEK, weekFrom } from "../hours";
 import { attributionFor } from "./attribution";
 import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
 import { claimSearch, utcDay } from "./budget";
@@ -96,6 +97,10 @@ function checkRequest(req: SearchRequest): {
       throw new SearchInputError(`radius_km must be from ${RADIUS_KM.min} to ${RADIUS_KM.max}`);
     }
   }
+  const { openAt } = req;
+  if (openAt !== undefined && !(openAt >= 0 && openAt < WEEK && openAt % QUARTER === 0)) {
+    throw new SearchInputError("openAt must be the start of a quarter hour, in minutes of the week");
+  }
   if (req.mode !== undefined && !MODES.includes(req.mode)) {
     throw new SearchInputError(`mode must be one of ${MODES.join(", ")}`);
   }
@@ -182,6 +187,7 @@ async function views(
   const [places, chunks, texts] = await Promise.all([
     db.query(
       `select p.id, p.key, p.name, p.categories, p.address, p.lat, p.lon, p.attributes,
+              p.open_minutes::text as open_minutes,
               array(select distinct ps.source_id from place_source ps
                     where ps.place_id = p.id order by 1) as sources
        from place p where p.id = any($1::bigint[])`,
@@ -233,6 +239,7 @@ async function views(
         ...place.categories,
         ...(textsOf.get(r.placeId) ?? []),
       ]),
+      hours: weekFrom(place.open_minutes),
       sources: place.sources,
     });
   }
@@ -277,7 +284,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   const claim = deps.claim ?? (() => defaultClaim(db));
   // None for the eval harness, whose latency check times the model.
   const vectors = process.env.EVAL_MODE === "1" ? undefined : (deps.vectors ?? (deps.embed ? undefined : queryVectors));
-  const { indexVersion } = req;
+  const { indexVersion, openAt } = req;
   if (indexVersion !== undefined && !(Number.isSafeInteger(indexVersion) && indexVersion > 0)) {
     throw new SearchInputError("indexVersion must be a positive whole number");
   }
@@ -305,6 +312,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       nearMe: parsed.nearMe,
     },
     filters,
+    openNow: openAt !== undefined,
     scoring: scoringFor(parsed, user, w),
     results: [] as ResultView[],
     total: 0,
@@ -337,7 +345,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   // A radius search takes its candidates from inside the radius (measured from the
   // user's location, even when the query names an area).
   const near: Near | undefined = radiusKm === undefined ? undefined : { point: user!, radiusKm };
-  const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w, near, filters);
+  const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w, near, { has: filters, openAt });
   let dense: Promise<Candidate[] | null> = Promise.resolve(null);
   if (mode !== "lexical") {
     if (!modelSpec(live.embedModel)) {
@@ -367,7 +375,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
           vector = await embed(pq.matchText, live.embedModel);
           vectors?.set(live.embedModel, pq.matchText, vector);
         }
-        return denseCandidates(db, vector, pq, live.id, k, w, near, filters);
+        return denseCandidates(db, vector, pq, live.id, k, w, near, { has: filters, openAt });
       })();
       if (mode === "dense") {
         dense = dense.catch((err) => {
@@ -401,9 +409,10 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     let message = "Nothing matched. Try other words.";
     if (radiusKm !== undefined && hints.includes("location_outside_city")) {
       message = `Your location is outside the area search covers, so nothing is within ${radiusKm} km. Search covers ${COVERAGE}.`;
-    } else if (filters.length > 0) {
+    } else if (filters.length > 0 || openAt !== undefined) {
+      const listed = (openAt === undefined ? "" : " as open now") + (filters.length ? ` with ${featureNames(filters)}` : "");
       const [within, or] = radiusKm === undefined ? ["", "other words"] : [` within ${radiusKm} km`, "a wider radius"];
-      message = `Nothing listed with ${featureNames(filters)} matched${within}. Take off a filter, or try ${or}.`;
+      message = `Nothing listed${listed} matched${within}. Take off a filter, or try ${or}.`;
     } else if (radiusKm !== undefined) {
       message = `Nothing matched within ${radiusKm} km. Try a wider radius or other words.`;
     }

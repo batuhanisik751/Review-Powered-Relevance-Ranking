@@ -1,5 +1,7 @@
 // Search types (docs/PLAN.md Phase 3 interfaces, plus the request and response shapes).
 
+import type { Week } from "../hours";
+
 export type LatLon = { lat: number; lon: number };
 
 export type City = {
@@ -90,6 +92,7 @@ export type ResultView = Omit<Result, "distanceKm"> & {
   attributes: string[]; // the place's attributes that are true (or "yes"), sorted
   // Of the attributes asked for, those it doesn't have, but for ones its name, kinds or texts name.
   missing: Record<string, MissingStatus>;
+  hours: Week | null; // when it is open, or null when that isn't known (decision F.35)
   sources: string[];
 };
 
@@ -131,6 +134,7 @@ export type SearchRequest = {
   offset?: number; // into the ranked places; offset + limit <= MAX_WINDOW
   radiusKm?: number; // drop places farther than this from lat, lon
   has?: string[]; // only places known to have every one of these features (decision F.30)
+  openAt?: number; // only places known to be open then: a quarter hour's start, in minutes of the week (F.36)
   mode?: SearchMode; // eval mode only
   weights?: WeightOverrides; // eval mode only
   indexVersion?: number; // eval mode only: a live, building or experiment version
@@ -164,6 +168,7 @@ export type SearchResponse = {
     nearMe: boolean;
   };
   filters: string[]; // the features asked for with `has`, sorted, each once
+  openNow: boolean; // whether only places open at a given time were asked for
   scoring: Scoring;
   results: ResultView[];
   total: number; // ranked places, at most MAX_WINDOW; results is the page of them asked for
