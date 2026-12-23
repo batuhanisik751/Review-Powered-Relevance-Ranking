@@ -30,6 +30,8 @@ const PLACE: PlaceView = {
   ratingCount: null,
   website: "https://example.org/sorelle",
   phone: "+1 617-555-0100",
+  hours: [[480, 900]],
+  openingHours: "Mo 08:00-15:00",
   dataAsOf: "2026-12-07",
   osm: "node/42",
   sources: [
@@ -110,6 +112,7 @@ describe("ResultsMap", () => {
       lon: -71.06,
       attributes: [],
       missing: {},
+      hours: null,
       sources: ["osm"],
       voteToken: null,
     };
@@ -160,6 +163,15 @@ describe("PlaceDetails", () => {
     expect(map).toBeGreaterThan(-1);
     expect(out.indexOf('aria-labelledby="contact"')).toBeLessThan(map);
     expect(out.indexOf('aria-labelledby="sources"')).toBeLessThan(map);
+  });
+
+  it("has the place's hours near the top (decision F.35)", () => {
+    const out = html(<PlaceDetails place={PLACE} />);
+    expect(out).toMatch(/<h2 id="hours"[^>]*>Hours<\/h2>/);
+    expect(out).toContain("8 AM to 3 PM");
+    expect(out.indexOf('aria-labelledby="hours"')).toBeLessThan(out.indexOf('aria-labelledby="contact"'));
+    const none = html(<PlaceDetails place={{ ...PLACE, hours: null, openingHours: null }} />);
+    expect(none).toContain("Hours aren&#x27;t listed.");
   });
 
   it("names each source's license once", () => {
@@ -239,7 +251,7 @@ describe("PlaceDetails: what isn't there, and fixing it (decisions F.28 and F.29
     expect(text(out)).toContain("write what you know yourself, not what another site says");
     // A merged place takes these from Overture first (engine/ingest/merge.py), so a fix on
     // OpenStreetMap may not change them here; its features come from OpenStreetMap alone.
-    expect(text(out)).toContain("features such as wifi reach bostonbites with a monthly data refresh");
+    expect(text(out)).toContain("features and hours reach bostonbites with a monthly data refresh");
     expect(text(out)).toContain(
       "The name, address and contact details, and whether a place is still listed at all, may come from another source",
     );

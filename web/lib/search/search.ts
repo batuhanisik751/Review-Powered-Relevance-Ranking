@@ -11,7 +11,7 @@ import { IndexNotReady, SearchInputError } from "./errors";
 import { haversineKm, inBox, widenedBox } from "./geo";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_WINDOW, RADIUS_KM } from "./limits";
 import { parseQuery } from "./parse";
-import { FEATURES, featureNames, namedFeatures } from "./features";
+import { FEATURES, listedAs, namedFeatures } from "./features";
 import { rerank, scoringFor, type RankedPlace } from "./rank";
 import { highlightSnippet } from "./snippets";
 import { STOPWORDS } from "./stopwords";
@@ -410,9 +410,8 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     if (radiusKm !== undefined && hints.includes("location_outside_city")) {
       message = `Your location is outside the area search covers, so nothing is within ${radiusKm} km. Search covers ${COVERAGE}.`;
     } else if (filters.length > 0 || openAt !== undefined) {
-      const listed = (openAt === undefined ? "" : " as open now") + (filters.length ? ` with ${featureNames(filters)}` : "");
       const [within, or] = radiusKm === undefined ? ["", "other words"] : [` within ${radiusKm} km`, "a wider radius"];
-      message = `Nothing listed${listed} matched${within}. Take off a filter, or try ${or}.`;
+      message = `Nothing ${listedAs(filters, openAt !== undefined)} matched${within}. Take off a filter, or try ${or}.`;
     } else if (radiusKm !== undefined) {
       message = `Nothing matched within ${radiusKm} km. Try a wider radius or other words.`;
     }

@@ -6,7 +6,7 @@ import { deployedTarget } from "./deployed";
 import { CENTER } from "./fixtures";
 import { stubMapStyle } from "./map-stub";
 
-// "Only show places with" (decision F.30), on the e2e seed: a search for pizza ranks all 25 places
+// The filters by feature (decision F.30; open now is in hours.spec.ts), on the e2e seed: a search for pizza ranks all 25 places
 // in the city, of which 9 list takeout, 4 delivery and 2 both.
 
 test.skip(!!deployedTarget(), "local only: needs the e2e seed's places");
@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => stubMapStyle(page));
 
 // Visible ones only: Next keeps the page you came from in the DOM, hidden, for going back.
 const results = (page: Page) => page.locator("main ol > li[id^='result-']").filter({ visible: true });
-const filters = (page: Page) => page.getByRole("group", { name: "Only show places with" });
+const filters = (page: Page) => page.getByRole("group", { name: "Filters" });
 const link = (page: Page, name: string) => filters(page).getByRole("link", { name, exact: true });
 const searchFor = async (page: Page, words: string) => {
   await page.getByLabel("Describe the place you want").fill(words);
@@ -23,7 +23,7 @@ const searchFor = async (page: Page, words: string) => {
 
 test("filters go on and off, add up, and stay on for the next search", async ({ page }) => {
   await page.goto("/search?q=pizza");
-  await expect(filters(page).getByRole("link")).toHaveCount(8);
+  await expect(filters(page).getByRole("link")).toHaveCount(9);
   await link(page, "Takeout").click();
   await expect(page).toHaveURL(/\/search\?q=pizza&has=takeout$/);
   await expect(results(page)).toHaveCount(9);

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/form", () => ({ default: (p: Record<string, unknown>) => <form {...(({ prefetch, ...rest }) => (void prefetch, rest))(p)} /> }));
 
 import { PlaceDetails } from "@/components/place/PlaceDetails";
+import type { Week } from "@/lib/hours";
 import type { AreaState } from "@/lib/site/area-data";
 import { areaBySlug, AREAS, listTitle } from "@/lib/site/areas";
 
@@ -40,7 +41,7 @@ const GUIDE: Extract<AreaState, { kind: "area" }> = {
     { slug: "cafes", count: 1 },
     { slug: "travel-guide", count: 19 },
   ],
-  start: [1, 2].map((n) => ({ place: card(n), snippet: snippet(n), lat: 42.364, lon: -71.055 })),
+  start: [1, 2].map((n) => ({ place: card(n), snippet: snippet(n), hours: null, lat: 42.364, lon: -71.055 })),
   dots: { sweets: [[-71.055, 42.364]] },
 };
 
@@ -103,7 +104,14 @@ describe("a neighborhood's page", () => {
 });
 
 describe("a neighborhood's list", () => {
-  const state = { kind: "list" as const, total: 120, page: 2, pages: 3, places: [51, 52].map((n) => ({ place: card(n), snippet: null })) };
+  const always: Week = [[0, 10080]];
+  const places = [51, 52].map((n) => ({ place: card(n), snippet: null, hours: n === 51 ? always : null }));
+  const state = { kind: "list" as const, total: 120, page: 2, pages: 3, places };
+
+  it("has a line for open or closed on places whose hours are known (decision F.35)", () => {
+    const out = html(<AreaListing area={NORTH_END} list="bakeries" state={state} />);
+    expect(text(out).match(/Hours are on this place's page/g)).toHaveLength(1);
+  });
 
   it("has a title in words, its places and links to its pages", () => {
     const out = html(<AreaListing area={NORTH_END} list="bakeries" state={state} />);
@@ -124,7 +132,7 @@ describe("a neighborhood's list", () => {
   });
 
   it("shows the travel guide's words with their credit and the warning", () => {
-    const guide = { ...state, page: 1, pages: 1, total: 1, places: [{ place: card(1), snippet: snippet(1) }] };
+    const guide = { ...state, page: 1, pages: 1, total: 1, places: [{ place: card(1), snippet: snippet(1), hours: null }] };
     const out = html(<AreaListing area={NORTH_END} list="travel-guide" state={guide} />);
     expect(out).toMatch(/<h1[^>]*>The North End in the travel guide<\/h1>/);
     expect(text(out)).toContain("1 place, A to Z.");
@@ -188,7 +196,7 @@ describe("while the database rests", () => {
 describe("a place's page", () => {
   const place = {
     ...card(1), city: null, region: null, country: null, attributes: {}, rating: null, ratingCount: null, website: null,
-    phone: null, dataAsOf: "2026-12-01", osm: null, sources: [], evidence: [], indexVersion: 1,
+    phone: null, hours: null, openingHours: null, dataAsOf: "2026-12-01", osm: null, sources: [], evidence: [], indexVersion: 1,
   };
 
   it("links the neighborhood or town it is in", () => {

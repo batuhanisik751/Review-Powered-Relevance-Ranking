@@ -18,6 +18,7 @@ function answer(keys: string[], total = 40): SiteSearch {
     query: "pizza",
     parsed: { matchText: "pizza", city: "boston", area: null, attributes: [], nearMe: false },
     filters: [],
+    openNow: false,
     scoring: { max: 1.25, distance: true, features: false },
     results: keys.map((key, i) => ({
       placeId: i,
@@ -33,6 +34,7 @@ function answer(keys: string[], total = 40): SiteSearch {
       lon: -71.06,
       attributes: [],
       missing: {},
+      hours: null,
       sources: ["osm"],
       voteToken: "t".repeat(22),
     })),
@@ -154,7 +156,7 @@ describe("searchNearMe", () => {
     const fetch = stubFetch(200, answer(["a"]));
     const g = geo({ lat: 42.35, lon: -71.06 });
     const r = run();
-    const coords = await searchNearMe({ q: "pizza", city: "boston", has: ["wifi"] }, r.dispatch, { geolocation: g });
+    const coords = await searchNearMe({ q: "pizza", city: "boston", has: ["wifi"], open: true }, r.dispatch, { geolocation: g });
     expect(r.state().kind).toBe("done");
     const body = JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body));
     expect(body.has).toEqual(["wifi"]);
@@ -205,7 +207,7 @@ describe("searchNearMe", () => {
     const r = run();
     const coords = await searchNearMe({ q: "pizza" }, r.dispatch, { geolocation: geo({ lat: 42.35, lon: -71.06 }) });
     r.dispatch({ type: "more" });
-    await searchAgain({ q: "pizza", has: [], offset: 1 }, coords!, r.dispatch);
+    await searchAgain({ q: "pizza", has: [], open: false, offset: 1 }, coords!, r.dispatch);
     expect(setItem).not.toHaveBeenCalled();
     expect(cookie).not.toHaveBeenCalled();
   });
@@ -213,9 +215,9 @@ describe("searchNearMe", () => {
   it("searchAgain posts the next offset with the same position", async () => {
     const fetch = stubFetch(200, answer(["b"]));
     const r = run({ kind: "done", res: answer(["a"]), loadingMore: true });
-    await searchAgain({ q: "pizza", city: "boston", has: ["wifi"], offset: 20 }, { lat: 1, lon: 2 }, r.dispatch);
+    await searchAgain({ q: "pizza", city: "boston", has: ["wifi"], open: true, offset: 20 }, { lat: 1, lon: 2 }, r.dispatch);
     const body = JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body));
-    expect(body).toMatchObject({ q: "pizza", city: "boston", has: ["wifi"], lat: 1, lon: 2, offset: 20 });
+    expect(body).toMatchObject({ q: "pizza", city: "boston", has: ["wifi"], open: "now", lat: 1, lon: 2, offset: 20 });
     expect(r.state()).toMatchObject({ kind: "done" });
   });
 });

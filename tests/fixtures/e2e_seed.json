@@ -14,7 +14,8 @@
     "takeout": true,
     "delivery": true
    },
-   "address": "1 Fixture Street"
+   "address": "1 Fixture Street",
+   "opening_hours": "24/7"
   },
   {
    "source_id": "overture",
@@ -28,7 +29,8 @@
    "attributes": {
     "takeout": true
    },
-   "address": "2 Fixture Street"
+   "address": "2 Fixture Street",
+   "opening_hours": "Mo-Su 11:00-22:00"
   },
   {
    "source_id": "overture",
@@ -43,7 +45,8 @@
     "vegan": true,
     "takeout": true
    },
-   "address": "3 Fixture Street"
+   "address": "3 Fixture Street",
+   "opening_hours": "Mo-Fr 08:00-15:00; Sa-Su off"
   },
   {
    "source_id": "overture",
@@ -57,7 +60,8 @@
    "attributes": {
     "delivery": true
    },
-   "address": "4 Fixture Street"
+   "address": "4 Fixture Street",
+   "opening_hours": "Fr-Sa 17:00-02:00"
   },
   {
    "source_id": "overture",
@@ -72,7 +76,8 @@
    "attributes": {
     "outdoor_seating": true
    },
-   "address": "5 Fixture Street"
+   "address": "5 Fixture Street",
+   "opening_hours": "May-Sep: Mo-Su 12:00-20:00 \"weather permitting\""
   },
   {
    "source_id": "overture",
@@ -86,7 +91,8 @@
    "attributes": {
     "wifi": true
    },
-   "address": "6 Fixture Street"
+   "address": "6 Fixture Street",
+   "opening_hours": "24/7"
   },
   {
    "source_id": "overture",
@@ -101,7 +107,8 @@
     "wifi": true,
     "vegan": true
    },
-   "address": "7 Fixture Street"
+   "address": "7 Fixture Street",
+   "opening_hours": "off"
   },
   {
    "source_id": "overture",

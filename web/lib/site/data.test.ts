@@ -112,11 +112,47 @@ describe("loadSearch", () => {
     });
     expect(await loadSearch({ q: "pizza", has: ["wifi", "vegan"] }, { db: seeded })).toEqual({
       kind: "invalid",
-      message: "Each of q, city, has and page can appear once in the address.",
+      message: "Each of q, city, has, open and page can appear once in the address.",
     });
   });
 
-  it("ignores params other than q, city, has and page", async () => {
+  it("open=now keeps only places known to be open, and nothing else is a time (decision F.36)", async () => {
+    // The seed's burger bar never closes; the noodle house's hours aren't understood.
+    const state = await loadSearch({ q: "burger or noodles", open: "now" }, { db: seeded });
+    if (state.kind !== "results") throw new Error(`expected results, got ${state.kind}`);
+    expect(state.res.openNow).toBe(true);
+    const names = state.res.results.map((r) => r.name);
+    expect(names).toContain("Green Patty Burger Bar");
+    expect(names).not.toContain("Long Thread Noodle House");
+    expect(await loadSearch({ q: "burger", open: "" }, { db: seeded })).toMatchObject({ kind: "results", res: { openNow: false } });
+    for (const open of ["tomorrow", "720", "NOW"]) {
+      expect(await loadSearch({ q: "burger", open }, { db: seeded }), open).toEqual({
+        kind: "invalid",
+        message: 'open takes only "now".',
+      });
+    }
+    expect(await loadSearch({ q: "burger", open: ["now", "now"] }, { db: seeded })).toMatchObject({ kind: "invalid" });
+  });
+
+  it("a search for places open at a time is for that time, whenever it runs", async () => {
+    // Monday 03:00 and Monday 12:00, for the seed's cafe, open from 08:00.
+    const at = async (openAt: number) => {
+      const outcome = await searchOutcome({ q: "cafe", page: 1, openAt }, { db: seeded });
+      if (outcome.state.kind !== "results") throw new Error(`expected results, got ${outcome.state.kind}`);
+      expect(outcome.openNow).toBe(true);
+      return outcome.state.res.results.map((r) => r.name);
+    };
+    expect(await at(180)).not.toContain("Corner Byte Cafe");
+    expect(await at(720)).toContain("Corner Byte Cafe");
+  });
+
+  it("keeps an answer about places open now for minutes, not an hour (decision F.36)", () => {
+    const state = { kind: "blank" } as const;
+    expect(searchLife({ state, keywordOnly: false, openNow: true })).toBe("minutes");
+    expect(searchLife({ state, keywordOnly: false, openNow: false })).toBe("hours");
+  });
+
+  it("ignores params other than q, city, has, open and page", async () => {
     const state = await loadSearch({ q: "pizza", utm_source: "newsletter", lat: "42" }, { db: seeded });
     expect(state.kind).toBe("results");
   });

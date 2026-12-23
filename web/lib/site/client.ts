@@ -46,6 +46,7 @@ export function searchWithLocation(req: {
   q: string;
   city?: string;
   has?: string[];
+  open?: boolean;
   lat: number;
   lon: number;
   radiusKm?: number;
@@ -54,6 +55,7 @@ export function searchWithLocation(req: {
   const body: Record<string, unknown> = { q: req.q };
   if (req.city) body.city = req.city;
   if (req.has?.length) body.has = req.has;
+  if (req.open) body.open = "now";
   body.lat = req.lat;
   body.lon = req.lon;
   if (req.radiusKm !== undefined) body.radius_km = req.radiusKm;

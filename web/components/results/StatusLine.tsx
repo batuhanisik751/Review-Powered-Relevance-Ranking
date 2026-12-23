@@ -1,12 +1,12 @@
 import { Announce } from "@/components/site/Announcer";
 import { RESTING } from "@/lib/site/copy";
 import type { SearchState } from "@/lib/site/data";
-import { onlyPlacesWith } from "@/lib/site/format";
+import { onlyPlaces } from "@/lib/site/format";
 
 function statusText(state: SearchState): string {
   switch (state.kind) {
     case "results":
-      return [`Page ${state.page} of ${state.pages} for “${state.res.query}”`, onlyPlacesWith(state.res.filters)]
+      return [`Page ${state.page} of ${state.pages} for “${state.res.query}”`, onlyPlaces(state.res)]
         .filter(Boolean)
         .join(", ");
     case "notice":

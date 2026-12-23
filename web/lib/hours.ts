@@ -60,6 +60,12 @@ function joined(week: Week): Week {
   return [...week.slice(1, -1), [last[0], WEEK + week[0][1]]];
 }
 
+/** Whether it is a day in Boston when hours often differ (decision F.37). */
+export function holidayAt(at: Date): boolean {
+  const { year, month, day } = local(at);
+  return isHoliday(year, month, day);
+}
+
 export type HoursLabel = { open: boolean; text: string };
 
 /** Whether a place is open at a moment and what comes next: "Open until 10 PM", "Closed, opens 8 AM
@@ -88,7 +94,7 @@ export function hoursLabel(week: Week, at: Date): HoursLabel {
   if (holiday(0)) return { open: false, text: "Usually closed now" };
   const next = week.find(([start]) => start > minute)?.[0] ?? week[0][0] + WEEK;
   const away = Math.floor(next / DAY) - today;
-  const when = away === 0 ? "" : away === 1 ? " tomorrow" : `${away === 7 ? " next" : ""} ${DAYS[(today + away) % 7]}`;
+  const when = away === 0 ? "" : away === 1 ? " tomorrow" : `${away === 7 ? " next" : ""} ${DAYS[(today + away) % 7].slice(0, 3)}`;
   // "Midnight tomorrow" could be either end of the day.
   const time = next % DAY === 0 ? "12 AM" : clock(next);
   return { open: false, text: `Closed, ${holiday(away) ? "usually opens" : "opens"} ${time}${when}` };

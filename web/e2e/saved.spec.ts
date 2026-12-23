@@ -147,9 +147,9 @@ test("a shared list that can't be read is read out, tried again by keyboard, and
 
 test("a broken link and a broken store say so instead of breaking the page", async ({ page }) => {
   await page.goto("/list#want=%E0%A4%A");
-  await expect(page.getByText("This link has no places in it.")).toBeVisible();
+  await expect(page.locator("#main").getByText("This link has no places in it.")).toBeVisible();
   await page.goto("/list");
-  await expect(page.getByText("This link has no places in it.")).toBeVisible();
+  await expect(page.locator("#main").getByText("This link has no places in it.")).toBeVisible();
   await page.evaluate(() => localStorage.setItem("bostonbites-saved", '{"v":1,"places":[{"key":7},null]}'));
   await page.goto("/saved");
   await expect(page.getByText("You haven't saved any places yet.")).toBeVisible();

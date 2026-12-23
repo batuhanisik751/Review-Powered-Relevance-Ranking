@@ -37,6 +37,7 @@ const RESULT: Result = {
   lon: -71.06,
   attributes: ["delivery", "takeout", "wifi"],
   missing: {},
+  hours: null,
   sources: ["osm", "overture"],
   voteToken: null,
 };
@@ -49,6 +50,7 @@ function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
     query: "pizza with takeout",
     parsed: { matchText: "pizza", city: "boston", area: null, attributes: ["takeout"], nearMe: false },
     filters: [],
+    openNow: false,
     scoring: { max: 1.15, distance: false, features: true },
     results: [RESULT],
     total: 100,
@@ -62,6 +64,13 @@ function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
 }
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
+
+it("a result whose hours are known has the open or closed line, and another has none (decision F.35)", () => {
+  const card = (hours: Result["hours"]) =>
+    html(<ResultCard scoring={SCORING} result={{ ...RESULT, hours }} rank={1} asked={[]} q="pizza" />);
+  expect(card([[0, 10080]])).toContain("Hours are on this place&#x27;s page.");
+  expect(card(null)).not.toContain("Hours are");
+});
 
 describe("ResultCard relevance (decision F.24)", () => {
   const scored = { ...RESULT, score: 1.288, scoreParts: { relevance: 0.888, distance: 1, rating: 0, attributes: 0.5 } };
@@ -247,6 +256,10 @@ describe("Pager", () => {
     expect(out).not.toContain("Next page");
   });
 
+  it("keeps open now from page to page (decision F.36)", () => {
+    expect(html(<Pager q="pizza" open page={1} pages={2} />)).toContain("open=now&amp;page=2");
+  });
+
   it("keeps the filters from page to page (decision F.30)", () => {
     const out = html(<Pager q="cafe" has={["wifi"]} page={2} pages={3} />);
     expect(out).toContain('href="/search?q=cafe&amp;has=wifi"');
@@ -265,6 +278,14 @@ describe("StatusLine", () => {
     expect(out).toContain("Page 2 of 5");
     expect(out).toContain("pizza with takeout");
     expect(out).not.toContain("100");
+  });
+
+  it("says when only places open now are kept (decision F.36)", () => {
+    const status = (over: Partial<SiteSearch>) =>
+      html(<StatusLine state={{ kind: "results", res: res(over), page: 1, pages: 2 }} />);
+    expect(status({ openNow: true })).toContain("only places listed as open now");
+    expect(status({ openNow: true, filters: ["wifi"] })).toContain("only places listed as open now with wifi");
+    expect(status({})).not.toContain("only places");
   });
 
   it("names the filters on (decision F.30)", () => {
@@ -312,6 +333,14 @@ describe("SearchStates", () => {
   it("no matches with filters on: the message says to take one off, not to use fewer words", () => {
     const message = "Nothing listed with wifi matched. Take off a filter, or try other words.";
     const notice = res({ results: [], filters: ["wifi"], notice: { code: "no_matches", message } });
+    const out = html(<SearchStates state={{ kind: "notice", res: notice }} />);
+    expect(out).toContain(message);
+    expect(out).not.toContain("fewer words");
+  });
+
+  it("no matches among places open now says the same (decision F.36)", () => {
+    const message = "Nothing listed as open now matched. Take off a filter, or try other words.";
+    const notice = res({ results: [], openNow: true, notice: { code: "no_matches", message } });
     const out = html(<SearchStates state={{ kind: "notice", res: notice }} />);
     expect(out).toContain(message);
     expect(out).not.toContain("fewer words");

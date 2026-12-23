@@ -1,4 +1,5 @@
 import { Evidence } from "@/components/results/Evidence";
+import { OpenLabel } from "@/components/place/OpenLabel";
 import { PageLinks } from "@/components/results/Pager";
 import { PlaceRow } from "@/components/saved/PlaceRow";
 import { SaveButtons } from "@/components/saved/SaveButtons";
@@ -29,9 +30,10 @@ export function AreaListing({ area, list, state }: Props) {
         {list === "travel-guide" && <GuideNote lead="The words on each place are from Wikivoyage, the free travel guide." />}
       </div>
       <ol start={(state.page - 1) * AREA_PAGE_SIZE + 1} className="grid gap-3 lg:grid-cols-2">
-        {state.places.map(({ place, snippet }) => (
+        {state.places.map(({ place, snippet, hours }) => (
           <li key={place.key}>
             <PlaceRow place={place} heading="h2" buttons={<SaveButtons place={place} />}>
+              <OpenLabel hours={hours} />
               {snippet && <Evidence snippets={[snippet]} />}
             </PlaceRow>
           </li>

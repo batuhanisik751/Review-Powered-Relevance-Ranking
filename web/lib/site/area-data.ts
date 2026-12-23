@@ -4,6 +4,7 @@
 import type { Pool } from "pg";
 
 import { errorLogLine, getPool, liveVersion } from "@/lib/db";
+import { type Week, weekFrom } from "@/lib/hours";
 import { attributionFor } from "@/lib/search/attribution";
 import { IndexNotReady } from "@/lib/search/errors";
 import type { Snippet } from "@/lib/search/types";
@@ -18,8 +19,8 @@ export const AREA_PAGE_SIZE = 50;
 export const START_HERE = 6;
 
 export type AreaDots = Partial<Record<KindColor, [number, number][]>>; // [lon, lat]
-export type ListedPlace = { place: PlaceCard; snippet: Snippet | null };
-export type StartPlace = { place: PlaceCard; snippet: Snippet; lat: number; lon: number };
+export type ListedPlace = { place: PlaceCard; snippet: Snippet | null; hours: Week | null };
+export type StartPlace = { place: PlaceCard; snippet: Snippet; hours: Week | null; lat: number; lon: number };
 export type AreaState =
   | { kind: "area"; total: number; lists: { slug: string; count: number }[]; start: StartPlace[]; dots: AreaDots }
   | { kind: "missing" }
@@ -30,7 +31,7 @@ export type AreaListState =
   | { kind: "resting" };
 
 type Db = Pick<Deps, "db">;
-type Row = PlaceCard & { id: string; lat: number; lon: number };
+type Row = PlaceCard & { id: string; lat: number; lon: number; open_minutes: string | null };
 
 const NAMES = new Intl.Collator("en", { numeric: true, ignorePunctuation: true });
 
@@ -44,7 +45,7 @@ async function liveId(db: Pool): Promise<number> {
 async function placesIn(db: Pool, version: number, slug: string, box: Box): Promise<Row[]> {
   const b = searchBox(box);
   const { rows } = await db.query<Row>(
-    `select id, key, name, categories, address, lat, lon from place
+    `select id, key, name, categories, address, lat, lon, open_minutes::text as open_minutes from place
      where index_version = $1 and lat between $2 and $3 and lon between $4 and $5`,
     [version, b.south, b.north, b.west, b.east],
   );
@@ -90,7 +91,7 @@ export async function loadArea(slug: string, deps: Db = {}): Promise<AreaState> 
     const start = places
       .flatMap((p) => {
         const snippet = texts.get(p.id);
-        return snippet ? [{ place: placeCard(p), snippet, lat: p.lat, lon: p.lon }] : [];
+        return snippet ? [{ place: placeCard(p), snippet, hours: weekFrom(p.open_minutes), lat: p.lat, lon: p.lon }] : [];
       })
       .sort((a, b) => b.snippet.text.length - a.snippet.text.length) // equal lengths stay A to Z
       .slice(0, START_HERE);
@@ -121,7 +122,7 @@ export async function loadAreaList(slug: string, list: string, page: number, dep
       pages,
       places: places
         .slice((page - 1) * AREA_PAGE_SIZE, page * AREA_PAGE_SIZE)
-        .map((p) => ({ place: placeCard(p), snippet: texts.get(p.id) ?? null })),
+        .map((p) => ({ place: placeCard(p), snippet: texts.get(p.id) ?? null, hours: weekFrom(p.open_minutes) })),
     };
   } catch (err) {
     return restingFor(err);

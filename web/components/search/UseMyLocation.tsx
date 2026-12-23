@@ -19,13 +19,15 @@ import {
   searchAgain,
   searchNearMe,
 } from "@/lib/site/location";
+import type { FiltersOn } from "@/lib/site/search-path";
 
 import { FilterBar } from "./FilterBar";
 
 type Props = {
   q: string;
   city?: string;
-  has: string[]; // the filters on in the page's address
+  filters: FiltersOn; // those on in the page's address
+  holiday: boolean; // today is one, for the filters' words
   address: string; // the page's own, which is also the search box's form's id
   area: string | null; // the area the query named (parsed.area), for the status line
   children: ReactNode;
@@ -37,7 +39,7 @@ type Props = {
  * "More results" and the filters, and is never stored. Without scripts there is no button.
  * The filters are here since they search from the position too, once it is in use.
  */
-export function UseMyLocation({ q, city, has, address, area, children }: Props) {
+export function UseMyLocation({ q, city, filters, holiday, address, area, children }: Props) {
   const hydrated = useHydrated();
   const [state, dispatch] = useReducer(locationReducer, { kind: "idle" });
   const where = useRef<Coords | null>(null);
@@ -56,26 +58,26 @@ export function UseMyLocation({ q, city, has, address, area, children }: Props) 
   };
   const busy = state.kind === "locating" || state.kind === "searching";
   const done = state.kind === "done" ? state : null;
-  const on = done ? (done.res.filters ?? []) : has;
+  const on = done ? { has: done.res.filters ?? [], open: done.res.openNow ?? false } : filters;
   const nothing = done?.res.results.length === 0;
 
   const start = async () => {
     if (busy) return;
     const { current, send } = request();
-    const at = await searchNearMe({ q, city, has: on }, send);
+    const at = await searchNearMe({ q, city, ...on }, send);
     if (current()) where.current = at;
   };
   const more = async () => {
     if (!canSearchAgain(state) || !where.current) return;
     const { send } = request();
     send({ type: "more" });
-    await searchAgain({ q, city, has: on, offset: state.res.results.length }, where.current, send);
+    await searchAgain({ q, city, ...on, offset: state.res.results.length }, where.current, send);
   };
-  const filter = async (next: string[]) => {
+  const filter = async (next: FiltersOn) => {
     if (!canSearchAgain(state) || !where.current) return;
     const { send } = request();
     send({ type: "filter" });
-    await searchAgain({ q, city, has: next }, where.current, send);
+    await searchAgain({ q, city, ...next }, where.current, send);
   };
 
   return (
@@ -102,6 +104,7 @@ export function UseMyLocation({ q, city, has, address, area, children }: Props) 
         city={city}
         on={on}
         formId={address}
+        holiday={holiday}
         onChange={done ? filter : undefined}
         busy={done ? !canSearchAgain(done) : undefined}
       />

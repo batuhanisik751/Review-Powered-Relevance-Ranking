@@ -2,9 +2,9 @@ import { TablerIcon } from "@/components/icons/TablerIcon";
 import { LinkPending } from "@/components/site/LinkPending";
 import { SiteLink } from "@/components/site/SiteLink";
 import { featureLabel } from "@/lib/site/format";
-import { searchPath, toggled } from "@/lib/site/search-path";
+import { type FiltersOn, searchPath, toggled } from "@/lib/site/search-path";
 
-/** The filters, in the order shown: what a place offers, then what it serves. */
+/** The features to filter by, in the order shown: what a place offers, then what it serves. */
 export const FILTERS = [
   "outdoor_seating",
   "takeout",
@@ -19,11 +19,12 @@ export const FILTERS = [
 type Props = {
   q: string;
   city?: string;
-  on: string[]; // the filters on now
+  on: FiltersOn; // the filters on now
   formId: string; // the search box's form: a new search keeps the filters
   /** Filters the results in place, for a location search: its position can't go in a link. */
-  onChange?: (next: string[]) => void;
+  onChange?: (next: FiltersOn) => void;
   busy?: boolean; // with onChange: a search is under way
+  holiday?: boolean; // today is one, so hours may differ (decision F.37)
 };
 
 const PILL = "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm no-underline";
@@ -32,12 +33,12 @@ const ON = `${PILL} border-accent bg-accent text-page`;
 const WAITING = "has-[[data-pending]]:opacity-60 aria-disabled:cursor-wait aria-disabled:opacity-60";
 
 /**
- * "Only show places with": a filter for each feature (decision F.30). Each is a plain link to the
- * same search with its filter on or off, so they work without JavaScript, and a filtered search
- * can be shared or gone back from. With `onChange` they are buttons instead.
+ * Filters: open now (decision F.36), then each feature (F.30). Each is a plain link to the same
+ * search with its filter on or off, so they work without JavaScript, and a filtered search can be
+ * shared or gone back from. With `onChange` they are buttons instead.
  */
-export function FilterBar({ q, city, on, formId, onChange, busy }: Props) {
-  const control = (label: string, next: string[], state?: boolean) => {
+export function FilterBar({ q, city, on, formId, onChange, busy, holiday }: Props) {
+  const control = (label: string, next: FiltersOn, state?: boolean) => {
     const style = state === undefined ? "inline-block px-1 py-1 text-sm underline" : state ? ON : OFF;
     const inside = (
       <>
@@ -62,7 +63,7 @@ export function FilterBar({ q, city, on, formId, onChange, busy }: Props) {
       </button>
     ) : (
       <SiteLink
-        href={searchPath({ q, city, has: next })}
+        href={searchPath({ q, city, ...next })}
         aria-label={state ? `${label}, on` : undefined}
         rel="nofollow"
         scroll={false} // the buttons stay under the finger that pressed one
@@ -76,22 +77,29 @@ export function FilterBar({ q, city, on, formId, onChange, busy }: Props) {
   return (
     <div role="group" aria-labelledby="filters" tabIndex={onChange ? -1 : undefined} className="space-y-2">
       <p id="filters" className="text-sm text-muted">
-        Only show places with
+        Filters
       </p>
       <ul className="flex flex-wrap gap-2">
+        <li>{control("Open now", { ...on, open: !on.open }, on.open)}</li>
         {FILTERS.map((f) => (
-          <li key={f}>{control(featureLabel(f), toggled(on, f), on.includes(f))}</li>
+          <li key={f}>{control(featureLabel(f), { ...on, has: toggled(on.has, f) }, on.has.includes(f))}</li>
         ))}
-        {on.length > 1 && <li>{control("Clear filters", [])}</li>}
+        {on.has.length + Number(on.open) > 1 && <li>{control("Clear filters", { has: [], open: false })}</li>}
       </ul>
-      {on.length > 0 && (
-        <>
-          <p className="text-xs text-muted">
-            OpenStreetMap doesn&apos;t list features for every place, so some places that fit may be hidden.
-          </p>
-          <input type="hidden" form={formId} name="has" value={on.join(",")} />
-        </>
+      {on.open && (
+        <p className="text-xs text-muted">
+          Only places listed as open right now. Most places have no hours listed, so some open places are missing here.
+          {holiday && " Today is a holiday, so hours may differ."}
+        </p>
       )}
+      {on.has.length > 0 && (
+        <p className="text-xs text-muted">
+          OpenStreetMap doesn&apos;t list features for every place, so some places that fit may be hidden.
+        </p>
+      )}
+      {/* In the order searchPath writes them, so a search has one address. */}
+      {on.has.length > 0 && <input type="hidden" form={formId} name="has" value={on.has.join(",")} />}
+      {on.open && <input type="hidden" form={formId} name="open" value="now" />}
     </div>
   );
 }

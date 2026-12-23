@@ -8,6 +8,11 @@ describe("searchPath", () => {
     expect(searchPath({ q: "pizza & beer", city: "boston", page: 1, has: [] })).toBe("/search?q=pizza+%26+beer&city=boston");
   });
 
+  it("keeps open now, between the features and the page (decision F.36)", () => {
+    expect(searchPath({ q: "cafe", has: ["wifi"], open: true, page: 2 })).toBe("/search?q=cafe&has=wifi&open=now&page=2");
+    expect(searchPath({ q: "cafe", open: false })).toBe("/search?q=cafe");
+  });
+
   it("writes the filters sorted, so one search has one address", () => {
     const path = "/search?q=cafe&has=outdoor_seating%2Cwifi&page=2";
     expect(searchPath({ q: "cafe", has: ["wifi", "outdoor_seating"], page: 2 })).toBe(path);

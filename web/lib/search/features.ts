@@ -42,3 +42,9 @@ export function featureName(feature: string): string {
 export function featureNames(features: string[]): string {
   return LIST.format(features.map(featureName));
 }
+
+/** What the filters on keep, in words: "listed as open now with vegan options and wifi"; "" with none on. */
+export function listedAs(features: string[], openNow: boolean): string {
+  if (features.length === 0 && !openNow) return "";
+  return `listed${openNow ? " as open now" : ""}${features.length > 0 ? ` with ${featureNames(features)}` : ""}`;
+}

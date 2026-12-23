@@ -68,8 +68,8 @@ export function GoodToKnow({ name, attributes, osm, lat, lon, texts }: Props) {
           <span className="sr-only">: {name}, opens OpenStreetMap in a new tab</span>
         </a>
         <p className="text-xs text-muted">
-          This opens a note on OpenStreetMap, the public map that features here come from. You usually don&apos;t need an
-          account. Name the place, and write what you know yourself, not what another site says.
+          This opens a note on OpenStreetMap, the public map that features and hours here come from. You usually don&apos;t
+          need an account. Name the place, and write what you know yourself, not what another site says.
           {record && (
             <>
               {" "}
@@ -78,7 +78,7 @@ export function GoodToKnow({ name, attributes, osm, lat, lon, texts }: Props) {
           )}
         </p>
         <p className="text-xs text-muted">
-          Once a volunteer there makes the change, features such as wifi reach bostonbites with a monthly data refresh. The
+          Once a volunteer there makes the change, features and hours reach bostonbites with a monthly data refresh. The
           name, address and contact details, and whether a place is still listed at all, may come from another source.
         </p>
       </div>

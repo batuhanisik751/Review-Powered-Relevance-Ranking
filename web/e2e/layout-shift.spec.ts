@@ -45,6 +45,14 @@ test("the results don't move when the page's scripts load", async ({ page }) => 
   expect(await shiftOf(page, `/search?q=${TWO_PAGE_QUERY}`, ready)).toBeLessThan(0.01);
 });
 
+test("a place's page doesn't move when it says whether the place is open", async ({ page }) => {
+  test.skip(!!target, "local only: needs the e2e seed's places");
+  await stubMapStyle(page);
+  await page.clock.setFixedTime(new Date("2027-01-05T17:00:00Z"));
+  const ready = page.getByText("Open until 10 PM", { exact: true });
+  expect(await shiftOf(page, "/place/overture:e2e-02", ready)).toBeLessThan(0.01);
+});
+
 test("nothing moves when the saved lists show", async ({ page }) => {
   await page.addInitScript(() => {
     const place = (n: number) => ({ key: `osm:node/${n}`, name: `Place ${n}`, categories: ["cafe"], address: "1 Main St" });

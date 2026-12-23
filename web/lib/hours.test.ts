@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hoursLabel, isOpen, minuteOfWeek, quarterOf, type Week, weekFrom, weekTable } from "./hours";
+import { holidayAt, hoursLabel, isOpen, minuteOfWeek, quarterOf, type Week, weekFrom, weekTable } from "./hours";
 
 const [MO, TU, WE, TH, FR, SA, SU] = [0, 1, 2, 3, 4, 5, 6].map((d) => d * 1440);
 const h = (hour: number, minute = 0) => hour * 60 + minute;
@@ -73,10 +73,10 @@ describe("the label", () => {
     const week: Week = [[MO + h(8), MO + h(9)], [WE + h(17), WE + h(22)]];
     expect(at(week, jan(6, 12))).toEqual({ open: false, text: "Closed, opens 5 PM" });
     expect(at(week, jan(5, 12)).text).toBe("Closed, opens 5 PM tomorrow");
-    expect(at(week, jan(4, 12)).text).toBe("Closed, opens 5 PM Wednesday");
-    expect(at(week, jan(7, 12)).text).toBe("Closed, opens 8 AM Monday");
+    expect(at(week, jan(4, 12)).text).toBe("Closed, opens 5 PM Wed");
+    expect(at(week, jan(7, 12)).text).toBe("Closed, opens 8 AM Mon");
     expect(at(week, jan(10, 12)).text).toBe("Closed, opens 8 AM tomorrow"); // Sunday to Monday
-    expect(at([[MO + h(8), MO + h(9)]], jan(4, 12)).text).toBe("Closed, opens 8 AM next Monday");
+    expect(at([[MO + h(8), MO + h(9)]], jan(4, 12)).text).toBe("Closed, opens 8 AM next Mon");
   });
 
   it("knows around the clock and never", () => {
@@ -96,6 +96,12 @@ describe("the label", () => {
     const eve = new Date("2027-11-25T01:00:00Z"); // Wednesday 8 PM
     expect(at(daily(h(8), h(17)), eve).text).toBe("Closed, usually opens 8 AM tomorrow");
   });
+});
+
+it("a holiday is one by Boston's date, not UTC's", () => {
+  expect(holidayAt(new Date("2026-12-24T04:30:00Z"))).toBe(false); // still the 23rd in Boston
+  expect(holidayAt(new Date("2026-12-24T05:30:00Z"))).toBe(true);
+  expect(holidayAt(new Date("2026-12-26T04:30:00Z"))).toBe(true); // still the 25th
 });
 
 describe("the week as a table", () => {
@@ -131,9 +137,5 @@ describe("the week as a table", () => {
     expect(table.slice(4)).toEqual(["Friday: 5 PM to midnight", "Saturday: Open 24 hours", "Sunday: midnight to 2 AM"]);
     expect(new Set(rows(ALWAYS).map((r) => r.split(": ")[1]))).toEqual(new Set(["Open 24 hours"]));
     expect(rows([])).toEqual(expect.arrayContaining(["Monday: Closed", "Sunday: Closed"]));
-  });
-
-  it("numbers the days from Monday, for marking today's", () => {
-    expect(weekTable(ALWAYS).map((r) => r.day)[Math.floor(minuteOfWeek(jan(6, 12)) / 1440)]).toBe("Wednesday");
   });
 });

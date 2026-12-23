@@ -64,8 +64,9 @@ describe("POST /api/v1/places", () => {
     expect(a.status).toBe(200);
     expect(a.cache).toBe("no-store");
     expect(a.body.places.map((p: { key: string }) => p.key)).toEqual([other, PIZZA]);
-    expect(Object.keys(a.body.places[1]).sort()).toEqual(["address", "categories", "key", "name", "visitorRating"]);
+    expect(Object.keys(a.body.places[1]).sort()).toEqual(["address", "categories", "hours", "key", "name", "visitorRating"]);
     expect(a.body.places[1]).toMatchObject({ name: "Slice Theory Pizza", visitorRating: { count: 0, average: null } });
+    expect(a.body.places[1].hours).toHaveLength(8); // every night, Sunday's cut by the week's end (decision F.35)
     expect(a.body.missing).toEqual([]);
   });
 

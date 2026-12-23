@@ -18,6 +18,8 @@ const PAGES = [
   ["results", `/search?q=${TWO_PAGE_QUERY}`],
   ["results lacking a feature", "/search?q=pizza+with+wifi+and+takeout"],
   ["results with filters on", `/search?q=${TWO_PAGE_QUERY}&has=takeout%2Cdelivery`],
+  ["places open now", `/search?q=${TWO_PAGE_QUERY}&open=now`],
+  ["a place with hours", "/place/overture:e2e-02"],
   ["filters that leave nothing", `/search?q=${TWO_PAGE_QUERY}&has=delivery%2Cgluten_free%2Cwheelchair%2Cwifi`],
   ["not covered", `/search?q=${encodeURIComponent(UNCOVERED_QUERY)}`],
   ["place", ""], // from placePath: the seed's awkward key locally, a real place when deployed
