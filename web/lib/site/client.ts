@@ -6,6 +6,7 @@ import type { ErrorCode } from "@/lib/api/errors";
 import type { PlacesAnswer } from "@/lib/api/places";
 import type { RatingSummary } from "@/lib/api/ratings";
 import type { SiteSearch } from "@/lib/api/vote";
+import type { Prefer } from "@/lib/search/types";
 
 import { PAGE_SIZE } from "./limits";
 
@@ -50,6 +51,7 @@ export function searchWithLocation(req: {
   lat: number;
   lon: number;
   radiusKm?: number;
+  prefer?: Prefer;
   offset?: number;
 }): Promise<ClientResult<SiteSearch>> {
   const body: Record<string, unknown> = { q: req.q };
@@ -58,6 +60,7 @@ export function searchWithLocation(req: {
   if (req.open) body.open = "now";
   body.lat = req.lat;
   body.lon = req.lon;
+  if (req.prefer) body.prefer = req.prefer;
   if (req.radiusKm !== undefined) body.radius_km = req.radiusKm;
   body.limit = PAGE_SIZE;
   if (req.offset !== undefined) body.offset = req.offset;

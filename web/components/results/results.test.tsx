@@ -51,6 +51,7 @@ function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
     parsed: { matchText: "pizza", city: "boston", area: null, attributes: ["takeout"], nearMe: false },
     filters: [],
     openAt: null,
+    prefer: null,
     scoring: { max: 1.15, distance: false, features: true },
     results: [RESULT],
     total: 100,

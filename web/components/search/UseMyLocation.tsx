@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useReducer, useRef, useState } from "react";
+import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 
 import { HintLines } from "@/components/results/HintLines";
 import { ResultCard } from "@/components/results/ResultCard";
@@ -8,6 +8,7 @@ import { ResultsWithMap } from "@/components/results/ResultsWithMap";
 import { SearchStates } from "@/components/results/SearchStates";
 import { askedAttributes } from "@/lib/search/features";
 import { MAX_WINDOW } from "@/lib/search/limits";
+import type { Prefer } from "@/lib/search/types";
 import { LOCATION_PRIVACY } from "@/lib/site/copy";
 import { useHydrated } from "@/lib/site/hydrated";
 import {
@@ -21,7 +22,11 @@ import {
 } from "@/lib/site/location";
 import type { FiltersOn } from "@/lib/site/search-path";
 
+import { CloserSlider, STOPS } from "./CloserSlider";
 import { FilterBar } from "./FilterBar";
+
+/** How long the slider rests before it searches, so a drag past a stop isn't a search of its own. */
+const SETTLE_MS = 400;
 
 type Props = {
   q: string;
@@ -38,7 +43,8 @@ type Props = {
  * "Use my location": searches again from the browser's position and shows those results
  * in place of `children` (the server's). The position stays in this component, for
  * "More results" and the filters, and is never stored. Without scripts there is no button.
- * The filters are here since they search from the position too, once it is in use.
+ * The filters are here since they search from the position too, once it is in use, and so is the
+ * slider for how much being close matters (decision F.39), which asks for the position itself.
  */
 export function UseMyLocation({ q, city, filters, openAt, holiday, address, area, children }: Props) {
   const hydrated = useHydrated();
@@ -46,10 +52,15 @@ export function UseMyLocation({ q, city, filters, openAt, holiday, address, area
   const where = useRef<Coords | null>(null);
   // Next keeps this component, and its state, from one search to the next: a new address starts over.
   const [shown, setShown] = useState(address);
+  // The slider's stop, and the one the last search was sent with: each move is searched once at most,
+  // whatever comes back.
+  const [closer, setCloser] = useState({ address, stop: 0, sent: 0 });
   if (shown !== address) {
     setShown(address);
+    setCloser({ address, stop: 0, sent: 0 });
     dispatch({ type: "reset" });
   }
+  const { stop, sent } = closer;
   // Only the last request's answer counts: a late one must not pass for the one after it.
   const last = useRef(0);
   const request = () => {
@@ -62,24 +73,44 @@ export function UseMyLocation({ q, city, filters, openAt, holiday, address, area
   const on = done ? { has: done.res.filters ?? [], open: typeof done.res.openAt === "number" } : filters;
   const nothing = done?.res.results.length === 0;
 
-  const start = async () => {
+  /** Runs a search with the slider where it is. One that fails puts it at `back`, the stop of the
+   *  results then shown. */
+  const withStop = async (back: number, search: (prefer?: Prefer) => Promise<boolean>) => {
+    setCloser((c) => ({ ...c, sent: stop }));
+    if (await search(STOPS[stop].prefer)) return;
+    setCloser((c) => (c.address === address ? { address, stop: back, sent: back } : c));
+  };
+  const start = () => {
     if (busy) return;
     const { current, send } = request();
-    const at = await searchNearMe({ q, city, ...on }, send);
-    if (current()) where.current = at;
+    return withStop(0, async (prefer) => {
+      const at = await searchNearMe({ q, city, ...on, prefer }, send);
+      if (current()) where.current = at;
+      return at !== null;
+    });
   };
   const more = async () => {
     if (!canSearchAgain(state) || !where.current) return;
     const { send } = request();
     send({ type: "more" });
-    await searchAgain({ q, city, ...on, offset: state.res.results.length }, where.current, send);
+    const prefer = STOPS[sent].prefer;
+    await searchAgain({ q, city, ...on, prefer, offset: state.res.results.length }, where.current, send);
   };
-  const filter = async (next: FiltersOn) => {
-    if (!canSearchAgain(state) || !where.current) return;
+  const filter = (next: FiltersOn) => {
+    const at = where.current;
+    if (!canSearchAgain(state) || !at) return;
     const { send } = request();
     send({ type: "filter" });
-    await searchAgain({ q, city, ...next }, where.current, send);
+    return withStop(sent, (prefer) => searchAgain({ q, city, ...next, prefer }, at, send));
   };
+  // A move waits for whatever is under way, then searches from the position, or asks for it.
+  const outside = done?.res.hints.includes("location_outside_city") ?? false;
+  const waiting = busy || (done !== null && !canSearchAgain(done));
+  useEffect(() => {
+    if (stop === sent || waiting) return;
+    const timer = setTimeout(() => void (done ? filter(on) : start()), SETTLE_MS);
+    return () => clearTimeout(timer);
+  });
 
   return (
     <>
@@ -100,6 +131,12 @@ export function UseMyLocation({ q, city, filters, openAt, holiday, address, area
           {locationStatus(state, area)}
         </p>
       </div>
+      {/* With an area named, distance is from there, not from the visitor (decision 3.10). */}
+      {area === null && (
+        <div className={hydrated ? "js-only" : "js-only invisible"}>
+          <CloserSlider stop={stop} onChange={(n) => setCloser((c) => ({ ...c, stop: n }))} outside={outside} />
+        </div>
+      )}
       <FilterBar
         q={q}
         city={city}

@@ -19,6 +19,7 @@ function answer(keys: string[], total = 40): SiteSearch {
     parsed: { matchText: "pizza", city: "boston", area: null, attributes: [], nearMe: false },
     filters: [],
     openAt: null,
+    prefer: null,
     scoring: { max: 1.25, distance: true, features: false },
     results: keys.map((key, i) => ({
       placeId: i,
@@ -226,6 +227,19 @@ describe("searchNearMe", () => {
     expect(body).toMatchObject({ q: "pizza", city: "boston", has: ["wifi"], open: "now", lat: 1, lon: 2, offset: 20 });
     expect(r.state()).toMatchObject({ kind: "done" });
   });
+
+  it("sends how much being close matters, and says whether the search worked (decision F.39)", async () => {
+    const fetch = stubFetch(200, answer(["a"]));
+    const bodies = () => fetch.mock.calls.map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)));
+    const r = run();
+    const at = await searchNearMe({ q: "pizza", prefer: "closest" }, r.dispatch, { geolocation: geo({ lat: 1, lon: 2 }) });
+    expect(await searchAgain({ q: "pizza", has: [], open: false, prefer: "balanced" }, at!, r.dispatch)).toBe(true);
+    expect(await searchAgain({ q: "pizza", has: [], open: false }, at!, r.dispatch)).toBe(true);
+    expect(bodies().map((b) => b.prefer)).toEqual(["closest", "balanced", undefined]);
+    expect(bodies()[2]).not.toHaveProperty("prefer");
+    stubFetch(503, { error: { code: "db_unavailable", message: "The database is waking up." } });
+    expect(await searchAgain({ q: "pizza", has: [], open: false }, at!, r.dispatch)).toBe(false);
+  });
 });
 
 describe("locationStatus", () => {
@@ -252,6 +266,15 @@ describe("locationStatus", () => {
     const message = "Nothing listed with wifi matched. Take off a filter, or try other words.";
     const none: SiteSearch = { ...answer([], 0), filters: ["wifi"], notice: { code: "no_matches", message } };
     expect(locationStatus({ kind: "done", res: none }, null)).toBe(message);
+  });
+
+  it("says how much being close counts, before the filters", () => {
+    const said = (res: Partial<SiteSearch>) => locationStatus({ kind: "done", res: { ...answer(["a"]), ...res } }, null);
+    expect(said({ prefer: "closest" })).toBe("These results now use your location, nearby places first.");
+    expect(said({ prefer: "balanced", filters: ["wifi"] })).toBe(
+      "These results now use your location, nearby places count more, only places listed with wifi.",
+    );
+    expect(said({ prefer: undefined })).toBe("These results now use your location."); // from an older deploy
   });
 
   it("says what is happening while it works", () => {

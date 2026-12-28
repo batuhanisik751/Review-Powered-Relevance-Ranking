@@ -3,12 +3,18 @@
 // "More results" and the filters. Nothing is written to storage or cookies.
 
 import type { ErrorCode } from "@/lib/api/errors";
+import type { Prefer } from "@/lib/search/types";
 
 import { searchWithLocation } from "./client";
 import { LOCATION_OFF, LOCATION_OFF_AREA, RESTING } from "./copy";
 import type { SiteSearch } from "./data";
 import { onlyPlaces } from "./format";
 import type { FiltersOn } from "./search-path";
+
+const CLOSE_WORDS: Record<Prefer, string> = {
+  balanced: ", nearby places count more",
+  closest: ", nearby places first",
+};
 
 /** How long to wait for a position, the browser's permission prompt included. */
 export const LOCATION_TIMEOUT_MS = 10_000;
@@ -104,7 +110,12 @@ export function locationStatus(state: LocationState, area: string | null): strin
       if (state.loadingMore) return "Loading more results…";
       if (state.filtering) return "Searching near you…";
       const only = onlyPlaces(state.res);
-      return state.filterError ?? state.res.notice?.message ?? `These results now use your location${only && `, ${only}`}.`;
+      const close = state.res.prefer ? CLOSE_WORDS[state.res.prefer] : "";
+      return (
+        state.filterError ??
+        state.res.notice?.message ??
+        `These results now use your location${close}${only && `, ${only}`}.`
+      );
     }
     case "denied":
     case "unavailable":
@@ -144,7 +155,7 @@ type Dispatch = (e: LocationEvent) => void;
  * worked, for "More results" and the filters, or null.
  */
 export async function searchNearMe(
-  req: { q: string; city?: string } & Partial<FiltersOn>,
+  req: { q: string; city?: string; prefer?: Prefer } & Partial<FiltersOn>,
   dispatch: Dispatch,
   deps: Deps = { geolocation: globalThis.navigator?.geolocation },
 ): Promise<Coords | null> {
@@ -160,13 +171,14 @@ export async function searchNearMe(
   return r.ok ? where : null;
 }
 
-/** Another search from the same position: the next page, or other filters (dispatch "more" or
- *  "filter" first). */
+/** Another search from the same position: the next page, or other filters or another preference for
+ *  close places (dispatch "more" or "filter" first). Whether it worked. */
 export async function searchAgain(
-  req: { q: string; city?: string; offset?: number } & FiltersOn,
+  req: { q: string; city?: string; offset?: number; prefer?: Prefer } & FiltersOn,
   where: Coords,
   dispatch: Dispatch,
-): Promise<void> {
+): Promise<boolean> {
   const r = await searchWithLocation({ ...req, ...where });
   dispatch(r.ok ? { type: "result", res: r.data } : { type: "error", code: r.code, message: r.message });
+  return r.ok;
 }
