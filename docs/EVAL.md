@@ -2,7 +2,7 @@
 
 This page records how the search is measured and what the numbers are. The numbers come from `engine eval run`; the commands are in the README's Evaluation section.
 
-**Status (2026-12-16):** Phase 5 is done. Every experiment kept the starting configuration, so `config/weights.json` and `config/models.json` are unchanged (decision F.14), and the 20 test queries were run once with it (Test results, below). 2,104 pooled places are graded: the first pool's 1,847, plus 257 that experiment finalists brought into their top 10 (decision 5.4).
+**Status (2026-12-16):** Phase 5 is done. Every experiment kept the starting configuration, so `config/weights.json` and `config/models.json` are unchanged (decision F.14), and the 20 test queries were run once with it (Test results, below). 2,104 pooled places are graded: the first pool's 1,847, plus 257 that experiment finalists brought into their top 10 (decision 5.4). On 2026-12-27, 30 more were graded for the refresh gate (Limits, below), so 2,134 are graded now; the results below are from before that.
 
 ## Method
 
@@ -137,5 +137,6 @@ Focus moved on every press and left the map after its own controls. The walkthro
 - Pool depth 10 means places that a system ranks 11th to 50th are usually unlabeled. That affects Recall@50 more than the top-10 metrics.
 - The test split was run once, after the configuration was frozen. The dev numbers were used for tuning and read a little high.
 - The 257 places that experiment finalists added were graded the same way, with the same rubric, after the experiment that found them (decision 5.4); the experiment was then run again, and every finalist's top 10 was at least 99% graded.
+- On 2026-12-24 the gate refused the first refresh with Overture's 2026-12-16.0 release (dev nDCG@10 0.706 live, 0.566 new; judged@10 0.997 and 0.767). It had brought in about 2,300 places that only Foursquare lists, which are now left out (decision F.38). The 30 other places new to the dev queries' top 10s were graded on 2026-12-27 with the same rubric, blind, from cards mixed with 30 that already had grades: 27 of those 30 got the same grade again, and the other 3 were one apart.
 - Dense search uses an approximate (HNSW) index shared by every index version, and Postgres decides per query whether to use it. Measured 2026-12-09 on the local index with the live MiniLM version and an arctic-s experiment version both present, over 24 strings (the test fixture's queries and 12 category names), top 100 places from 300 chunks: Postgres answered every search by exact scan, so both models were compared exactly. With the index forced on, recall@100 against exact was 0.997 (MiniLM) and 0.995 (arctic-s), worst 0.97 and 0.95. So whether a run used the index moves under 0.5% of the dense top 100 on average.
 - 40 dev queries can tell apart only large differences. Experiments are dev-only, and tuning on them overfits a little; the test split is the honest number.
