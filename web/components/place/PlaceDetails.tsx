@@ -10,9 +10,11 @@ import { formatCategories, formatDay } from "@/lib/site/format";
 import { KINDS, kindOf } from "@/lib/site/kind";
 import { osmPinUrl } from "@/lib/site/map";
 import { placeCard } from "@/lib/site/saved";
+import type { SimilarPlace } from "@/lib/site/similar-data";
 
 import { GoodToKnow } from "./GoodToKnow";
 import { Hours } from "./Hours";
+import { MoreLikeThis } from "./MoreLikeThis";
 import { RateThisPlace } from "./RateThisPlace";
 import { RatingSummaryLine } from "./Stars";
 
@@ -44,9 +46,11 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-/** Everything the index has on one place, with where each part came from, and its visitors'
- *  rating (decision F.25; null when it couldn't be read). */
-export function PlaceDetails({ place, rating = null }: { place: PlaceView; rating?: RatingSummary | null }) {
+type Props = { place: PlaceView; rating?: RatingSummary | null; similar?: SimilarPlace[] | null };
+
+/** Everything the index has on one place, with where each part came from, its visitors' rating
+ *  (decision F.25) and places like it (F.40); each of those two is null when it couldn't be read. */
+export function PlaceDetails({ place, rating = null, similar = null }: Props) {
   const kinds = formatCategories(place.categories);
   const kind = kindOf(place.categories);
   const area = areaAt(place.lat, place.lon); // its neighborhood or town (decision F.33)
@@ -131,6 +135,7 @@ export function PlaceDetails({ place, rating = null }: { place: PlaceView; ratin
           </p>
         </aside>
       </div>
+      <MoreLikeThis places={similar} />
     </article>
   );
 }

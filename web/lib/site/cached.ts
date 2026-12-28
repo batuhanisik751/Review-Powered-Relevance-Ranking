@@ -13,6 +13,7 @@ import { ratingTag, type RatingSummary } from "@/lib/api/ratings";
 
 import { type AreaListState, type AreaState, loadArea, loadAreaCounts, loadAreaList } from "./area-data";
 import { loadCities, loadPlace, loadRatings, type PlaceState } from "./data";
+import { loadSimilar, type SimilarPlace } from "./similar-data";
 
 /** The live index's data dates for the footer, or null when they can't be read. */
 export async function footerDates(): Promise<Record<string, string> | null> {
@@ -32,6 +33,16 @@ export async function cachedPlace(segments: string[]): Promise<PlaceState> {
   if (state.kind === "resting") cacheLife("minutes");
   else cacheLife("hours");
   return state;
+}
+
+/** The places most like this one (decision F.40), or null. */
+export async function cachedSimilar(key: string): Promise<SimilarPlace[] | null> {
+  "use cache";
+  cacheTag("live-version");
+  const places = await loadSimilar(key);
+  if (places) cacheLife("hours");
+  else cacheLife("minutes");
+  return places;
 }
 
 /** How many places each neighborhood and town has (decision F.32), or null. */
