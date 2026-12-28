@@ -26,6 +26,23 @@ export function rrf(lists: Candidate[][], k = RRF_K): Map<number, number> {
   return scores;
 }
 
+/** Two lists of one kind as one: every place once, by score, ranked anew. Both lists' scores must be
+ *  on one scale, as two searches of the same kind for the same words are. */
+export function mergeLists(a: Candidate[], b: Candidate[]): Candidate[] {
+  const byPlace = new Map([...b, ...a].map((c) => [c.placeId, c]));
+  return [...byPlace.values()]
+    .sort((x, y) => y.score - x.score || x.placeId - y.placeId)
+    .map((c, i) => ({ ...c, rank: i + 1 }));
+}
+
+/** The lists with only the places that match in meaning at least `share` as well as the best one does
+ *  (decision F.39). Ranks stay as they were. */
+export function onlyMatches(lists: Candidate[][], dense: Candidate[], share: number): Candidate[][] {
+  const best = Math.max(0, ...dense.map((c) => c.score));
+  const good = new Set(dense.filter((c) => c.score >= share * best).map((c) => c.placeId));
+  return lists.map((list) => list.filter((c) => good.has(c.placeId)));
+}
+
 /**
  * 1 within the free radius, then falling with x = decayPerKm * (km beyond it): e^-x (exp,
  * the default), max(0, 1 - x) (linear) or e^-(x^2) (gauss).

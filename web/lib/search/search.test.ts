@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { rolledBack } from "../../tests/rolled-back";
 import { createPool } from "../db";
 import { budgetToday } from "./budget";
-import { CITIES } from "./config";
+import { CITIES, PREFER } from "./config";
 import { DEFAULT_K } from "./candidates";
 import { MAX_WINDOW } from "./limits";
 import { IndexNotReady, search, SearchInputError } from "./search";
@@ -355,6 +355,8 @@ describe("search", () => {
       { q: "pizza", radiusKm: 2 },
       { q: "pizza", lat: 42.3, lon: -71, radiusKm: 0.4 },
       { q: "pizza", lat: 42.3, lon: -71, radiusKm: 51 },
+      { q: "pizza", prefer: "closest" as const },
+      { q: "pizza", lat: 42.3, lon: -71, prefer: "nearest" as "closest" },
     ];
     for (const req of bad) {
       await expect(search(req, { db }), JSON.stringify(req)).rejects.toBeInstanceOf(SearchInputError);
@@ -732,4 +734,141 @@ describe("the query vectors kept in memory (decision F.31)", () => {
     expect(v.get("minilm", "cafe")).toBe(a);
     expect(v.get("bge", "cafe")).toBe(c);
   });
+});
+
+describe("a preference for close places (decision F.39)", () => {
+  /** Taco places in the live version: `near` weak matches within 1 km, `far` strong ones 4 km north. */
+  const withTacos = <T>(near: number, far: number, fn: (tx: Pool) => Promise<T>) =>
+    rolledBack(db, async (tx) => {
+      const live = (await tx.query("select id from index_version where status = 'live'")).rows[0].id;
+      const add = async (id: number, name: string, text: string, north: number) => {
+        await tx.query(
+          `insert into place (id, index_version, source_id, source_place_id, name, lat, lon, data_as_of, key)
+           overriding system value values ($1, $2, 'overture', $3, $3, $4, $5, current_date, 'overture:' || $3)`,
+          [id, live, name, center.lat + north / 111.2, center.lon],
+        );
+        await tx.query(
+          `insert into chunk (id, place_id, index_version, kind, text) overriding system value
+           values ($1, $1, $2, 'profile', $3)`,
+          [id, live, text],
+        );
+      };
+      for (let i = 1; i <= far; i++) await add(9_000_000 + i, `Far Taco ${i}`, "tacos tacos tacos", 4 + i / 1000);
+      for (let i = 1; i <= near; i++) await add(9_100_000 + i, `Near Taco ${i}`, "a quiet room that also has tacos", i / 50);
+      return fn(tx);
+    });
+  const ask = (tx: Pool, req: Partial<SearchRequest>) =>
+    search({ q: "tacos", ...center, limit: 50, ...req }, { db: tx, claim: async () => false });
+  const nearShare = (names: string[]) => names.filter((n) => n.startsWith("Near")).length;
+
+  it("moves a nearer place above a better match, and the answer says so", async () => {
+    await withTacos(1, 1, async (tx) => {
+      const usual = await ask(tx, {});
+      expect(usual.results.map((r) => r.name)).toEqual(["Far Taco 1", "Near Taco 1"]);
+      expect(usual.prefer).toBeNull();
+      for (const prefer of ["balanced", "closest"] as const) {
+        const res = await ask(tx, { prefer });
+        expect(res.results.map((r) => r.name), prefer).toEqual(["Near Taco 1", "Far Taco 1"]);
+        expect(res.prefer, prefer).toBe(prefer);
+        expect(res.scoring, prefer).toMatchObject({ max: 1 + PREFER[prefer].dist, distance: true });
+      }
+    });
+  }, 30_000);
+
+  it("closest finds places near the visitor that a hundred better matches elsewhere would crowd out", async () => {
+    await withTacos(20, DEFAULT_K + 10, async (tx) => {
+      expect(nearShare((await ask(tx, {})).results.map((r) => r.name))).toBe(0);
+      const res = await ask(tx, { prefer: "closest" });
+      expect(res.results[0].name).toMatch(/^Near/);
+      expect(nearShare(res.results.map((r) => r.name))).toBe(20);
+      expect(res.total).toBe(MAX_WINDOW); // the others are still there
+      const more = await ask(tx, { prefer: "closest", limit: 10, offset: 15 });
+      expect(more.results.map((r) => r.name)).toEqual(res.results.slice(15, 25).map((r) => r.name));
+    });
+  }, 30_000);
+
+  it("only real matches are brought near: a place next door that merely isn't far doesn't pass for one", async () => {
+    await withTacos(3, 2, async (tx) => {
+      const vec = (x: number) => `[${[x, Math.sqrt(1 - x * x), ...new Array(382).fill(0)].join(",")}]`;
+      await tx.query("update chunk set embedding = $1::vector where id between 9000001 and 9000002", [vec(1)]);
+      await tx.query("update chunk set embedding = $1::vector where id = 9100001", [vec(0.7)]);
+      await tx.query("update chunk set embedding = $1::vector where id between 9100002 and 9100003", [vec(0.5)]);
+      const deps = { db: tx, embed: async () => Float32Array.from([1, ...new Array(383).fill(0)]), claim: async () => true };
+      const usual = await search({ q: "tacos", ...center, limit: 50 }, deps);
+      expect(nearShare(usual.results.map((r) => r.name))).toBe(3);
+      const res = await search({ q: "tacos", ...center, limit: 50, prefer: "closest" }, deps);
+      expect(res.results.map((r) => r.name)).toEqual(["Near Taco 1", "Far Taco 1", "Far Taco 2"]);
+      expect(res.total).toBe(3);
+    });
+  }, 30_000);
+
+  it("runs the model once and claims one search", async () => {
+    const embed = vi.fn(async () => Float32Array.from([1, ...new Array(383).fill(0)]));
+    const claim = vi.fn(async () => true);
+    await search({ q: "tacos", ...center, prefer: "closest" }, { db, embed, claim });
+    expect(embed).toHaveBeenCalledTimes(1);
+    expect(claim).toHaveBeenCalledTimes(1);
+  }, 30_000);
+
+  it("a failed dense search is said once, and logged once", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const embed = async () => new Float32Array(3).fill(1); // the wrong size: pgvector refuses it
+      const res = await search({ q: "slice pizza", ...center, prefer: "closest" }, { db, embed });
+      expect(res.hints).toEqual(["lexical_only"]);
+      expect(res.results.length).toBeGreaterThan(0);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  }, 30_000);
+
+  it("a radius asked for stands", async () => {
+    await withTacos(20, 5, async (tx) => {
+      expect((await ask(tx, { prefer: "closest", radiusKm: 10 })).total).toBe(25);
+      expect((await ask(tx, { prefer: "closest", radiusKm: 0.5 })).total).toBe(20);
+    });
+  }, 30_000);
+
+  it("covers as much as the usual search: a visitor and places just past the city's edge count", async () => {
+    await rolledBack(db, async (tx) => {
+      const live = (await tx.query("select id from index_version where status = 'live'")).rows[0].id;
+      const [, minLat] = CITIES[0].bbox;
+      const edge = { lat: minLat - 3 / 111.2, lon: center.lon }; // 3 km outside the box, within the 5 around it
+      await tx.query(
+        `insert into place (id, index_version, source_id, source_place_id, name, lat, lon, data_as_of, key)
+         overriding system value values (9200001, $1, 'overture', 'edge', 'Edge Taco', $2, $3, current_date, 'overture:edge')`,
+        [live, edge.lat, edge.lon],
+      );
+      await tx.query(
+        `insert into chunk (id, place_id, index_version, kind, text) overriding system value
+         values (9200001, 9200001, $1, 'profile', 'tacos')`,
+        [live],
+      );
+      for (const at of [center, edge]) {
+        const res = await search({ q: "tacos", ...at, prefer: "closest" }, { db: tx, claim: async () => false });
+        expect(res.results.map((r) => r.name)).toContain("Edge Taco");
+        expect(res.hints).not.toContain("location_outside_city");
+        expect(res.prefer).toBe("closest");
+      }
+    });
+  }, 30_000);
+
+  it("changes nothing for a visitor far outside the covered area, but for saying so", async () => {
+    const newYork = { lat: 40.7128, lon: -74.006 };
+    for (const q of ["burger or cafe", "burger or cafe in Boston"]) {
+      const usual = await search({ q, ...newYork }, { db });
+      const res = await search({ q, ...newYork, prefer: "closest" }, { db });
+      expect(usual.results.length).toBeGreaterThan(0);
+      expect(res, q).toEqual({ ...usual, hints: ["location_outside_city"] });
+      expect(res.prefer, q).toBeNull();
+    }
+  }, 30_000);
+
+  it("changes nothing when the query names an area: distance is from there", async () => {
+    const usual = await search({ q: "burger or cafe in Charlestown", ...center }, { db });
+    const res = await search({ q: "burger or cafe in Charlestown", ...center, prefer: "closest" }, { db });
+    expect(res).toEqual({ ...usual, prefer: null });
+    expect(usual.results.length).toBeGreaterThan(0);
+  }, 30_000);
 });

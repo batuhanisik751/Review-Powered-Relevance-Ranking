@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { quarterOf } from "@/lib/hours";
-import type { SearchMode, SearchRequest, WeightOverrides } from "@/lib/search/types";
+import type { Prefer, SearchMode, SearchRequest, WeightOverrides } from "@/lib/search/types";
 
 import { ApiError } from "./errors";
 
@@ -88,6 +88,7 @@ const bodyFields = {
   lat: optional(number("lat")),
   lon: optional(number("lon")),
   radius_km: optional(number("radius_km")),
+  prefer: optional(text("prefer")), // only here: it needs a location
   limit: optional(number("limit")),
   offset: optional(number("offset")),
 };
@@ -106,6 +107,7 @@ type Parsed = {
   lat?: number;
   lon?: number;
   radius_km?: number;
+  prefer?: string;
   limit?: number;
   offset?: number;
   mode?: string;
@@ -121,6 +123,7 @@ function toRequest(p: Parsed): SearchRequest {
   if (p.lat !== undefined) req.lat = p.lat;
   if (p.lon !== undefined) req.lon = p.lon;
   if (p.radius_km !== undefined) req.radiusKm = p.radius_km;
+  if (p.prefer !== undefined) req.prefer = p.prefer as Prefer; // search() checks the value
   if (p.limit !== undefined) req.limit = p.limit;
   if (p.offset !== undefined) req.offset = p.offset;
   if (p.mode !== undefined) req.mode = p.mode as SearchMode; // search() checks the value

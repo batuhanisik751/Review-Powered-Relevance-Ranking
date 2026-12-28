@@ -134,6 +134,25 @@ describe("GET /api/v1/search", () => {
     }
   }, 30_000);
 
+  it("prefer ranks close places higher, from a location in a POST body only (decision F.39)", async () => {
+    for (const prefer of ["balanced", "closest"]) {
+      const { status, body } = await post({ q: "cafe or pizza", ...center, prefer });
+      expect(status).toBe(200);
+      expect(body.prefer).toBe(prefer);
+      expect(body.results.length).toBeGreaterThan(0);
+    }
+    for (const req of [{ q: "cafe", ...center }, { q: "cafe", ...center, prefer: null }, { q: "cafe in charlestown", ...center, prefer: "closest" }]) {
+      expect((await post(req)).body.prefer, JSON.stringify(req)).toBeNull();
+    }
+    expect((await get("q=cafe")).body.prefer).toBeNull();
+    for (const wrong of [{ q: "cafe", prefer: "closest" }, { q: "cafe", ...center, prefer: "nearest" }, { q: "cafe", ...center, prefer: 1 }]) {
+      const res = await post(wrong);
+      expectError(res, 422, "validation_failed");
+      expect(res.body.error.message, JSON.stringify(wrong)).toContain("prefer");
+    }
+    expectError(await get("q=cafe&prefer=closest"), 422, "validation_failed");
+  }, 30_000);
+
   it("open=now keeps only places known to be open, by GET and by POST (decision F.36)", async () => {
     // The seed's burger bar never closes; the noodle house's hours aren't understood.
     for (const { status, body } of [await get("q=burger+or+noodles&open=now"), await post({ q: "burger or noodles", open: "now" })]) {

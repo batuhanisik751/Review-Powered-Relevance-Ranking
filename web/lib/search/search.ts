@@ -6,13 +6,13 @@ import { attributionFor } from "./attribution";
 import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
 import { claimSearch, utcDay } from "./budget";
 import { DEFAULT_K, denseCandidates, lexicalCandidates, type Near } from "./candidates";
-import { CITIES, COVERAGE, DEFAULT_CITY, WEIGHTS } from "./config";
+import { CITIES, COVERAGE, DEFAULT_CITY, PREFER, PREFER_MIN_MATCH, WEIGHTS } from "./config";
 import { IndexNotReady, SearchInputError } from "./errors";
 import { haversineKm, inBox, widenedBox } from "./geo";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_WINDOW, RADIUS_KM } from "./limits";
 import { parseQuery } from "./parse";
 import { FEATURES, listedAs, namedFeatures } from "./features";
-import { rerank, scoringFor, type RankedPlace } from "./rank";
+import { mergeLists, onlyMatches, rerank, scoringFor, type RankedPlace } from "./rank";
 import { highlightSnippet } from "./snippets";
 import { STOPWORDS } from "./stopwords";
 import type {
@@ -101,6 +101,12 @@ function checkRequest(req: SearchRequest): {
   if (openAt !== undefined && !(openAt >= 0 && openAt < WEEK && openAt % QUARTER === 0)) {
     throw new SearchInputError("openAt must be the start of a quarter hour, in minutes of the week");
   }
+  if (req.prefer !== undefined) {
+    if (!Object.hasOwn(PREFER, req.prefer)) {
+      throw new SearchInputError(`prefer must be one of ${Object.keys(PREFER).join(", ")}`);
+    }
+    if (!user) throw new SearchInputError("prefer needs lat and lon");
+  }
   if (req.mode !== undefined && !MODES.includes(req.mode)) {
     throw new SearchInputError(`mode must be one of ${MODES.join(", ")}`);
   }
@@ -155,6 +161,9 @@ function checkWeights(weights: WeightOverrides | undefined): void {
   }
 }
 
+/** The covered city around a location, its edge widened as searches widen it. */
+const cityAround = (user: LatLon, w: Weights) => CITIES.find((c) => inBox(user, widenedBox(c, w.freeRadiusKm)));
+
 /**
  * Which city to search: the explicit city, then the query's, then the one around the
  * user, then the default (with a hint when the user is somewhere else).
@@ -168,7 +177,7 @@ function resolveCity(
   const named = explicit ? CITIES.find((c) => c.slug === explicit) : fromQuery;
   if (named) return { city: named, hints: [] };
   if (user) {
-    const around = CITIES.find((c) => inBox(user, widenedBox(c, w.freeRadiusKm)));
+    const around = cityAround(user, w);
     if (around) return { city: around, hints: [] };
     return { city: DEFAULT_CITY, hints: ["location_outside_city"] };
   }
@@ -302,6 +311,12 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     ...req.weights,
     area: { ...WEIGHTS.area, ...req.weights?.area },
   };
+  // A preference stands down when the query names an area, as distance from there has its own rule
+  // (decision 3.10), and when the visitor is outside every covered city: nothing is close to them.
+  const covered = user !== null && cityAround(user, w) !== undefined;
+  const prefer = parsed.area || !covered ? undefined : req.prefer;
+  const { radiusKm: preferKm, ...closer } = prefer ? PREFER[prefer] : {};
+  const ranking: Weights = { ...w, ...closer }; // only for the ranking: `w` says how far to look
   const answer = (city: string | null, hints: Hint[] = [], notice?: SearchNotice) => ({
     query: req.q,
     parsed: {
@@ -313,7 +328,8 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     },
     filters,
     openAt: openAt ?? null,
-    scoring: scoringFor(parsed, user, w),
+    prefer: prefer ?? null,
+    scoring: scoringFor(parsed, user, ranking),
     results: [] as ResultView[],
     total: 0,
     ...(notice ? { notice } : {}),
@@ -331,6 +347,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     });
   }
   const { city, hints } = resolveCity(citySlug, parsed.city, user, w);
+  if (req.prefer && !covered && !parsed.area && hints.length === 0) hints.push("location_outside_city"); // a city was named
   const pq = { ...parsed, city };
   if (parsed.nearMe && !user && !parsed.area) hints.push("location_needed");
   if (!pq.matchText.split(" ").some((t) => t && !STOPWORDS.has(t))) {
@@ -342,65 +359,70 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
 
   const mode = req.mode ?? "hybrid";
   const k = DEFAULT_K; // candidates per list, at least MAX_WINDOW
-  // A radius search takes its candidates from inside the radius (measured from the
-  // user's location, even when the query names an area).
-  const near: Near | undefined = radiusKm === undefined ? undefined : { point: user!, radiusKm };
-  const lexical = mode === "dense" ? null : lexicalCandidates(db, pq, live.id, k, w, near, { has: filters, openAt });
-  let dense: Promise<Candidate[] | null> = Promise.resolve(null);
-  if (mode !== "lexical") {
+  const keep = { has: filters, openAt };
+  const wordsOnly = () => {
+    if (!hints.includes("lexical_only")) hints.push("lexical_only");
+    return null;
+  };
+  // A claim that fails counts as a spent budget: the model never runs unclaimed.
+  const full = async (): Promise<boolean> => {
+    try {
+      return await claim();
+    } catch (err) {
+      console.error("search budget claim failed, using full-text only:", errorLogLine(err));
+      return false;
+    }
+  };
+  // The query is embedded with the version's own model, so its vectors compare. Words this
+  // server embedded lately need no model run, so they claim nothing (decision F.31).
+  const queryVector = async (): Promise<Float32Array | null> => {
+    if (mode === "lexical") return null;
     if (!modelSpec(live.embedModel)) {
       // The index was built with a model this app doesn't know: no query vector compares.
       if (mode === "dense") throw new IndexNotReady(`index uses ${live.embedModel}`);
-      hints.push("lexical_only");
-    } else {
-      // A claim that fails counts as a spent budget: the model never runs unclaimed.
-      const full = async (): Promise<boolean> => {
-        try {
-          return await claim();
-        } catch (err) {
-          console.error("search budget claim failed, using full-text only:", errorLogLine(err));
-          return false;
-        }
-      };
-      // The query is embedded with the version's own model, so its vectors compare. Words this
-      // server embedded lately need no model run, so they claim nothing (decision F.31).
-      dense = (async () => {
-        let vector = vectors?.get(live.embedModel, pq.matchText);
-        if (!vector) {
-          if (!(await full())) {
-            if (mode === "dense") throw new IndexNotReady("the day's search budget is spent");
-            hints.push("lexical_only");
-            return null;
-          }
-          vector = await embed(pq.matchText, live.embedModel);
-          vectors?.set(live.embedModel, pq.matchText, vector);
-        }
-        return denseCandidates(db, vector, pq, live.id, k, w, near, { has: filters, openAt });
-      })();
-      if (mode === "dense") {
-        dense = dense.catch((err) => {
-          if (err instanceof EmbedUnavailable) throw new IndexNotReady(err.message);
-          throw err;
-        });
-      }
-      if (mode === "hybrid") {
-        dense = dense.catch((err) => {
-          console.error("dense search failed, using full-text only:", errorLogLine(err));
-          hints.push("lexical_only");
-          return null;
-        });
-      }
+      return wordsOnly();
     }
-  }
-  let [lexicalList, denseList] = await Promise.all([lexical, dense]);
-  if (radiusKm !== undefined) {
-    // The candidate box is a square around the radius: drop its corners.
-    const within = (c: Candidate) => haversineKm(user!, c.place) <= radiusKm;
-    lexicalList = lexicalList?.filter(within) ?? null;
-    denseList = denseList?.filter(within) ?? null;
-  }
-  const lists = [lexicalList, denseList].filter((l): l is Candidate[] => l !== null);
-  const ranked = rerank(lists, pq, user, w);
+    const kept = vectors?.get(live.embedModel, pq.matchText);
+    if (kept) return kept;
+    if (!(await full())) {
+      if (mode === "dense") throw new IndexNotReady("the day's search budget is spent");
+      return wordsOnly();
+    }
+    const vector = await embed(pq.matchText, live.embedModel);
+    vectors?.set(live.embedModel, pq.matchText, vector);
+    return vector;
+  };
+  // Where to look: a radius search takes its candidates from inside the radius (measured from the
+  // user's location, even when the query names an area). A preference for close places looks near
+  // the user as well as everywhere, so that better matches elsewhere don't crowd the near ones out.
+  const within = (km: number): Near => ({ point: user!, radiusKm: km });
+  const nears: (Near | undefined)[] =
+    radiusKm !== undefined ? [within(radiusKm)] : preferKm !== undefined ? [undefined, within(preferKm)] : [undefined];
+  // The candidate box is a square around the radius: drop its corners.
+  const inside = (list: Candidate[], near?: Near) =>
+    near ? list.filter((c) => haversineKm(near.point, c.place) <= near.radiusKm) : list;
+  const everywhere = async (find: (near?: Near) => Promise<Candidate[]>): Promise<Candidate[]> => {
+    const found = await Promise.all(nears.map(async (near) => inside(await find(near), near)));
+    return found.length === 1 ? found[0] : mergeLists(found[0], found[1]);
+  };
+  const dense = async (): Promise<Candidate[] | null> => {
+    try {
+      const vector = await queryVector();
+      return vector && (await everywhere((near) => denseCandidates(db, vector, pq, live.id, k, w, near, keep)));
+    } catch (err) {
+      if (mode === "dense") throw err instanceof EmbedUnavailable ? new IndexNotReady(err.message) : err;
+      console.error("dense search failed, using full-text only:", errorLogLine(err));
+      return wordsOnly();
+    }
+  };
+  const [lexicalList, denseList] = await Promise.all([
+    mode === "dense" ? null : everywhere((near) => lexicalCandidates(db, pq, live.id, k, w, near, keep)),
+    dense(),
+  ]);
+  const all = [lexicalList, denseList].filter((l): l is Candidate[] => l !== null);
+  // Near places that don't really match must not pass for the closest ones that do.
+  const lists = prefer && denseList ? onlyMatches(all, denseList, PREFER_MIN_MATCH) : all;
+  const ranked = rerank(lists, pq, user, ranking);
   const total = Math.min(ranked.length, MAX_WINDOW);
   // Full-text found nothing: every result came from meaning alone ("xylophone zzz").
   if (lexicalList?.length === 0 && total > 0) hints.push("loose_matches");

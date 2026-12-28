@@ -10,7 +10,7 @@ import { search } from "@/lib/search/search";
 import type { SearchResponse } from "@/lib/search/types";
 
 // GET  /api/v1/search?q=&city=&has=&open=now&limit=&offset=          a search without a location
-// POST /api/v1/search {q, city?, has?, open?, lat?, lon?, radius_km?, limit?, offset?}
+// POST /api/v1/search {q, city?, has?, open?, lat?, lon?, radius_km?, prefer?, limit?, offset?}
 // A location only ever comes in a POST body, so it never sits in a URL, a log or a cache
 // (decision 6.3). With EVAL_MODE=1 (the eval harness only) both also take mode, weights
 // and indexVersion (a live, building or experiment version id). docs/API.md has the rest.

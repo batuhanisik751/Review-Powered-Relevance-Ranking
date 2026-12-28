@@ -1,11 +1,12 @@
 import attributesJson from "../../../config/attributes.json";
 import citiesJson from "../../../config/cities.json";
 import gazetteerJson from "../../../config/gazetteer.json";
+import preferJson from "../../../config/prefer.json";
 import queryWordsJson from "../../../config/query_words.json";
 import weightsJson from "../../../config/weights.json";
 
 import { normalize } from "./normalize";
-import type { Area, AreaWeights, ChunkAggregation, City, DecayShape, Weights } from "./types";
+import type { Area, AreaWeights, ChunkAggregation, City, DecayShape, Prefer, PreferRule, Weights } from "./types";
 
 // The shared config/*.json files, typed for the search code. Static imports, so they are
 // bundled into the server build and need no file reads at runtime.
@@ -87,6 +88,11 @@ export const WEIGHTS: Weights = {
   decayShape: weightsJson.decayShape as DecayShape,
   area: { ...AREA },
 };
+
+/** What preferring close places changes (decision F.39): config/prefer.json. */
+export const PREFER: Record<Prefer, PreferRule> = { balanced: preferJson.balanced, closest: preferJson.closest };
+/** With a preference, the share of the best meaning score a place needs to count as a match. */
+export const PREFER_MIN_MATCH: number = preferJson.minMatch;
 
 /** The area's radius, at least pointRadiusKm (a named point's): many named squares are
  * outlines a few meters wide. */

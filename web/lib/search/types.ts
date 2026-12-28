@@ -120,6 +120,13 @@ export type Weights = {
   area: AreaWeights;
 };
 
+/** How much being close to the visitor matters beside the best match (decision F.39); neither is the
+ *  usual ranking. */
+export type Prefer = "balanced" | "closest";
+export type PreferRule = Pick<Weights, "dist" | "freeRadiusKm" | "decayPerKm"> & {
+  radiusKm: number; // the best matches this near join the candidates
+};
+
 /** Eval-mode overrides: any weight, and any of the area's. */
 export type WeightOverrides = Partial<Omit<Weights, "area">> & { area?: Partial<AreaWeights> };
 
@@ -135,6 +142,7 @@ export type SearchRequest = {
   radiusKm?: number; // drop places farther than this from lat, lon
   has?: string[]; // only places known to have every one of these features (decision F.30)
   openAt?: number; // only places known to be open then: a quarter hour's start, in minutes of the week (F.36)
+  prefer?: Prefer; // how much being close to lat, lon matters; none: the usual ranking (F.39)
   mode?: SearchMode; // eval mode only
   weights?: WeightOverrides; // eval mode only
   indexVersion?: number; // eval mode only: a live, building or experiment version
@@ -169,6 +177,7 @@ export type SearchResponse = {
   };
   filters: string[]; // the features asked for with `has`, sorted, each once
   openAt: number | null; // with only places open now asked for, the quarter hour it was, as a minute of the week
+  prefer: Prefer | null; // as asked; null too when the query names an area, as distance is from there
   scoring: Scoring;
   results: ResultView[];
   total: number; // ranked places, at most MAX_WINDOW; results is the page of them asked for
