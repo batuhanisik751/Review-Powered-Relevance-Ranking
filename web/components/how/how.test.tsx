@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import About from "@/app/about/page";
 import HowItWorks from "@/app/how-it-works/page";
-import { WEIGHTS } from "@/lib/search/config";
+import { PREFER, WEIGHTS } from "@/lib/search/config";
 import type { MetricValue, SplitMetrics } from "@/lib/site/data";
 
 import { IntentChart } from "./IntentChart";
@@ -222,6 +222,7 @@ describe("How it works", () => {
     for (const w of [WEIGHTS.rel, WEIGHTS.dist, WEIGHTS.area.dist, WEIGHTS.attr, WEIGHTS.freeRadiusKm]) {
       expect(section).toContain(String(w));
     }
+    expect(section).toMatch(new RegExp(`slider raises that weight to ${PREFER.balanced.dist}, or ${PREFER.closest.dist} at Closest`));
     expect(section).toContain("compares places within one search");
     expect(section).toContain("or first in the only list");
   });

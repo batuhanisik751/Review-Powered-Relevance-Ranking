@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { Pipeline } from "@/components/how/Pipeline";
 import { Results } from "@/components/how/Results";
-import { WEIGHTS } from "@/lib/search/config";
+import { PREFER, WEIGHTS } from "@/lib/search/config";
 import { loadMetrics } from "@/lib/site/data";
 import { EVAL_DOC_URL } from "@/lib/site/links";
 
@@ -57,7 +57,9 @@ export default function HowItWorks() {
             <li>
               <strong>Distance</strong> (weight {WEIGHTS.dist} from your location, {WEIGHTS.area.dist} from a neighborhood
               or square you name): 100 within {WEIGHTS.freeRadiusKm} km of your location or inside the named area, then
-              lower the farther away. It counts only when there is a place to measure from.
+              lower the farther away. It counts only when there is a place to measure from. The &quot;What matters to
+              you&quot; slider raises that weight to {PREFER.balanced.dist}, or {PREFER.closest.dist} at Closest, adds the best
+              matches near you, and leaves out places that match your words much less well than the best one.
             </li>
             <li>
               <strong>Features</strong> (weight {WEIGHTS.attr}): the share of the features you asked for, such as wifi or
