@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from engine.sources.overture import OvertureAdapter, release_date
+from engine.sources.overture import OvertureAdapter, release_date, unconfirmed
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "overture"
 
@@ -34,9 +34,44 @@ def test_overture_maps_fields(adapter_and_places):
 def test_overture_skips_unusable_records(adapter_and_places):
     adapter, places = adapter_and_places
     # Counted independently with DuckDB when the fixture was cut.
-    assert adapter.skipped == {"permanently_closed": 5, "low_confidence": 1, "no_name": 1}
-    assert len(places) == 42
+    assert adapter.skipped == {
+        "permanently_closed": 5,
+        "low_confidence": 1,
+        "unconfirmed": 1,
+        "no_name": 1,
+    }
+    assert len(places) == 41
     assert all(p.name for p in places.values())
+
+
+def test_overture_leaves_out_a_place_only_foursquare_lists_without_a_status(adapter_and_places):
+    _, places = adapter_and_places
+    assert "00785a83-3d07-4cf4-982b-2b411e3601a8" not in places  # no status, confidence 0.77
+    # Foursquare alone too, but Overture's own signals say it's open.
+    assert "36bfbea0-4d8b-4918-b82c-34a8d812caed" in places
+
+
+@pytest.mark.parametrize(
+    ("status", "datasets", "expected"),
+    [
+        (None, ["Overture", "Foursquare"], True),
+        (None, ["Foursquare"], True),
+        (None, ["Overture", "Overture-signals", "Foursquare"], True),
+        ("open", ["Overture", "Foursquare"], False),
+        ("temporarily_closed", ["Overture", "Foursquare"], False),
+        (None, ["Overture", "Foursquare", "meta"], False),  # another provider lists it too
+        (None, ["Overture", "meta"], False),
+        (None, ["Overture"], False),
+        (None, [], False),
+    ],
+)
+def test_unconfirmed(status, datasets, expected):
+    row = {"operating_status": status, "sources": [{"dataset": d} for d in datasets]}
+    assert unconfirmed(row) is expected
+
+
+def test_a_row_without_sources_is_not_unconfirmed():
+    assert unconfirmed({"operating_status": None, "sources": None}) is False
 
 
 def test_release_date():
@@ -64,7 +99,7 @@ def test_overture_skips_rows_without_coordinates(tmp_path):
     )
     adapter = OvertureAdapter()
     places = list(adapter.places(tmp_path))
-    assert len(places) == 41
+    assert len(places) == 40
     assert adapter.skipped["no_location"] == 1
 
 

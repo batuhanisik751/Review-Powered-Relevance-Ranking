@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 import duckdb
 
@@ -20,6 +21,8 @@ STAC_CATALOG = "https://stac.overturemaps.org/catalog.json"
 # (DATA_SOURCES.md section 1). 0.5 drops the least certain ~6% of Boston's rows
 # (2026-11-18.0 release); see DECISIONS.md 2.8.
 MIN_CONFIDENCE = 0.5
+# Overture's own entries in a row's `sources`; the others name the providers that list it.
+OVERTURE_DATASETS = frozenset({"Overture", "Overture-signals"})
 PLACES_GLOB = "s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*"
 COLUMNS = (
     "id, names, basic_category, taxonomy, confidence, operating_status, "
@@ -48,6 +51,14 @@ def fetch_query(city: City, release: str) -> str:
 def release_date(release: str) -> date:
     """'2026-11-18.0' -> date(2026, 11, 18)."""
     return date.fromisoformat(release.split(".")[0])
+
+
+def unconfirmed(row: dict[str, Any]) -> bool:
+    """Whether Foursquare is the only provider listing the place and Overture gives it no
+    operating_status, so nothing says it's still there. The 2026-12-16.0 release added
+    about 2,300 such places in Boston (DECISIONS.md F.38)."""
+    providers = {s["dataset"] for s in row["sources"] or []} - OVERTURE_DATASETS
+    return row["operating_status"] is None and providers == {"Foursquare"}
 
 
 def _first(items):
@@ -149,6 +160,9 @@ class OvertureAdapter:
                 continue
             if row["confidence"] is not None and row["confidence"] < MIN_CONFIDENCE:
                 self.skipped["low_confidence"] += 1
+                continue
+            if unconfirmed(row):
+                self.skipped["unconfirmed"] += 1
                 continue
             if not name:
                 self.skipped["no_name"] += 1
