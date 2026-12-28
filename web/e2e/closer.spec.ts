@@ -82,6 +82,29 @@ test.describe("the slider, from the visitor's location", () => {
     expect(asked).toBe(1);
   });
 
+  test("a search that another one replaced doesn't move it when it fails", async ({ page }) => {
+    await page.goto("/search?q=pizza");
+    await page.getByRole("button", { name: "Use my location" }).click();
+    await said(page, /^These results now use your location\.$/);
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    let asked = 0;
+    await page.route("**/api/v1/search", async (route) => {
+      if (++asked > 1) return route.fallback();
+      await held;
+      await route.abort();
+    });
+    await slider(page).press("End");
+    await expect.poll(() => asked).toBe(1);
+    await page.getByRole("button", { name: "Use my location" }).click(); // takes over, at Closest too
+    await said(page, /nearby places first/);
+    fail();
+    await page.waitForTimeout(1000);
+    await expect(slider(page)).toHaveAttribute("aria-valuetext", "Closest");
+    await said(page, /nearby places first/);
+    expect(asked).toBe(2);
+  });
+
   test("isn't there when the search names an area", async ({ page }) => {
     await page.goto("/search?q=pizza+in+chinatown");
     await expect(page.getByRole("button", { name: "Use my location" })).toBeVisible();
@@ -110,7 +133,7 @@ test.describe("the slider, from outside the area search covers", () => {
     const bodies = searches(page);
     await page.goto("/search?q=pizza");
     await slider(page).press("End");
-    await said(page, "These results now use your location.");
+    await said(page, "These results now use your location, which is far from every place here.");
     await expect(slider(page)).toHaveAttribute("aria-valuetext", "Best match");
     await expect(page.getByText("Your location is outside the area search covers, so no place is close to you.")).toBeVisible();
     await slider(page).press("End");

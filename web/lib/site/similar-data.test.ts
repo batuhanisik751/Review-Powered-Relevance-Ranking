@@ -71,6 +71,23 @@ describe("more like this (decision F.40)", () => {
     expect(names(await similarTo([...far, ...near, { name: "One more", km: 1.9, like: 0.1 }]))).not.toContain("Far twin");
   });
 
+  it("finds the few of its kind however many others are more alike, by the first category that names a kind", async () => {
+    const bars = Array.from({ length: 250 }, (_, i) => ({ name: `Bar ${i}`, km: 0.5, like: 0.99, categories: ["bar"] }));
+    const found = await similarTo([
+      ...bars,
+      { name: "Bakery by its second", km: 1, like: 0.3, categories: ["restaurant", "bakery", "bar"] },
+      { name: "Bar by its second", km: 1, like: 0.3, categories: ["restaurant", "bar", "bakery"] },
+    ]);
+    expect(names(found)).toEqual(["Bakery by its second"]);
+    const plain = { name: "Me", categories: ["constructor", "vegan_restaurant"] };
+    expect(names(await similarTo([{ name: "Plain", km: 1, categories: ["eat"] }, { name: "A bar", categories: ["bar"] }], plain))![0]).toBe("Plain");
+  });
+
+  it("a chain with hundreds of branches doesn't crowd the others out", async () => {
+    const branches = Array.from({ length: 450 }, (_, i) => ({ name: i % 2 ? "ME" : `Me - Store ${i}`, km: 0.5 }));
+    expect(names(await similarTo([...branches, { name: "Other", km: 1, like: 0.3 }]))).toEqual(["Other"]);
+  });
+
   it("leaves out other branches of the place, and shows a chain once", async () => {
     const found = await similarTo(
       [

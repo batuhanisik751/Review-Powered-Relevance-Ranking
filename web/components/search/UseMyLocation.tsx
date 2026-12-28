@@ -54,10 +54,10 @@ export function UseMyLocation({ q, city, filters, openAt, holiday, address, area
   const [shown, setShown] = useState(address);
   // The slider's stop, and the one the last search was sent with: each move is searched once at most,
   // whatever comes back.
-  const [closer, setCloser] = useState({ address, stop: 0, sent: 0 });
+  const [closer, setCloser] = useState({ stop: 0, sent: 0 });
   if (shown !== address) {
     setShown(address);
-    setCloser({ address, stop: 0, sent: 0 });
+    setCloser({ stop: 0, sent: 0 });
     dispatch({ type: "reset" });
   }
   const { stop, sent } = closer;
@@ -68,23 +68,25 @@ export function UseMyLocation({ q, city, filters, openAt, holiday, address, area
     const current = () => n === last.current;
     return { current, send: (e: LocationEvent) => current() && dispatch(e) };
   };
+  // A new address, or leaving the page, gives up on whatever was asked for.
+  useEffect(() => () => void last.current++, [address]);
   const busy = state.kind === "locating" || state.kind === "searching";
   const done = state.kind === "done" ? state : null;
   const on = done ? { has: done.res.filters ?? [], open: typeof done.res.openAt === "number" } : filters;
   const nothing = done?.res.results.length === 0;
 
   /** Runs a search with the slider where it is. One that fails puts it at `back`, the stop of the
-   *  results then shown. */
-  const withStop = async (back: number, search: (prefer?: Prefer) => Promise<boolean>) => {
+   *  results then shown, unless another search has taken over. */
+  const withStop = async (back: number, search: (r: ReturnType<typeof request>, prefer?: Prefer) => Promise<boolean>) => {
+    const r = request();
     setCloser((c) => ({ ...c, sent: stop }));
-    if (await search(STOPS[stop].prefer)) return;
-    setCloser((c) => (c.address === address ? { address, stop: back, sent: back } : c));
+    if (!(await search(r, STOPS[stop].prefer)) && r.current()) setCloser({ stop: back, sent: back });
   };
   const start = () => {
     if (busy) return;
-    const { current, send } = request();
-    return withStop(0, async (prefer) => {
-      const at = await searchNearMe({ q, city, ...on, prefer }, send);
+    return withStop(0, async ({ current, send }, prefer) => {
+      const deps = { geolocation: navigator.geolocation, wanted: current };
+      const at = await searchNearMe({ q, city, ...on, prefer }, send, deps);
       if (current()) where.current = at;
       return at !== null;
     });
@@ -99,9 +101,10 @@ export function UseMyLocation({ q, city, filters, openAt, holiday, address, area
   const filter = (next: FiltersOn) => {
     const at = where.current;
     if (!canSearchAgain(state) || !at) return;
-    const { send } = request();
-    send({ type: "filter" });
-    return withStop(sent, (prefer) => searchAgain({ q, city, ...next, prefer }, at, send));
+    return withStop(sent, ({ send }, prefer) => {
+      send({ type: "filter" });
+      return searchAgain({ q, city, ...next, prefer }, at, send);
+    });
   };
   // A move waits for whatever is under way, then searches from the position, or asks for it.
   const outside = done?.res.hints.includes("location_outside_city") ?? false;

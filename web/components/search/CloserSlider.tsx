@@ -6,7 +6,7 @@ import type { Prefer } from "@/lib/search/types";
 export const STOPS: { label: string; note: string; prefer?: Prefer }[] = [
   { label: "Best match", note: "Move it toward Closest to put nearby places first. That uses your location." },
   { label: "Some of both", note: "Nearby places count more, and good matches farther away still show.", prefer: "balanced" },
-  { label: "Closest", note: "Nearby places first, but only ones that match your search.", prefer: "closest" },
+  { label: "Closest", note: "Nearby places first. Ones that match much less well are left out.", prefer: "closest" },
 ];
 const OUTSIDE = "Your location is outside the area search covers, so no place is close to you.";
 

@@ -35,12 +35,22 @@ export function mergeLists(a: Candidate[], b: Candidate[]): Candidate[] {
     .map((c, i) => ({ ...c, rank: i + 1 }));
 }
 
-/** The lists with only the places that match in meaning at least `share` as well as the best one does
- *  (decision F.39). Ranks stay as they were. */
-export function onlyMatches(lists: Candidate[][], dense: Candidate[], share: number): Candidate[][] {
-  const best = Math.max(0, ...dense.map((c) => c.score));
-  const good = new Set(dense.filter((c) => c.score >= share * best).map((c) => c.placeId));
-  return lists.map((list) => list.filter((c) => good.has(c.placeId)));
+/** Both lists (null for one that wasn't searched) with only the places that truly match: those with
+ *  every word searched for, and those at least `share` as alike in meaning as the most alike one
+ *  (decision F.39). With keywords alone and no place with every word, all stay. Ranks don't change. */
+export function onlyMatches(
+  lexical: Candidate[] | null,
+  dense: Candidate[] | null,
+  share: number,
+): [Candidate[] | null, Candidate[] | null] {
+  const best = Math.max(0, ...(dense ?? []).map((c) => c.score));
+  const good = new Set([
+    ...(lexical ?? []).filter((c) => c.allWords).map((c) => c.placeId),
+    ...(dense ?? []).filter((c) => c.score >= share * best).map((c) => c.placeId),
+  ]);
+  if (!dense && good.size === 0) return [lexical, dense];
+  const keep = (list: Candidate[] | null) => list && list.filter((c) => good.has(c.placeId));
+  return [keep(lexical), keep(dense)];
 }
 
 /**

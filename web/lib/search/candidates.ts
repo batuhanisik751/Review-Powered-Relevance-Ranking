@@ -3,7 +3,7 @@ import type { Pool } from "pg";
 import { QUARTER } from "../hours";
 import { DEFAULT_CITY, WEIGHTS, areaRadiusKm } from "./config";
 import { provedBy } from "./features";
-import { boxAround, intersectBoxes, radiusBox, widenedBox, type Box } from "./geo";
+import { boxAround, intersectBoxes, KM_PER_DEG_LAT, radiusBox, widenedBox, type Box } from "./geo";
 import { STOPWORDS } from "./stopwords";
 import type { Candidate, LatLon, ParsedQuery, Weights } from "./types";
 
@@ -37,6 +37,7 @@ type Row = {
   lon: number;
   attributes: Record<string, string | boolean>;
   rating: string | null; // numeric comes back as text
+  all_words?: boolean;
 };
 
 /** The named area's box (its radius plus a margin), else the box of the query's city,
@@ -54,6 +55,23 @@ export function searchBox(
   return near ? intersectBoxes(box, radiusBox(near.point, near.radiusKm)) : box;
 }
 
+/** "Near" a visitor is at least the nearest this many places, of any kind. */
+const NEAREST = 200;
+
+/** How far to look for places near a point (decision F.39): radiusKm, or as far as it takes to have
+ *  the NEAREST places inside, up to four times that. A wider circle than needed would let better
+ *  matches at its far side crowd the near ones out again. Like the candidate queries, this one
+ *  doesn't carry the exact location: it measures from the nearest 0.01 degree. */
+export async function reachKm(db: Pool, version: number, point: LatLon, radiusKm: number): Promise<number> {
+  const [lat, lon] = [Math.round(point.lat * 100) / 100, Math.round(point.lon * 100) / 100];
+  const { rows } = await db.query<{ km: number }>(
+    `select sqrt(((lat - $2) * $4) ^ 2 + ((lon - $3) * $5) ^ 2) as km from place
+     where index_version = $1 order by km limit 1 offset ${NEAREST - 1}`,
+    [version, lat, lon, KM_PER_DEG_LAT, KM_PER_DEG_LAT * Math.cos((lat * Math.PI) / 180)],
+  );
+  return Math.min(Math.max(radiusKm, rows[0]?.km ?? Infinity), 4 * radiusKm);
+}
+
 function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
   return rows.map((row, i) => ({
     placeId: Number(row.place_id),
@@ -61,6 +79,7 @@ function toCandidates(rows: Row[], source: Candidate["source"]): Candidate[] {
     rank: i + 1,
     score: Number(row.score),
     bestChunkId: Number(row.chunk_id),
+    ...(row.all_words === undefined ? {} : { allWords: row.all_words }),
     place: {
       name: row.name,
       lat: row.lat,
@@ -116,11 +135,12 @@ export async function lexicalCandidates(
   const filter = keeping(filters, 8);
   const { rows } = await db.query<Row>(
     `with q as (
-       select replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery as query
+       select words, replace(words::text, ' & ', ' | ')::tsquery as query
+       from plainto_tsquery('english', $1) as words
      ), best as (
        select distinct on (c.place_id) c.place_id, c.id as chunk_id,
               ts_rank_cd(c.tsv, q.query) as score, p.name, p.lat, p.lon, p.attributes,
-              p.rating
+              p.rating, c.tsv @@ q.words as all_words
        from q, chunk c
        join place p on p.id = c.place_id
        where c.index_version = $2 and c.tsv @@ q.query

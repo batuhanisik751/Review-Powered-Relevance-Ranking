@@ -44,6 +44,7 @@ export type Candidate = {
   rank: number; // 1 = best
   score: number;
   bestChunkId: number;
+  allWords?: boolean; // lexical only: its best chunk has every word searched for
   place: PlaceFacts; // what the rerank needs, read with the candidate
 };
 
@@ -124,7 +125,7 @@ export type Weights = {
  *  usual ranking. */
 export type Prefer = "balanced" | "closest";
 export type PreferRule = Pick<Weights, "dist" | "freeRadiusKm" | "decayPerKm"> & {
-  radiusKm: number; // the best matches this near join the candidates
+  radiusKm: number; // the best matches this near join the candidates (farther where places are few)
 };
 
 /** Eval-mode overrides: any weight, and any of the area's. */
@@ -177,7 +178,7 @@ export type SearchResponse = {
   };
   filters: string[]; // the features asked for with `has`, sorted, each once
   openAt: number | null; // with only places open now asked for, the quarter hour it was, as a minute of the week
-  prefer: Prefer | null; // as asked; null too when the query names an area, as distance is from there
+  prefer: Prefer | null; // what they were ranked with; null too when one was asked for and did nothing
   scoring: Scoring;
   results: ResultView[];
   total: number; // ranked places, at most MAX_WINDOW; results is the page of them asked for

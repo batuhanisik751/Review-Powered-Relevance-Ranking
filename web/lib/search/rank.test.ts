@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { AREA, WEIGHTS, areaRadiusKm } from "./config";
 import { haversineKm } from "./geo";
-import { DUPLICATE_KM, decay, rerank, rrf, scoringFor } from "./rank";
+import { DUPLICATE_KM, decay, mergeLists, onlyMatches, rerank, rrf, scoringFor } from "./rank";
 import type { Candidate, ParsedQuery } from "./types";
 
 const facts = { name: "Test Place", lat: 42.36, lon: -71.06, attributes: {}, rating: null };
@@ -209,5 +209,34 @@ describe("scoringFor", () => {
       const max = scoringFor(query, from, WEIGHTS).max;
       for (const r of rerank([lexical, dense], query, from, WEIGHTS)) expect(r.score).toBeLessThanOrEqual(max + 1e-12);
     }
+  });
+});
+
+describe("a preference's lists (decision F.39)", () => {
+  const ids = (list: Candidate[]) => list.map((c) => c.placeId);
+  const scored = (placeId: number, score: number, extra: Partial<Candidate> = {}) => ({ ...cand(placeId, 1), score, ...extra });
+
+  it("mergeLists keeps every place once, by score then id, and ranks them anew", () => {
+    const merged = mergeLists([scored(5, 0.9), scored(2, 0.5)], [scored(5, 0.9), scored(1, 0.7), scored(9, 0.5)]);
+    expect(merged.map((c) => [c.placeId, c.rank])).toEqual([[5, 1], [1, 2], [2, 3], [9, 4]]);
+    expect(mergeLists([], [])).toEqual([]);
+  });
+
+  it("onlyMatches keeps places alike enough to the best, or with every word, in both lists", () => {
+    const lexical = [scored(1, 0.3, { allWords: true }), scored(2, 0.2), scored(3, 0.1)];
+    const dense = [scored(4, 0.8), scored(2, 0.48), scored(3, 0.47), scored(1, 0.1)];
+    const [words, meaning] = onlyMatches(lexical, dense, 0.6);
+    expect(ids(words!)).toEqual([1, 2]);
+    expect(ids(meaning!)).toEqual([4, 2, 1]);
+  });
+
+  it("onlyMatches copes with one list, none, and scores at or below zero", () => {
+    expect(onlyMatches(null, [scored(1, 0.5), scored(2, 0.1)], 0.6).map((l) => l && ids(l))).toEqual([null, [1]]);
+    const words = [scored(1, 0.3, { allWords: true }), scored(2, 0.4)];
+    expect(onlyMatches(words, null, 0.6).map((l) => l && ids(l))).toEqual([[1], null]);
+    // None has every word, and nothing else tells them apart.
+    expect(onlyMatches([scored(1, 0.3), scored(2, 0.4)], null, 0.6).map((l) => l && ids(l))).toEqual([[1, 2], null]);
+    expect(onlyMatches([], [scored(1, 0), scored(2, -0.1)], 0.6).map((l) => l && ids(l))).toEqual([[], [1]]);
+    expect(onlyMatches([], [], 0.6)).toEqual([[], []]);
   });
 });

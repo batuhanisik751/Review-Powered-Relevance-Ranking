@@ -180,6 +180,14 @@ describe("searchNearMe", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("sends nothing once another search has taken over while the location was being found", async () => {
+    const fetch = stubFetch(200, answer(["a"]));
+    const r = run();
+    const deps = { geolocation: geo({ lat: 1, lon: 2 }), wanted: () => false };
+    expect(await searchNearMe({ q: "pizza" }, r.dispatch, deps)).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("no geolocation, or a position that never comes, ends in unavailable", async () => {
     const fetch = stubFetch(200, answer(["a"]));
     const none = run();
@@ -275,6 +283,9 @@ describe("locationStatus", () => {
       "These results now use your location, nearby places count more, only places listed with wifi.",
     );
     expect(said({ prefer: undefined })).toBe("These results now use your location."); // from an older deploy
+    expect(said({ hints: ["location_outside_city"] })).toBe(
+      "These results now use your location, which is far from every place here.",
+    );
   });
 
   it("says what is happening while it works", () => {

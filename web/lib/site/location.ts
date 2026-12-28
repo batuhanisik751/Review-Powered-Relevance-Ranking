@@ -110,7 +110,11 @@ export function locationStatus(state: LocationState, area: string | null): strin
       if (state.loadingMore) return "Loading more results…";
       if (state.filtering) return "Searching near you…";
       const only = onlyPlaces(state.res);
-      const close = state.res.prefer ? CLOSE_WORDS[state.res.prefer] : "";
+      const close = state.res.prefer
+        ? CLOSE_WORDS[state.res.prefer]
+        : state.res.hints.includes("location_outside_city")
+          ? ", which is far from every place here"
+          : "";
       return (
         state.filterError ??
         state.res.notice?.message ??
@@ -147,12 +151,13 @@ function locate(geo: Geo | undefined, timeoutMs: number): Promise<Coords | "deni
   });
 }
 
-type Deps = { geolocation?: Geo; timeoutMs?: number };
+type Deps = { geolocation?: Geo; timeoutMs?: number; wanted?: () => boolean };
 type Dispatch = (e: LocationEvent) => void;
 
 /**
  * Ask for the position, then search from it. Returns the position when the search
- * worked, for "More results" and the filters, or null.
+ * worked, for "More results" and the filters, or null. Once `wanted` says no (another search took
+ * over, or the page was left), it sends nothing: each search counts toward the day's budget.
  */
 export async function searchNearMe(
   req: { q: string; city?: string; prefer?: Prefer } & Partial<FiltersOn>,
@@ -165,6 +170,7 @@ export async function searchNearMe(
     dispatch({ type: where });
     return null;
   }
+  if (deps.wanted?.() === false) return null;
   dispatch({ type: "position" });
   const r = await searchWithLocation({ ...req, ...where });
   dispatch(r.ok ? { type: "result", res: r.data } : { type: "error", code: r.code, message: r.message });

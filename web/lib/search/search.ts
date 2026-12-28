@@ -5,7 +5,7 @@ import { QUARTER, WEEK, weekFrom } from "../hours";
 import { attributionFor } from "./attribution";
 import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
 import { claimSearch, utcDay } from "./budget";
-import { DEFAULT_K, denseCandidates, lexicalCandidates, type Near } from "./candidates";
+import { DEFAULT_K, denseCandidates, lexicalCandidates, type Near, reachKm } from "./candidates";
 import { CITIES, COVERAGE, DEFAULT_CITY, PREFER, PREFER_MIN_MATCH, WEIGHTS } from "./config";
 import { IndexNotReady, SearchInputError } from "./errors";
 import { haversineKm, inBox, widenedBox } from "./geo";
@@ -314,7 +314,8 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   // A preference stands down when the query names an area, as distance from there has its own rule
   // (decision 3.10), and when the visitor is outside every covered city: nothing is close to them.
   const covered = user !== null && cityAround(user, w) !== undefined;
-  const prefer = parsed.area || !covered ? undefined : req.prefer;
+  const nothingToRank = parsed.unsupportedPlace !== null || !parsed.matchText.split(" ").some((t) => t && !STOPWORDS.has(t));
+  const prefer = parsed.area || !covered || nothingToRank ? undefined : req.prefer;
   const { radiusKm: preferKm, ...closer } = prefer ? PREFER[prefer] : {};
   const ranking: Weights = { ...w, ...closer }; // only for the ranking: `w` says how far to look
   const answer = (city: string | null, hints: Hint[] = [], notice?: SearchNotice) => ({
@@ -350,7 +351,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   if (req.prefer && !covered && !parsed.area && hints.length === 0) hints.push("location_outside_city"); // a city was named
   const pq = { ...parsed, city };
   if (parsed.nearMe && !user && !parsed.area) hints.push("location_needed");
-  if (!pq.matchText.split(" ").some((t) => t && !STOPWORDS.has(t))) {
+  if (nothingToRank) {
     return answer(city.slug, hints, {
       code: "empty_query",
       message: "Add a word about what you're looking for.",
@@ -396,13 +397,17 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   // user's location, even when the query names an area). A preference for close places looks near
   // the user as well as everywhere, so that better matches elsewhere don't crowd the near ones out.
   const within = (km: number): Near => ({ point: user!, radiusKm: km });
-  const nears: (Near | undefined)[] =
-    radiusKm !== undefined ? [within(radiusKm)] : preferKm !== undefined ? [undefined, within(preferKm)] : [undefined];
+  const nears: Promise<(Near | undefined)[]> =
+    radiusKm !== undefined
+      ? Promise.resolve([within(radiusKm)])
+      : preferKm !== undefined
+        ? reachKm(db, live.id, user!, preferKm).then((km) => [undefined, within(km)])
+        : Promise.resolve([undefined]);
   // The candidate box is a square around the radius: drop its corners.
   const inside = (list: Candidate[], near?: Near) =>
     near ? list.filter((c) => haversineKm(near.point, c.place) <= near.radiusKm) : list;
   const everywhere = async (find: (near?: Near) => Promise<Candidate[]>): Promise<Candidate[]> => {
-    const found = await Promise.all(nears.map(async (near) => inside(await find(near), near)));
+    const found = await Promise.all((await nears).map(async (near) => inside(await find(near), near)));
     return found.length === 1 ? found[0] : mergeLists(found[0], found[1]);
   };
   const dense = async (): Promise<Candidate[] | null> => {
@@ -419,9 +424,14 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
     mode === "dense" ? null : everywhere((near) => lexicalCandidates(db, pq, live.id, k, w, near, keep)),
     dense(),
   ]);
-  const all = [lexicalList, denseList].filter((l): l is Candidate[] => l !== null);
   // Near places that don't really match must not pass for the closest ones that do.
-  const lists = prefer && denseList ? onlyMatches(all, denseList, PREFER_MIN_MATCH) : all;
+  const searched = prefer ? onlyMatches(lexicalList, denseList, PREFER_MIN_MATCH) : [lexicalList, denseList];
+  const lists = searched.filter((l): l is Candidate[] => l !== null);
+  // Distance counts from the nearest match on: where none is near, the nearest ones still come first.
+  if (prefer) {
+    const nearest = Math.min(...lists.flat().map((c) => haversineKm(user!, c.place)));
+    if (Number.isFinite(nearest)) ranking.freeRadiusKm = Math.max(ranking.freeRadiusKm, nearest);
+  }
   const ranked = rerank(lists, pq, user, ranking);
   const total = Math.min(ranked.length, MAX_WINDOW);
   // Full-text found nothing: every result came from meaning alone ("xylophone zzz").

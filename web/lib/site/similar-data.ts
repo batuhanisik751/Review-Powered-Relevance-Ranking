@@ -10,13 +10,13 @@ import { haversineKm, radiusBox } from "@/lib/search/geo";
 import { normalize } from "@/lib/search/normalize";
 
 import type { Deps } from "./data";
-import { kindOf } from "./kind";
+import { BY_CATEGORY, kindOf } from "./kind";
 import { type PlaceCard, placeCard } from "./saved";
 
 export const SIMILAR_PLACES = 5;
 /** Places this near come first; ones farther away only fill up the list. */
 const NEARBY_KM = 2;
-/** The most alike read of each list: plenty to find SIMILAR_PLACES of one kind among. */
+/** The most alike read: plenty to find SIMILAR_PLACES among once chains are shown once. */
 const READ = 200;
 
 export type SimilarPlace = { place: PlaceCard; km: number; hours: Week | null };
@@ -44,18 +44,15 @@ export async function loadSimilar(key: string, deps: Pick<Deps, "db"> = {}): Pro
     );
     if (rows.length === 0) return [];
     const me = rows[0];
-    const [near, anywhere] = await Promise.all([
-      mostAlike(db, live.id, me, radiusBox(me, NEARBY_KM)),
-      mostAlike(db, live.id, me, [-180, -90, 180, 90]),
-    ]);
-    const kind = kindOf(me.categories);
-    const nearby = near.filter((p) => haversineKm(me, p) <= NEARBY_KM);
     const found: Row[] = [];
-    for (const p of [...nearby, ...anywhere]) {
-      if (found.length === SIMILAR_PLACES) break;
-      if (kindOf(p.categories) !== kind || [me, ...found].some((q) => sameChain(p.name, q.name))) continue;
-      found.push(p);
-    }
+    const add = (places: Row[]) => {
+      for (const p of places) {
+        if (found.length === SIMILAR_PLACES) return;
+        if (![me, ...found].some((q) => sameChain(p.name, q.name))) found.push(p);
+      }
+    };
+    add((await mostAlike(db, live.id, me, radiusBox(me, NEARBY_KM))).filter((p) => haversineKm(me, p) <= NEARBY_KM));
+    if (found.length < SIMILAR_PLACES) add(await mostAlike(db, live.id, me, [-180, -90, 180, 90]));
     return found.map((p) => ({ place: placeCard(p), km: haversineKm(me, p), hours: weekFrom(p.open_minutes) }));
   } catch (err) {
     console.error("site: similar places unreadable:", errorLogLine(err));
@@ -63,12 +60,19 @@ export async function loadSimilar(key: string, deps: Pick<Deps, "db"> = {}): Pro
   }
 }
 
-/** The other places in a box, most alike first. Every profile is compared ("+ 0" keeps the
- *  approximate index out, which returns too few once a box filters its rows): a few milliseconds. */
+/** kindOf() in SQL, $9 being its table: the kind of the first category that names one. */
+const KIND_IN_SQL = `(
+  select $9::jsonb ->> u.category from unnest(p.categories) with ordinality as u(category, n)
+  where $9::jsonb ? u.category order by u.n limit 1
+)`;
+
+/** The other places of its kind in a box, most alike first, without the plainest branches of it: a
+ *  chain can have hundreds. Every profile there is compared ("+ 0" keeps the approximate index out,
+ *  which returns too few once a box filters its rows): a few milliseconds. */
 async function mostAlike(
   db: Pool,
   version: number,
-  me: { id: string; vector: string },
+  me: { id: string; name: string; categories: string[]; vector: string },
   [west, south, east, north]: readonly number[],
 ): Promise<Row[]> {
   const { rows } = await db.query<Row>(
@@ -76,8 +80,10 @@ async function mostAlike(
      from place p join chunk c on c.place_id = p.id
      where p.index_version = $1 and p.id <> $2 and p.lat between $3 and $4 and p.lon between $5 and $6
        and c.kind = 'profile' and c.position = 0 and c.embedding is not null
+       and not starts_with(lower(p.name) || ' ', lower($8) || ' ')
+       and coalesce(${KIND_IN_SQL}, 'restaurant') = $10
      order by (c.embedding <=> $7::vector) + 0, p.id limit ${READ}`,
-    [version, me.id, south, north, west, east, me.vector],
+    [version, me.id, south, north, west, east, me.vector, me.name, JSON.stringify(BY_CATEGORY), kindOf(me.categories)],
   );
   return rows;
 }

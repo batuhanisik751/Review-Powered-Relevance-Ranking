@@ -1,5 +1,5 @@
 {
-  "note": "What the results page's \"What matters to you\" slider changes (decision F.39), for a search from the visitor's location; its first stop, Best match, is config/weights.json as it is. dist, freeRadiusKm and decayPerKm take the place of the weights of the same name. The best matches within radiusKm of the visitor join the usual candidates, and only places whose meaning score is at least minMatch of the best one's stay. Apart from weights.json, whose keys the eval tools read as settings to tune.",
+  "note": "What the results page's \"What matters to you\" slider changes (decision F.39), for a search from the visitor's location; its first stop, Best match, is config/weights.json as it is. dist, freeRadiusKm and decayPerKm take the place of the weights of the same name. The best matches within radiusKm of the visitor (more where few places are near) join the usual candidates; only places with every word of the search, or whose meaning score is at least minMatch of the best one's, stay; and distance counts from the nearest of them on. Apart from weights.json, whose keys the eval tools read as settings to tune.",
   "minMatch": 0.6,
   "balanced": { "dist": 0.5, "freeRadiusKm": 1, "decayPerKm": 0.25, "radiusKm": 5 },
   "closest": { "dist": 1, "freeRadiusKm": 0.25, "decayPerKm": 0.3, "radiusKm": 3 }

@@ -58,8 +58,9 @@ export default function HowItWorks() {
               <strong>Distance</strong> (weight {WEIGHTS.dist} from your location, {WEIGHTS.area.dist} from a neighborhood
               or square you name): 100 within {WEIGHTS.freeRadiusKm} km of your location or inside the named area, then
               lower the farther away. It counts only when there is a place to measure from. The &quot;What matters to
-              you&quot; slider raises that weight to {PREFER.balanced.dist}, or {PREFER.closest.dist} at Closest, adds the best
-              matches near you, and leaves out places that match your words much less well than the best one.
+              you&quot; slider raises that weight to {PREFER.balanced.dist}, or {PREFER.closest.dist} at Closest. Then the
+              nearest match gets 100 and the number falls sooner, the best matches near you are added, and places that
+              match your words much less well than the best one are left out.
             </li>
             <li>
               <strong>Features</strong> (weight {WEIGHTS.attr}): the share of the features you asked for, such as wifi or
