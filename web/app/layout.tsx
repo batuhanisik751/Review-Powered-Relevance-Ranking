@@ -11,6 +11,7 @@ import { SiteShell } from "@/components/site/SiteShell";
 import { THEME_SCRIPT } from "@/lib/site/theme";
 
 import siteIcon from "@/assets/icon.svg";
+import linkPicture from "@/assets/link-picture.png";
 
 import "./globals.css";
 
@@ -20,11 +21,27 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://bostonbites.vercel.app"), // a shared link's picture needs a full address
   title: { default: "bostonbites", template: "%s · bostonbites" },
   description: "Search Boston food and drink in plain words, and see why each place matched.",
   // Imported, so it's served from /_next/static/ and cached for good: browsers fetch the icon
   // on every page, and the rate limit doesn't count that path (lib/site/rate-limit.mjs).
   icons: { icon: { url: siteIcon.src, type: "image/svg+xml" } },
+  // What an app shows beside a shared link (decision F.41). Every page takes these and fills in its
+  // own title and description. The picture is served like the icon; scripts/link-picture.mjs draws it.
+  openGraph: {
+    type: "website",
+    siteName: "bostonbites",
+    images: [
+      {
+        url: linkPicture.src,
+        width: linkPicture.width,
+        height: linkPicture.height,
+        alt: "bostonbites: find food and drink in Boston. A search box and a picture for each kind of place.",
+      },
+    ],
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
