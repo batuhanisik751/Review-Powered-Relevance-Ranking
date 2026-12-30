@@ -1,9 +1,12 @@
-import { NEAR_ME, VOCABULARY, type Vocabulary } from "./config";
+import { lineLabels, stationNamed } from "../stations";
+
+import { AREA, NEAR_ME, VOCABULARY, type Vocabulary } from "./config";
+import { inBox, widenedBox } from "./geo";
 import { normalize } from "./normalize";
 import type { Area, City, ParsedQuery } from "./types";
 
 // Rule-based query understanding (no LLM): the city or neighborhood, "near me", and
-// attribute words. See docs/PLAN.md Phase 3, task 3.2, and decision 3.10 for areas.
+// attribute words. See docs/PLAN.md Phase 3, task 3.2, and decisions 3.10 for areas and F.42 for T stops.
 
 export const MAX_QUERY_CHARS = 300;
 
@@ -14,8 +17,25 @@ type PlaceMatch = {
   kind: "city" | "area" | "named" | "outside";
   city: City | null;
   name: string;
-  area: Area | null; // set for kind "area": a neighborhood with coordinates
+  area: Area | null; // set for kind "area": a neighborhood with coordinates, or a T stop
 };
+
+/** The T stop a phrase names: one that says it is a stop (`said`), or a name alone. */
+function lookupStation(name: string, said: boolean, cities: City[]): PlaceMatch | null {
+  for (const city of cities) {
+    const found = stationNamed(city.slug, name);
+    if (found?.said !== said) continue;
+    const { name: written, lat, lon, lines } = found.station;
+    // Past the places search covers, where even the widest look around it finds none.
+    const covered = inBox({ lat, lon }, widenedBox(city, AREA.pointRadiusKm + AREA.marginKm));
+    if (!covered) return { kind: "outside", city: null, name, area: null };
+    const short = normalize(written);
+    const station = { name: written, lines: lineLabels(city.slug, lines) };
+    const label = short.endsWith(" station") ? short : `${short} station`;
+    return { kind: "area", city, name, area: { name: label, lat, lon, radiusKm: null, station } };
+  }
+  return null;
+}
 
 function lookupPlace(
   name: string,
@@ -23,6 +43,9 @@ function lookupPlace(
   cities: City[],
   vocab: Vocabulary,
 ): PlaceMatch | null {
+  // "Back Bay station" is the stop, and "Back Bay" the neighborhood.
+  const stop = lookupStation(name, true, cities);
+  if (stop) return stop;
   for (const city of cities) {
     const names = vocab.places[city.slug];
     if (!names) continue;
@@ -35,6 +58,9 @@ function lookupPlace(
   }
   const outside =
     vocab.outside.has(name) || (preposition === "in" && vocab.outsideAfterIn.has(name));
+  // "In Wellington" may be the city in New Zealand; "near Wellington" is the stop.
+  const alone = outside && preposition === "in" ? null : lookupStation(name, false, cities);
+  if (alone) return alone;
   return outside ? { kind: "outside", city: null, name, area: null } : null;
 }
 

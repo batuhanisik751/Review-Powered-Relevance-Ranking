@@ -6,6 +6,7 @@ import type { Scoring } from "@/lib/search/types";
 import { sitePlacePath } from "@/lib/site/paths";
 
 import { HintLines } from "./HintLines";
+import { NearStation } from "./NearStation";
 import { Pager } from "./Pager";
 import { ResultCard } from "./ResultCard";
 import { SearchStates } from "./SearchStates";
@@ -48,7 +49,7 @@ const SCORING: Scoring = { max: 1.4, distance: true, features: true };
 function res(overrides: Partial<SiteSearch> = {}): SiteSearch {
   return {
     query: "pizza with takeout",
-    parsed: { matchText: "pizza", city: "boston", area: null, attributes: ["takeout"], nearMe: false },
+    parsed: { matchText: "pizza", city: "boston", area: null, station: null, attributes: ["takeout"], nearMe: false },
     filters: [],
     openAt: null,
     prefer: null,
@@ -220,6 +221,14 @@ describe("ResultCard", () => {
     expect(html(<ResultCard scoring={SCORING} result={near} rank={1} asked={[]} q="pizza" />)).toContain("2.4 km");
   });
 
+  it("says which T stop the distance is from", () => {
+    const near = { ...RESULT, distanceKm: 0.16 };
+    const card = (from?: string) =>
+      html(<ResultCard scoring={SCORING} result={near} rank={1} asked={[]} q="pizza" from={from} />);
+    expect(card("Park Street")).toContain("1 Stuart St, Boston, 150 m from Park Street");
+    expect(card()).toContain("1 Stuart St, Boston, 150 m away");
+  });
+
   it("shows Wikivoyage credit when the snippet has attribution", () => {
     const credited: Result = {
       ...RESULT,
@@ -386,5 +395,27 @@ describe("HintLines", () => {
 
   it("renders nothing without hints", () => {
     expect(html(<HintLines res={res()} />)).toBe("");
+  });
+});
+
+describe("NearStation", () => {
+  const station = {
+    name: "Park Street",
+    lines: [
+      { name: "Red Line", color: "#DA291C" },
+      { name: "Green Line", color: "#00843D" },
+    ],
+  };
+
+  it("names the T stop the search is around and its lines, with their colors as decoration", () => {
+    const out = html(<NearStation station={station} />);
+    expect(out.replace(/<[^>]+>/g, "")).toBe("Around Park Street:Red LineGreen Line");
+    expect(out).toContain('fill="#DA291C"');
+    expect(out.match(/<svg[^>]*aria-hidden="true"/g)).toHaveLength(2);
+  });
+
+  it("adds nothing to a search that names none, or to an answer from before there were any", () => {
+    expect(html(<NearStation station={null} />)).toBe("");
+    expect(html(<NearStation station={undefined} />)).toBe("");
   });
 });

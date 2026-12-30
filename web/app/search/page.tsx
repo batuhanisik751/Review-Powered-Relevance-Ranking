@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { io } from "next/cache";
 
 import { HintLines } from "@/components/results/HintLines";
+import { NearStation } from "@/components/results/NearStation";
 import { Pager } from "@/components/results/Pager";
 import { ResultCard } from "@/components/results/ResultCard";
 import { ResultsWithMap } from "@/components/results/ResultsWithMap";
@@ -68,6 +69,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         >
           <div className="space-y-6">
             <StatusLine state={state} />
+            <NearStation station={state.res.parsed.station} />
             <HintLines res={state.res} />
             <ResultsWithMap results={state.res.results} first={first}>
               <ol start={first} className="space-y-3">
@@ -80,6 +82,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
                       q={state.res.query}
                       scoring={state.res.scoring}
                       rating={ratings ? (ratings[r.key] ?? null) : null}
+                      from={state.res.parsed.station?.name}
                     />
                   </li>
                 ))}

@@ -28,6 +28,7 @@ const PAGES = [
   ["saved, empty", "/saved"],
   ["shared list, no list", "/list"],
   ["neighborhoods", "/neighborhoods"],
+  ["results around a T stop", "/search?q=cafe+near+South+Station"],
   ["a neighborhood", "/neighborhoods/charlestown"],
   ["a neighborhood's list", "/neighborhoods/charlestown/travel-guide"],
   ["404", "/nowhere"],

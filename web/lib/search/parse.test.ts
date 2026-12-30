@@ -113,6 +113,49 @@ describe("parseQuery", () => {
     }
   });
 
+  it("parseQuery turns a T stop into a location", () => {
+    for (const [q, area, station, text] of [
+      ["coffee near Park Street station", "park street station", "Park Street", "coffee"],
+      ["coffee near the Park St. T stop", "park street station", "Park Street", "coffee"],
+      ["tacos at South Station", "south station", "South Station", "tacos"],
+      ["ramen near Kendall/MIT", "kendall mit station", "Kendall/MIT", "ramen"],
+      ["ramen in Kendall Square", "kendall mit station", "Kendall/MIT", "ramen"],
+      ["lunch near Copley, MA", "copley station", "Copley", "lunch"],
+      ["pizza around wellington", "wellington station", "Wellington", "pizza"], // not New Zealand's
+    ]) {
+      const p = parseQuery(q, CITIES);
+      expect(p.area?.name, q).toBe(area);
+      expect(p.area?.station?.name, q).toBe(station);
+      expect(p.area?.radiusKm, q).toBeNull(); // a point: 500 m around it count as there
+      expect(p.city?.slug, q).toBe("boston");
+      expect(p.matchText, q).toBe(text);
+      expect(p.unsupportedPlace, q).toBeNull();
+    }
+  });
+
+  it("a neighborhood keeps its name unless the query says station", () => {
+    const hood = parseQuery("oysters in back bay", CITIES).area;
+    expect(hood).toMatchObject({ name: "back bay" });
+    expect(hood?.station).toBeUndefined();
+    const stop = parseQuery("oysters near back bay station", CITIES).area;
+    expect(stop).toMatchObject({ name: "back bay station", radiusKm: null });
+    expect(parseQuery("lunch in chelsea", CITIES).area).toBeNull(); // the town
+  });
+
+  it("a stop past the area search covers is a place it doesn't cover", () => {
+    const pq = parseQuery("coffee near Wellesley Hills station", CITIES);
+    expect(pq.unsupportedPlace).toBe("wellesley hills station");
+    expect(pq.area).toBeNull();
+  });
+
+  it("words that aren't a stop's name stay search words", () => {
+    for (const q of ["snacks at the gas station", "food near the bus stop", "pizza near washington street"]) {
+      const pq = parseQuery(q, CITIES);
+      expect(pq.area, q).toBeNull();
+      expect(pq.matchText, q).toBe(normalize(q));
+    }
+  });
+
   it("parseQuery keeps a place with no coordinates in matchText", () => {
     const town = parseQuery("pizza near cambridge", CITIES); // a nearby town from the addresses
     expect(town.city?.slug).toBe("boston");

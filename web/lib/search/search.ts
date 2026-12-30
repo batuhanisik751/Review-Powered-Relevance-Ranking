@@ -6,7 +6,7 @@ import { attributionFor } from "./attribution";
 import { EmbedUnavailable, embedQuery, modelSpec } from "../embed";
 import { claimSearch, utcDay } from "./budget";
 import { DEFAULT_K, denseCandidates, lexicalCandidates, type Near, reachKm } from "./candidates";
-import { CITIES, COVERAGE, DEFAULT_CITY, PREFER, PREFER_MIN_MATCH, WEIGHTS } from "./config";
+import { areaRadiusKm, CITIES, COVERAGE, DEFAULT_CITY, PREFER, PREFER_MIN_MATCH, WEIGHTS } from "./config";
 import { IndexNotReady, SearchInputError } from "./errors";
 import { haversineKm, inBox, widenedBox } from "./geo";
 import { DEFAULT_LIMIT, MAX_LIMIT, MAX_WINDOW, RADIUS_KM } from "./limits";
@@ -324,6 +324,7 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
       matchText: parsed.matchText,
       city,
       area: parsed.area?.name ?? null,
+      station: parsed.area?.station ?? null,
       attributes: [...parsed.attributes].sort(),
       nearMe: parsed.nearMe,
     },
@@ -397,12 +398,14 @@ export async function search(req: SearchRequest, deps: SearchDeps = {}): Promise
   // user's location, even when the query names an area). A preference for close places looks near
   // the user as well as everywhere, so that better matches elsewhere don't crowd the near ones out.
   const within = (km: number): Near => ({ point: user!, radiusKm: km });
+  const stop = parsed.area?.station && parsed.area; // a T stop (F.42): a circle around it
+  const around = stop ? { point: stop, radiusKm: areaRadiusKm(stop, w.area.pointRadiusKm) + w.area.marginKm } : undefined;
   const nears: Promise<(Near | undefined)[]> =
     radiusKm !== undefined
       ? Promise.resolve([within(radiusKm)])
       : preferKm !== undefined
         ? reachKm(db, live.id, user!, preferKm).then((km) => [undefined, within(km)])
-        : Promise.resolve([undefined]);
+        : Promise.resolve([around]);
   // The candidate box is a square around the radius: drop its corners.
   const inside = (list: Candidate[], near?: Near) =>
     near ? list.filter((c) => haversineKm(near.point, c.place) <= near.radiusKm) : list;

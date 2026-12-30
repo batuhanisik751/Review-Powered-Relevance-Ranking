@@ -10,5 +10,23 @@
     "near here",
     "around here",
     "close to here"
+  ],
+  "station_note": "What follows a T stop's name (web/lib/stations.ts).",
+  "station_words": [
+    "station",
+    "stop",
+    "t",
+    "t station",
+    "t stop",
+    "mbta station",
+    "mbta stop",
+    "subway station",
+    "subway stop",
+    "trolley stop",
+    "train station",
+    "train stop",
+    "commuter rail",
+    "commuter rail station",
+    "commuter rail stop"
   ]
 }

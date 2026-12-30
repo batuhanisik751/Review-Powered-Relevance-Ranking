@@ -15,6 +15,7 @@ import type { SimilarPlace } from "@/lib/site/similar-data";
 import { GoodToKnow } from "./GoodToKnow";
 import { Hours } from "./Hours";
 import { MoreLikeThis } from "./MoreLikeThis";
+import { NearestStations } from "./NearestStations";
 import { RateThisPlace } from "./RateThisPlace";
 import { RatingSummaryLine } from "./Stars";
 
@@ -70,6 +71,7 @@ export function PlaceDetails({ place, rating = null, similar = null }: Props) {
               {area.kind === "town" ? "City or town" : "Neighborhood"}: <SiteLink href={areaPath(area.slug)}>{area.name}</SiteLink>
             </p>
           )}
+          <NearestStations lat={place.lat} lon={place.lon} />
           <RatingSummaryLine summary={rating} large />
           <div className="flex flex-wrap items-center gap-2">
             <KindChip kind={kind} />

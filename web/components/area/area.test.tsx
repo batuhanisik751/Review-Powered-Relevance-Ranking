@@ -206,6 +206,15 @@ describe("a place's page", () => {
     expect(text(html(<PlaceDetails place={{ ...place, lat: 42.3736, lon: -71.1189 }} />))).toMatch(/City or town: Cambridge/);
   });
 
+  it("says which T stop is nearest, how far it is and its lines", () => {
+    const at = (lat: number, lon: number) => text(html(<PlaceDetails place={{ ...place, lat, lon }} />));
+    expect(at(42.3563, -71.063)).toMatch(/Nearest T stop: Park Street , 50 m Red Line Green Line/);
+    const roslindale = at(42.2875, -71.13);
+    expect(roslindale).toMatch(/Nearest train station: Roslindale Village , \d+ m Commuter Rail/);
+    expect(roslindale).toMatch(/Nearest T stop: Forest Hills , [\d.]+ km Orange Line Commuter Rail/);
+    expect(at(42.3, -70.9)).not.toContain("Nearest");
+  });
+
   it("has no such line for a place outside them all", () => {
     expect(html(<PlaceDetails place={{ ...place, lat: 42.27, lon: -71.8 }} />)).not.toContain("/neighborhoods/");
   });

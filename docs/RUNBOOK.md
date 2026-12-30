@@ -102,6 +102,16 @@ uv run engine areas build
 
 It takes about half a minute and only reads the database. Look at the diff before committing: a page whose outline is gone answers 404 from the next deploy. If an area gained or lost its page, some tests fail until they are told: `web/lib/site/areas.test.ts` counts 25 neighborhoods and 17 towns, `web/components/area/area.test.tsx` counts their 42 links, and `web/components/area/AreaLinks.tsx` names the ten on the home page.
 
+### The T stops
+
+They are a file in the repository too, `config/stations.json`, which a refresh doesn't touch (decision F.42). Rebuild it when the T opens, closes or renames a station and OpenStreetMap has it: with a new extract in `data/cache/`, run
+
+```bash
+uv run engine stations build
+```
+
+It takes about 15 seconds and reads no database. It prints how many stations each line has: compare that with the T's own list before committing.
+
 ### When it fails
 
 GitHub emails a failed scheduled run to the person who first committed the workflow, or who last re-enabled it, and only if that person has email notifications for GitHub Actions turned on in their GitHub notification settings; failed runs only is enough (https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs, read 2026-12-10). So a failed run also opens an issue, "Refresh failed (YYYY-MM-DD)", which mentions the repository's owner and links the run (`.github/scripts/open-failure-issue.sh`); GitHub notifies a mention whatever the Actions email setting. A second failure on the same day adds no second issue. Close it once the refresh has run.

@@ -25,14 +25,14 @@ type Props = {
   q: string; // the search answer's query, which a vote must send back
   scoring: Scoring; // how the search's scores compare (decision F.24)
   rating?: RatingSummary | null; // visitors' ratings (decision F.25); null or left out when unread
+  from?: string; // the T stop the distance is from (decision F.42), when the search names one
 };
 
 /** One result: its rank, picture tile, name (a link to its page), what it is, where, whether
  *  it is open, its visitors' rating, its relevance, a link to Google Maps, the save buttons, and why it matched. */
-export function ResultCard({ result, rank, asked, q, scoring, rating = null }: Props) {
-  const where = [result.address, result.distanceKm === undefined ? "" : `${formatDistance(result.distanceKm)} away`]
-    .filter(Boolean)
-    .join(", ");
+export function ResultCard({ result, rank, asked, q, scoring, rating = null, from }: Props) {
+  const far = result.distanceKm === undefined ? "" : `${formatDistance(result.distanceKm)} ${from ? `from ${from}` : "away"}`;
+  const where = [result.address, far].filter(Boolean).join(", ");
   const kinds = formatCategories(result.categories);
   const kind = kindOf(result.categories);
   return (

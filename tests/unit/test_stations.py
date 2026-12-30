@@ -200,6 +200,21 @@ def test_the_names_people_type(tmp_path):
     assert stations["Government Center"]["needs_word"] == []
 
 
+def test_the_square_beside_a_station_is_a_name_for_it(tmp_path):
+    osm = Osm()
+    station(osm, "Kendall/MIT", (0, 0))
+    station(osm, "Central", (3000, 0))
+    osm.node((100, 0), place="locality", name="Kendall Square")
+    osm.node((3100, 0), place="square", name="Central Square")
+    osm.node((9000, 0), place="square", name="Central Square")
+    osm.route([stop(osm, (0, 0)), stop(osm, (3000, 0))], **RED)
+    _, stations = built(osm, tmp_path)
+    assert stations["Kendall/MIT"]["names"] == ["kendall mit", "kendall", "mit", "kendall square"]
+    assert stations["Kendall/MIT"]["needs_word"] == []
+    assert stations["Central"]["names"] == ["central", "central square"]
+    assert stations["Central"]["needs_word"] == ["central square"]
+
+
 def test_a_name_two_stations_share_belongs_to_neither(tmp_path):
     osm = Osm()
     station(osm, "Tufts/Alpha", (0, 0))

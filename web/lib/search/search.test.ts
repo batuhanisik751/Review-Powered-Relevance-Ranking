@@ -128,6 +128,7 @@ describe("search", () => {
       matchText: "vegan burger",
       city: "boston",
       area: null,
+      station: null,
       attributes: ["vegan"],
       nearMe: false,
     });
@@ -148,6 +149,19 @@ describe("search", () => {
     const names = downtown.results.map((r) => r.name);
     expect(names).not.toContain("Green Patty Burger Bar"); // outside downtown's box
     expect(names).toContain("Corner Byte Cafe"); // inside it, though not a burger place
+  }, 30_000);
+
+  it("a T stop is where the search looks, up to 1.5 km from it (decision F.42)", async () => {
+    const elsewhere = { lat: 42.25, lon: -71.15 };
+    const res = await search({ q: "corner cafe near Chinatown T stop", ...elsewhere }, { db });
+    expect(res.parsed).toMatchObject({ matchText: "corner cafe", area: "chinatown station" });
+    expect(res.parsed.station?.name).toBe("Chinatown");
+    expect(res.parsed.station?.lines.map((l) => l.name)).toEqual(["Orange Line", "Silver Line"]);
+    expect(res.hints).toEqual([]);
+    expect(res.results[0].name).toBe("Corner Byte Cafe");
+    expect(res.results[0].distanceKm).toBeCloseTo(0.46, 2); // from the stop, not the user
+    // 1.57 km from it: in the corner of the square around the circle.
+    expect(res.results.map((r) => r.name)).not.toContain("Quick Fix Auto Repair");
   }, 30_000);
 
   it("the city parameter ignores case", async () => {

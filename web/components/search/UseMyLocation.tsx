@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 
 import { HintLines } from "@/components/results/HintLines";
+import { NearStation } from "@/components/results/NearStation";
 import { ResultCard } from "@/components/results/ResultCard";
 import { ResultsWithMap } from "@/components/results/ResultsWithMap";
 import { SearchStates } from "@/components/results/SearchStates";
@@ -157,6 +158,7 @@ export function UseMyLocation({ q, city, filters, openAt, holiday, address, area
         </>
       ) : done ? (
         <div className="space-y-6">
+          <NearStation station={done.res.parsed.station} />
           <HintLines res={done.res} />
           <ResultsWithMap results={done.res.results} first={1}>
             <ol className="space-y-3">
@@ -169,6 +171,7 @@ export function UseMyLocation({ q, city, filters, openAt, holiday, address, area
                     q={done.res.query}
                     scoring={done.res.scoring}
                     rating={r.visitorRating ?? null}
+                    from={done.res.parsed.station?.name}
                   />
                 </li>
               ))}

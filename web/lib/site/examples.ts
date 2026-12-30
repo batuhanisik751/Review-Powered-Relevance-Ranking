@@ -4,7 +4,7 @@ export const EXAMPLES: string[] = [
   "quiet cafe with wifi for studying",
   "vegan burger near Fenway",
   "pizza with takeout",
+  "coffee near Park Street station",
   "dumplings in Chinatown",
   "bakery in Cambridge",
-  "brunch in the South End",
 ];

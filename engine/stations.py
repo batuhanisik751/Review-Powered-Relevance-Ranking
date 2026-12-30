@@ -70,7 +70,7 @@ class OsmStations:
 
     stations: list[dict] = field(default_factory=list)  # name, alt, rail, bus, spot
     stops: list[dict] = field(default_factory=list)  # name, line, spot
-    places: list[tuple[str, Spot]] = field(default_factory=list)  # towns, squares: normalized
+    places: list[tuple[str, str, Spot]] = field(default_factory=list)  # normalized name, kind
     colors: dict[str, Counter] = field(default_factory=lambda: defaultdict(Counter))
 
 
@@ -149,8 +149,8 @@ def read_osm(source: Path, city: City) -> OsmStations:
                 found.stops.append({"name": normalize(name), "line": line, "spot": spot})
         if obj.is_way() or not name:
             continue
-        if tags.get("place") in PLACES:
-            found.places.append((normalize(name), spot))
+        if "place" in tags:
+            found.places.append((normalize(name), tags["place"], spot))
         mbta = re.search("MBTA|Massachusetts Bay", tags.get("network") or tags.get("operator", ""))
         rail = tags.get("railway") in RAIL_STATIONS and mbta is not None
         if rail or tags.get("public_transport") == "station":
@@ -203,11 +203,14 @@ def _station_of(stop: dict, stations: list[dict]) -> dict | None:
     return named or nearest([s for s in stations if s[kind]], STOP_KM)
 
 
-def _names(station: dict) -> list[str]:
-    """What people may call it, normalized: the name, each side of a "/", short other names."""
+def _names(station: dict, places: list[tuple[str, str, Spot]]) -> list[str]:
+    """What people may call it, normalized: the name, each side of a "/", short other names,
+    and the square of that name beside it ("Kendall Square")."""
     parts = station["name"].split("/")
     alts = [a for a in station["alts"] if len(normalize(a).split()) <= MAX_ALT_WORDS]
     names = [normalize(n) for n in [station["name"], *(parts if len(parts) > 1 else []), *alts]]
+    beside = {name for name, _, spot in places if _km(spot, station["spot"]) <= SAME_KM}
+    names += [f"{n} square" for n in names if f"{n} square" in beside]
     return list(dict.fromkeys(n for n in names if len(n) >= MIN_NAME_CHARS))
 
 
@@ -221,10 +224,10 @@ def build_stations(osm: OsmStations) -> tuple[dict[str, dict], list[dict]]:
         if match:
             match["lines"].add(stop["line"])
     stations = sorted((s for s in stations if s["lines"]), key=lambda s: (s["name"], s["spot"]))
-    shared = Counter(n for s in stations for n in _names(s))
+    shared = Counter(n for s in stations for n in _names(s, osm.places))
     rows = []
     for s in stations:
-        names = [n for n in _names(s) if shared[n] == 1]
+        names = [n for n in _names(s, osm.places) if shared[n] == 1]
         if not names:
             continue
         rows.append(
@@ -238,7 +241,10 @@ def build_stations(osm: OsmStations) -> tuple[dict[str, dict], list[dict]]:
                     n
                     for n in names
                     if n.split()[-1] in STREET_WORDS
-                    or any(p == n and _km(at, s["spot"]) > AREA_SAME_KM for p, at in osm.places)
+                    or any(
+                        name == n and kind in PLACES and _km(spot, s["spot"]) > AREA_SAME_KM
+                        for name, kind, spot in osm.places
+                    )
                 ],
             }
         )

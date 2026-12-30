@@ -140,3 +140,12 @@ Read 2026-12-08.
 - **What:** objects tagged `place=neighbourhood`, `suburb`, `quarter` or `square` with a `name`, from the same Geofabrik Massachusetts extract as section 2: points, closed ways and multipolygon relations. For an outline, the gazetteer keeps its center (area-weighted centroid) and the radius of a circle with the same area; a point gets no radius.
 - **License:** © OpenStreetMap contributors, ODbL 1.0 (the same credit as section 2). `config/gazetteer.json` lists it in its `sources` with the decision 2.13 wording; the file's first note says it combines sources under their own licenses, which the repository's MIT license doesn't cover.
 - **Use:** `engine gazetteer build` writes them as each city's `areas`, so "pizza in the north end" searches around the North End (decision 3.10). In Boston's widened box: 348 names, 134 with an outline. Names used for different places 1.5 km or more apart are left out.
+
+## 10. OpenStreetMap stations (the T's stops)
+
+Read 2026-12-30.
+
+- **What:** the MBTA's stations and the routes that stop at them, from the same Geofabrik Massachusetts extract as section 2: `railway=station` or `halt`, `public_transport=station`, and the route relations whose stops give each station its lines and the lines' colors. Within the covered area and 10 km around it: 195 stations.
+- **License:** © OpenStreetMap contributors, ODbL 1.0 (the same credit as section 2). `config/stations.json` is a database derived from OpenStreetMap, so it is under the ODbL too, and says so in its `sources`.
+- **Use:** `engine stations build` writes the file (about 15 seconds, no download). The query parser looks stop names up in it, and a place's page the nearest stop (decision F.42).
+- **Checked against, not copied from:** the MBTA's public API (`https://api-v3.mbta.com/stops`, no key, about 20 requests a minute). Each line's stops were compared by position.

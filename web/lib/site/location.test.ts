@@ -16,7 +16,7 @@ const RESTING = "Search is resting. Try again in a moment.";
 function answer(keys: string[], total = 40): SiteSearch {
   return {
     query: "pizza",
-    parsed: { matchText: "pizza", city: "boston", area: null, attributes: [], nearMe: false },
+    parsed: { matchText: "pizza", city: "boston", area: null, station: null, attributes: [], nearMe: false },
     filters: [],
     openAt: null,
     prefer: null,

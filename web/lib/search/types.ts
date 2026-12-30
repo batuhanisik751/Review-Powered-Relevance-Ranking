@@ -13,12 +13,16 @@ export type City = {
   regionWords: string[]; // its state, normalized, as a query may add it ("boston ma")
 };
 
-/** A named neighborhood or square (config/gazetteer.json areas). */
+/** A line of the T: "Red Line" and its color. */
+export type Line = { name: string; color: string };
+
+/** A named neighborhood or square (config/gazetteer.json areas), or a T stop (config/stations.json). */
 export type Area = {
   name: string;
   lat: number;
   lon: number;
   radiusKm: number | null; // null for a point
+  station?: { name: string; lines: Line[] }; // set for a T stop: its name as written
 };
 
 export type ParsedQuery = {
@@ -173,6 +177,7 @@ export type SearchResponse = {
     matchText: string;
     city: string | null;
     area: string | null;
+    station: { name: string; lines: Line[] } | null; // the area, when it is a T stop
     attributes: string[];
     nearMe: boolean;
   };
