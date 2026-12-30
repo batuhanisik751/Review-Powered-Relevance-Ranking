@@ -130,6 +130,13 @@ def _parser() -> argparse.ArgumentParser:
     areas_commands.add_parser(
         "build", help="write config/areas.json from the fetched OSM extract and the live index"
     )
+    stations = commands.add_parser("stations", help="the T's stations, to search near")
+    stations_commands = stations.add_subparsers(
+        dest="stations_command", metavar="<stations command>", required=True
+    )
+    stations_commands.add_parser(
+        "build", help="write config/stations.json from the fetched OSM extract"
+    )
     models = commands.add_parser("models", help="embedding models")
     model_commands = models.add_subparsers(
         dest="models_command", metavar="<models command>", required=True
@@ -386,6 +393,29 @@ def _areas_build() -> int:
     return 0
 
 
+def _stations_build() -> int:
+    from engine.config import CONFIG_DIR
+    from engine.sources.base import load_city
+    from engine.stations import build_stations, read_osm, write_stations
+
+    cities = {}
+    for entry in load_json_config("cities")["cities"]:
+        city = load_city(entry["slug"])
+        extract = load_data_dir() / "cache" / "osm" / (city.osm_extract or "").rsplit("/", 1)[-1]
+        if not city.osm_extract or not extract.exists():
+            raise ConfigError(f"no OpenStreetMap extract for {city.slug}; run engine fetch first")
+        lines, stations = cities[city.slug] = build_stations(read_osm(extract, city))
+        counts = ", ".join(
+            f"{sum(key in s['lines'] for s in stations)} {line['name']}"
+            for key, line in lines.items()
+        )
+        print(f"{city.slug}: {len(stations)} stations ({counts})")
+    out = CONFIG_DIR / "stations.json"
+    write_stations(cities, out)
+    print(f"wrote {out}")
+    return 0
+
+
 def _gazetteer_build() -> int:
     import json
 
@@ -501,6 +531,8 @@ def main(argv: list[str] | None = None) -> int:
             return _legacy(args.method, args.q, args.lat, args.lon, args.k)
         if args.command == "areas" and args.areas_command == "build":
             return _areas_build()
+        if args.command == "stations" and args.stations_command == "build":
+            return _stations_build()
         if args.command == "gazetteer" and args.gazetteer_command == "build":
             return _gazetteer_build()
         if args.command == "models" and args.models_command == "fetch":
